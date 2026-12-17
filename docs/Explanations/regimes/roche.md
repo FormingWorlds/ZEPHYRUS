@@ -20,7 +20,7 @@ The rate is that of Jackson et al. (2017)[^cite-jackson2017], in the mass-transf
 
 $$v_\mathrm{th} = \sqrt{\frac{k_\mathrm{B} T_\mathrm{launch}}{\mu_\mathrm{launch}}}, \qquad \Omega^2 = \frac{G (M_\mathrm{p} + M_\star)}{d^3}, \qquad A(q) = 4 + \frac{b_1}{b_2 + q^{1/3} + q^{-1/3}} \tag{1}$$
 
-where $v_\mathrm{th}$ is the isothermal sound speed, $\Omega$ the orbital frequency, and $A$ the dimensionless curvature of the potential at L1 in the fit of their Eq. (10), with $b_1 = 2 \cdot 3^{2/3}$ and $b_2 = b_1/4 - 2$, accurate to 0.3% for all mass ratios. The lobe is the Eggleton (1983) volume-equivalent radius as printed in their Section 2.1[^cite-eggleton1983],
+where $v_\mathrm{th}$ is the isothermal sound speed, $\Omega$ the orbital frequency, and $A$ the dimensionless curvature of the potential at L1 in the fit of their Eq. (10), with $b_1 = 2 \cdot 3^{2/3}$ and $b_2 = b_1/4 - 2$, accurate to 0.3% for all mass ratios. The lobe is the Eggleton (1983)[^cite-eggleton1983] volume-equivalent radius as printed in their Section 2.1,
 
 $$R_\mathrm{lobe} \;=\; d\, \frac{0.49\, q^{2/3}}{0.6\, q^{2/3} + \ln(1 + q^{1/3})} \tag{2}$$
 
@@ -76,7 +76,7 @@ A state with $\xi_\mathrm{flow} \le 1$, or with $\xi \le 1$ for the planet itsel
 
 **The rate stands.** The screen renames a state and never changes its rate. The radius it tests belongs to the branch that won the rate comparison, so both sides of the screen's boundary hold the same branch. Reporting that branch's own rate keeps the dispatched rate continuous across the boundary, while substituting another branch's formula would make it jump by orders of magnitude at a line the physics puts nowhere in particular. When the screen renames a bound branch, the label means that the flow reaches the lobe, and the rate beside it is the bound-flow estimate, a lower limit on what tides would do.
 
-**Which geometry fired.** Owen & Jackson (2012) separate two overflow geometries[^cite-owen2012], and the subflag `roche_subflag` says which one applies:
+**Which geometry fired.** Owen & Jackson (2012)[^cite-owen2012] separate two overflow geometries, and the subflag `roche_subflag` says which one applies:
 
 - `dynamical`: the atmosphere itself reaches its Roche lobe, or the planet fills its Hill sphere. The outer extent of the atmosphere, the larger of the profile-top radius and $R_\mathrm{exo}$, is reported as `r_atmosphere` in `diagnostics['roche']` and compared with the periapsis lobe radius of Eq. (2), `r_lobe` in `diagnostics['nozzle']`. This takes precedence whichever candidate carries the rate.
 - `no_transonic`: the atmosphere sits inside its lobe, but its sonic surface would have to sit outside it, so no transonic solution exists. Owen & Jackson describe this as a narrow band and suggest a subsonic wind out to the lobe.

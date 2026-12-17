@@ -116,7 +116,7 @@ A close-in planet's potential barrier is lowered by the star's tidal field. Thre
 
 $$R_\mathrm{Hill} \;=\; a\,(1 - e)\left(\frac{M_\mathrm{p}}{3\,M_\star}\right)^{1/3} \tag{1}$$
 
-The barrier is reduced by the factor of Erkaev et al. (2007), their Eq. (17)[^cite-erkaev2007],
+The barrier is reduced by the factor of Erkaev et al. (2007)[^cite-erkaev2007], their Eq. (17),
 
 $$K(\xi) \;=\; 1 - \frac{3}{2\xi} + \frac{1}{2\xi^3} \;=\; \frac{(\xi - 1)^2\,(2\xi + 1)}{2\xi^3}, \qquad \xi = \frac{R_\mathrm{Hill}}{R_\mathrm{p}} \tag{2}$$
 
@@ -203,7 +203,7 @@ Every threshold above carries a stated physical width, and the dispatcher report
 
 - the labels the state would get at the edges of the collisionality band, $\mathrm{Kn}_\mathrm{c} = 0.1$ and 3
 - the boil-off band, $\Lambda_\mathrm{c} = 15$ to 35
-- the transonic energy criterion of Johnson et al. (2013), their Eq. (10)[^cite-johnson2013], comparing the absorbed power $\epsilon \pi R_\mathrm{XUV}^2 F_\mathrm{XUV}$ with the power needed to drive the flow sonic at all
+- the transonic energy criterion of Johnson et al. (2013)[^cite-johnson2013], their Eq. (10), comparing the absorbed power $\epsilon \pi R_\mathrm{XUV}^2 F_\mathrm{XUV}$ with the power needed to drive the flow sonic at all
 - the Jeans-parameter triple of Guo (2024)[^cite-guo2024], which translates the verdict into that classification
 - both escape temperatures, with the ionisation fraction at the exobase
 - the tidally corrected critical exobase temperature of Erkaev et al. (2007)[^cite-erkaev2007]

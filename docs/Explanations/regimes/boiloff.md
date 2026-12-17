@@ -16,13 +16,13 @@ The mean mass differs from the source. Fossati et al. write their parameter with
 
 ## The bolometric wind
 
-The wind runs at the temperature that Misener et al. (2025) recommend for the isothermal formulas[^cite-misener2025], cooler than $T_\mathrm{eq}$. That temperature sets the sound speed and the sonic radius:
+The wind runs at the temperature that Misener et al. (2025)[^cite-misener2025] recommend for the isothermal formulas, cooler than $T_\mathrm{eq}$. That temperature sets the sound speed and the sonic radius:
 
 $$T_\mathrm{B} = \frac{T_\mathrm{eq}}{2^{1/4}}, \qquad c_\mathrm{B} = \sqrt{\frac{k_\mathrm{B} T_\mathrm{B}}{\mu_\mathrm{ph}}}, \qquad R_\mathrm{B} = \frac{G M_\mathrm{p}}{2\,c_\mathrm{B}^2} \tag{2}$$
 
 $R_\mathrm{B}$ is larger than $R_\mathrm{B}'$ by $2^{1/4}$, so in the variable $x = R_\mathrm{ph}/R_\mathrm{B}$ the threshold $\Lambda = 20$ sits at $x = 2^{3/4} / 20 = 0.084$.
 
-The rate is the closed-form transonic Parker wind of Owen & Wu (2016), their Eq. (6), with the Mach number at the launch level in the exact Lambert-function form of their Eq. (7)[^cite-owenwu2016]:
+The rate is the closed-form transonic Parker wind of Owen & Wu (2016)[^cite-owenwu2016], their Eq. (6), with the Mach number at the launch level in the exact Lambert-function form of their Eq. (7):
 
 $$\dot{M}_\mathrm{P} \;=\; \frac{4\pi\,G\,M_\mathrm{p}\,\mathcal{M}}{\kappa\,c_\mathrm{B}}, \qquad \mathcal{M} = \sqrt{-W_0\!\left(-x^{-4}\,e^{\,3 - 4/x}\right)}, \qquad x = \frac{R_\mathrm{ph}}{R_\mathrm{B}} \tag{3}$$
 
@@ -32,7 +32,7 @@ At $x = 1$ the launch level is sonic and $\mathcal{M} = 1$. A launch level outsi
 
 ## The Bondi cap
 
-The rate is capped by the supply the Bondi sphere admits, in the form of Misener et al. (2025), their Eq. (10)[^cite-misener2025]:
+The rate is capped by the supply the Bondi sphere admits, in the form of Misener et al. (2025)[^cite-misener2025], their Eq. (10):
 
 $$\dot{M}_\mathrm{B} \;=\; 4\pi R_\mathrm{B}^2\, c_\mathrm{B}\, \rho_\mathrm{ph}\, \exp\!\left(2 - \frac{2 R_\mathrm{B}}{R_\mathrm{ph}}\right) \tag{4}$$
 
@@ -48,7 +48,7 @@ with $\tau_\mathrm{ph}$ the plane-parallel optical depth of the launch level to 
 
 ## After boil-off
 
-Once $\Lambda \ge \Lambda_\mathrm{c}$ the atmosphere has contracted. The dispatcher still computes the bolometric wind, and its rate past the threshold is called the residual. It carries one more cap: the outflow can no longer draw on the envelope's own inflation and is limited by the heat the interior supplies. Dividing the interior luminosity by the work per unit mass needed to lift gas out of the well gives the cap of Gupta & Schlichting (2019), the cooling-luminosity term of their Eq. (8)[^cite-gupta2019]:
+Once $\Lambda \ge \Lambda_\mathrm{c}$ the atmosphere has contracted. The dispatcher still computes the bolometric wind, and its rate past the threshold is called the residual. It carries one more cap: the outflow can no longer draw on the envelope's own inflation and is limited by the heat the interior supplies. Dividing the interior luminosity by the work per unit mass needed to lift gas out of the well gives the cap of Gupta & Schlichting (2019)[^cite-gupta2019], the cooling-luminosity term of their Eq. (8):
 
 $$\dot{M}_\mathrm{E} \;=\; \frac{L_\mathrm{int}}{g_\mathrm{p}\,R_\mathrm{p}\,K}, \qquad L_\mathrm{int} = 4\pi R_\mathrm{p}^2 F_\mathrm{int}, \qquad g_\mathrm{p} = \frac{G M_\mathrm{p}}{R_\mathrm{p}^2} \tag{5}$$
 

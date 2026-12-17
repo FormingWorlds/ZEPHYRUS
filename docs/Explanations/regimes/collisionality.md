@@ -4,7 +4,7 @@ A fluid wind exists only if the gas is still collisional where it becomes supers
 
 ## The Knudsen number at the sonic point
 
-Following Chatterjee & Pierrehumbert (2026), their Eqs. (17) and (18)[^cite-chatterjee2026],
+Following Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026], their Eqs. (17) and (18),
 
 $$\mathrm{Kn}_\mathrm{s} \;=\; \frac{\ell_\mathrm{s}}{H_\mathrm{s}}, \qquad \ell_\mathrm{s} = \frac{1}{\sqrt{2}\,\sigma_\mathrm{C}\, n_\mathrm{s}}, \qquad H_\mathrm{s} = \frac{(1+\gamma)\, R_\mathrm{s}}{4 + \sqrt{2}\sqrt{5 - 3\gamma}}, \qquad n_\mathrm{s} = \frac{\rho_\mathrm{s}}{\mu_+ m_\mathrm{p}} \tag{1}$$
 
@@ -16,8 +16,8 @@ where $y_j$ is the mole fraction of element $j$ in the atomised composition of t
 
 Each element's cross section comes from the first available source in a fixed order:
 
-1. tabulated collision integrals, as the momentum-transfer cross section $\pi \sigma^2 \Omega^{(1,1)*}$ (Laricchiuta et al. 2009, their Eqs. (2) to (4)[^cite-laricchiuta2009]), validated against measured viscosities
-2. for hydrogen, an inversion of the diffusion coefficient (Zahnle et al. 1990, their Eq. (30)[^cite-zahnle1990], on the compilation of Zahnle & Kasting 1986[^cite-zahnle1986])
+1. tabulated collision integrals, as the momentum-transfer cross section $\pi \sigma^2 \Omega^{(1,1)*}$ (Laricchiuta et al. 2009[^cite-laricchiuta2009], their Eqs. (2) to (4)), validated against measured viscosities
+2. for hydrogen, an inversion of the diffusion coefficient (Zahnle et al. 1990[^cite-zahnle1990], their Eq. (30), on the compilation of Zahnle & Kasting 1986[^cite-zahnle1986])
 3. a geometric hard sphere, whose bias is documented and flagged.
 
 Six elements (Al, P, Cl, K, Ca, Ti) have no tabulated radius yet and fall back on an assumed one, flagged with their own provenance class. The sources of every radius are listed on the [knudsen validation page](../../Validation/knudsen.md).
