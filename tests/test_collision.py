@@ -223,8 +223,8 @@ def test_scaling_law_reproduces_kegerreis_table2_simulations():
     (b = 0.7, v_c = 3 v_esc, the regime they report fits tightest), with
     the body radii from their Table 1 and bulk densities following from
     mass and radius. The law reproduces the simulated loss fractions to
-    within 4 percent here; the 20 percent tolerance covers the paper's
-    stated scatter (9 percent median, about 20 percent worst). The three
+    within 4 percent here. The test allows a 20 percent relative difference.
+    The paper reports a median fractional deviation of 9 percent. The three
     scenarios share the impactor:target mass ratio 10^-0.5, so their
     near-equal simulated losses also exercise the paper's finding that
     the loss is independent of the total mass at fixed mass ratio.
@@ -245,7 +245,6 @@ def test_scaling_law_reproduces_kegerreis_table2_simulations():
         v_esc = _mutual_vesc(m_t, m_i, r_t, r_i)
         x_fit = mass_loss(3.0 * v_esc, m_i, m_t, rho_i, rho_t, r_i, r_t, 0.7)
         fits.append(x_fit)
-        # 20% tolerance: the paper's stated simulation-to-law scatter.
         assert x_fit == pytest.approx(x_sim, rel=0.20)
         assert 0.0 < x_fit < 1.0
 

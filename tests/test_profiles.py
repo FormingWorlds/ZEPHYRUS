@@ -200,7 +200,7 @@ def test_photospheric_level_clamps_with_flags():
 def test_lopez_base_pressure_is_the_nanobar_level():
     """The Lopez (2017) base pressure reproduces the published nanobar level.
 
-    Murray-Clay et al. (2009, ApJ 693, 23, Section 2.1) place the tau = 1
+    Murray-Clay et al. (2009, ApJ 693, 23, Section 2, p. 25) place the tau = 1
     level for 20 eV photons near a nanobar for their fiducial hot Jupiter
     (0.7 Jupiter masses, 1.4 Jupiter radii, atomic-hydrogen thermosphere),
     and Lopez (2017, MNRAS 472, 245) builds the wind-base prescription

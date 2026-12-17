@@ -52,7 +52,7 @@ The exobase is located by root finding on the closed-form structure, so it does 
 
 ## The combined rate
 
-The two bottlenecks combine by the harmonic mean of Yelle (2024), their Eq. (14)[^cite-yelle2024], which lies below both and tends to the smaller:
+Equation (14) of Yelle (2024)[^cite-yelle2024] gives half the harmonic mean of the two fluxes. For positive fluxes the result lies below both and approaches the smaller flux when the two differ by orders of magnitude.
 
 $$\Phi_i \;=\; \frac{\tilde{\Phi}_{\mathrm{J},i}\; \Phi_{\mathrm{l},i}}{\tilde{\Phi}_{\mathrm{J},i} + \Phi_{\mathrm{l},i}} \tag{8}$$
 
