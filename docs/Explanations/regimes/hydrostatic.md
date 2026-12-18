@@ -1,6 +1,6 @@
 # Hydrostatic escape
 
-Where the gas is too rarefied for a wind, escape proceeds particle by particle from the exobase, the level where the mean free path first reaches the local scale height. Effusion from the exobase and diffusion from below both limit the escape of each species. The branch is natively per-species. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
+Where the gas is too rarefied for a wind, escape proceeds particle by particle from the exobase, the level where the mean free path first reaches the local scale height. Effusion from the exobase limits escape. Diffusion from below can further limit the supply of a species. The branch is natively per-species. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
 
 ## The upper structure
 
