@@ -1,8 +1,74 @@
-"""
+r"""
 !!! info "`hydrostatic.py`"
     Hydrostatic escape: extended upper structure, per-species Jeans escape,
     and the diffusion-limited supply cap.<br>
     Authors: Ioana Balint, Viesturs Strelcs, Mara Attia
+
+Notes
+-----
+Where the gas is too rarefied to sustain a hydrodynamic wind, the module
+computes escape separately for each species.
+
+**Upper atmosphere.** The extension starts at the pressure and radius of
+the topmost supplied level. Its composition and mean molecular mass
+$\mu_0$ stay fixed at their values there. In $\zeta = \ln(P_\mathrm{top}/P)$,
+the Bates profile of Yelle (2024, Icarus 416, 116099, Eq. 19) is
+$T(\zeta) = T_\infty - (T_\infty - T_\mathrm{top}) e^{-\gamma_\mathrm{B}\zeta}$.
+Here $T_\mathrm{top}$ is the anchor temperature from `anchor_temperature`
+and $T_\infty$ is the asymptotic temperature. The functions that build
+the extension take $T_\infty$ as the argument `T_exo`. Hydrostatic
+balance gives the radius in closed form.
+
+The module evaluates escape on this extension. Photospheric values would
+bias the rate (Johnson et al. 2013, ApJL 768, L4). The exobase is the
+lowest level where the Maxwell mean free path $1/(\sqrt{2}\,\sigma_\mathrm{C} n)$
+reaches the local scale height (Volkov et al. 2011, ApJL 729, L24).
+The temperature there is $T_\mathrm{exo} = T(\zeta_\mathrm{exo})$.
+The mixture cross section $\sigma_\mathrm{C}$ also enters the Knudsen criterion.
+
+**Jeans escape.** For a particle of mass $m$ and Jeans parameter $\lambda$,
+the effusion velocity at the exobase is
+$w_\mathrm{J} = \sqrt{k_\mathrm{B}T_\mathrm{exo}/(2\pi m)}\,(1+\lambda)e^{-\lambda}$
+(Yelle 2024, Eq. 20). The flat kinetic enhancement $C(\lambda)$ multiplies
+the Jeans flux. In the direct simulation Monte Carlo calculations of
+Volkov et al. (2011), $C$ is about 1.7 at $\lambda = 6$ and falls to about
+1.4 at $\lambda = 15$. The module omits their bulk velocity correction
+to avoid counting the same departure from equilibrium twice.
+
+**Diffusive supply.** The module integrates Eqs. 9 to 11 of Yelle (2024)
+on the extension. To obtain the modified mixing ratio $\tilde X$, multiply
+its anchor value by the exponential of the integral of
+$(1-\tilde m/\mu_0)D/(D+K_{zz})$ over $\zeta$. The effective mass
+$\tilde m$ includes the thermal diffusion factor $\alpha_\mathrm{T}$.
+Yelle (2024, Sect. 3) uses $-0.25$ for atomic hydrogen after Banks and
+Kockarts. The module uses this value for every species except the
+dominant species and those marked `pruned`. The limiting flux
+$\Phi_\mathrm{l}$ is the reciprocal of the resistance integral $g$.
+
+For each pair of species, the diffusion library selects a binary diffusion
+parameter in its fallback order. Blanc's law combines these parameters
+into the mixture value.
+
+**Combined flux.** Both fluxes refer to unit area at the profile top
+(Yelle 2024, Eq. 15). For a finite supply limit, the combined flux is
+half the harmonic mean of the Jeans and diffusion-limited fluxes,
+$\Phi = \Phi_\mathrm{J}\Phi_\mathrm{l}/(\Phi_\mathrm{J}+\Phi_\mathrm{l})$
+(Yelle 2024, Eq. 14). The dominant species, which supplies itself, and
+species marked `pruned` use the Jeans flux alone. This also applies to
+every species when the exobase is at the profile top and $g = 0$.
+
+**Stability.** The neutral escape temperature is the exobase temperature
+at which the bulk Jeans parameter equals 2,
+$T_\mathrm{esc}=G M_\mathrm{p}\mu_0/(2 k_\mathrm{B}R_\mathrm{exo})$.
+The plasma escape temperature is half that value because the ambipolar
+electric field shares each ion's binding energy with its electron
+(Chatterjee & Pierrehumbert 2026, ApJ 998, 236, Eq. 34). A hydrostatic
+exobase hotter than half the selected escape temperature is unstable
+(their Fig. 10).
+
+Heavy-element escape rates are lower limits because the calculation
+omits nonthermal loss. Every hydrostatic result carries the flag
+`hydrostatic_lower_limit`.
 """
 
 from __future__ import annotations
@@ -17,49 +83,6 @@ from zephyrus.constants import G, amu, kb
 from zephyrus.constants import rate_floor as RATE_FLOOR_KG_S
 from zephyrus.diffusion import b_mixture
 from zephyrus.knudsen import sigma_mixture
-
-# The branch evaluates escape where the gas is too rarefied to sustain a
-# hydrodynamic wind, per species:
-#
-# - Upper structure: the Bates temperature profile
-#   T(zeta) = T_exo - (T_exo - T_top) exp(-gamma zeta), in the form Yelle
-#   (2024, Icarus 416, 116099, their Eq. 19) uses, anchored at the topmost
-#   supplied profile level and integrated hydrostatically, in closed form,
-#   in zeta = ln(p_top/p), with composition and mean mass frozen at the
-#   anchor. The exobase quantities are read on this inflated structure,
-#   never on photospheric values (Johnson et al. 2013, ApJL 768, L4).
-# - Exobase: the lowest point where the Maxwell mean free path
-#   1/(sqrt(2) sigma n) reaches the local scale height (the convention of
-#   Volkov et al. 2011), with the mixture cross section of the Knudsen
-#   switch.
-# - Jeans escape per species: the effusion flux
-#   w_J = sqrt(kT / (2 pi m)) (1 + lambda) exp(-lambda) (Yelle 2024,
-#   Eq. 20), multiplied by the flat kinetic enhancement C(lambda) measured
-#   in direct simulation Monte Carlo runs: about 1.7 at lambda = 6 falling
-#   to about 1.4 at lambda = 15 (Volkov et al. 2011, ApJL 729, L24). Their
-#   bulk-velocity correction is not applied on top, since it expresses the
-#   same departure from equilibrium.
-# - Diffusion-limited supply: Yelle (2024) Eqs. (9)-(11) discretized on the
-#   extension: the modified mixing ratio X-tilde grows by the exponential
-#   of the integrated (1 - m-tilde/m_bar) D/(D + K) factor, with the
-#   thermal diffusion factor alpha = -0.25 for light species (Yelle 2024,
-#   after Banks & Kockarts), and the limiting flux is the inverse of the
-#   resistance integral g. Binary coefficients come from the diffusion
-#   library fallback order; Blanc's law combines pairs into the mixture value.
-# - Combination: the harmonic mean of the Jeans and diffusion-limited
-#   fluxes, Phi = Phi_J Phi_l / (Phi_J + Phi_l) (Yelle 2024, Eq. 14), both
-#   referred to the anchor area (their Eq. 15). The dominant species has no
-#   supply limit (it supplies itself) and takes the Jeans flux alone.
-# - Escape temperatures: T_esc,neutral = G M m / (2 kB r), the
-#   lambda = 2 criterion, and the plasma escape temperature at half that
-#   value because the ambipolar field shares the ion's binding with the
-#   electron (Chatterjee & Pierrehumbert 2026, ApJ 998, 236, their
-#   Eq. 34); a hydrostatic exobase hotter than half the gating escape
-#   temperature is unstable (their Figure 10 criterion).
-#
-# Hydrostatic heavy-element rates are lower limits, since nonthermal
-# channels are not modeled; ``hydrostatic_lower_limit`` travels with every
-# result.
 
 ALPHA_THERMAL = -0.25  # thermal diffusion factor (Yelle 2024, after Banks & Kockarts)
 
@@ -269,10 +292,13 @@ def hydrostatic_rates(
     """Per-species hydrostatic escape mapped onto per-element rates [kg/s].
 
     Builds the Bates extension at the prescribed exobase temperature,
-    locates the exobase, and combines the kinetic-corrected Jeans flux with
-    the diffusion-limited supply by the harmonic mean, species by species
-    (the module notes give the construction and its provenance). The
-    species are the ones the supplied profile carries at its top level (the
+    locates the exobase, and computes the flux for each species. For a
+    finite diffusion limit, the flux is half the harmonic mean of the
+    kinetic-corrected Jeans flux and the diffusion-limited supply. The
+    dominant species and pruned species use the Jeans flux alone.
+    The module notes give the equations and their sources.
+
+    The species are the ones the supplied profile carries at its top level (the
     profile chemistry decides how atomized the exobase gas is); their rates
     map onto elements stoichiometrically at output.
 

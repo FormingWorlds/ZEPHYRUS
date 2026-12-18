@@ -605,12 +605,12 @@ def test_yelle_harmonic_mean_and_area_referral():
     """The Eq. 14 combination and the Eq. 15 area referral, at their scale.
 
     Yelle (2024, Icarus 416, 116099) combines the effusion flux and the
-    diffusion-limited supply by the harmonic mean of Eq. (14),
+    diffusion-limited supply as half their harmonic mean in Eq. (14),
     ``phi = phi_J phi_l / (phi_J + phi_l)``, and refers the flux from the
     exobase back to the anchor radius through the ``(r_x / r_0)^2`` factor of
-    Eq. (15). Where the fluxes differ by decades a plain minimum reproduces
-    the harmonic mean, so the test runs at the exobase temperature where the
-    two cross and the harmonic mean is well below the minimum.
+    Eq. (15). When the fluxes differ by orders of magnitude, the result
+    approaches the smaller flux. The test uses comparable fluxes so the
+    result differs appreciably from the minimum.
     """
     prof = _co2_hydrogen_profile(0.01)
     # 130 K puts the hydrogen effusion flux within a factor 1.6 of its supply.
@@ -619,10 +619,9 @@ def test_yelle_harmonic_mean_and_area_referral():
     phi_j, phi_l, phi = d['phi_jeans'], d['phi_diffusion'], d['phi_per_area_r0']
     assert 0.5 < phi_j / phi_l < 3.0, 'the crossover state has drifted'
     assert phi == pytest.approx(phi_j * phi_l / (phi_j + phi_l), rel=1e-12, abs=0.0)
-    # Discrimination: a plain minimum is 1.6 times the harmonic mean here.
+    # The minimum is about 1.6 times the combined flux here.
     assert phi < 0.75 * min(phi_j, phi_l)
-    # The harmonic mean is below both arguments, always, which is the property
-    # that makes it a supply cap rather than a blend.
+    # Half the harmonic mean lies below both positive fluxes.
     assert phi < phi_j and phi < phi_l
     # Area referral: the flux is quoted at the anchor, so it carries the ratio
     # of the exobase and anchor areas explicitly.

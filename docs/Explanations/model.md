@@ -96,7 +96,7 @@ A giant collision removes part of the target's atmosphere in a single event, on 
 
 [^cite-jackson2017]: B. Jackson, P. Arras, K. Penev, S. Peacock, P. Marchant, *[A New Model of Roche Lobe Overflow for Short-period Gaseous Planets and Binary Stars](https://doi.org/10.3847/1538-4357/835/2/145)*, The Astrophysical Journal, 835, 145, 2017. [SciX](https://scixplorer.org/abs/2017ApJ...835..145J/abstract).
 
-[^cite-owen2012]: J. E. Owen, A. P. Jackson, *[Planetary evaporation by UV & X-ray radiation: basic hydrodynamics](https://doi.org/10.1111/j.1365-2966.2012.21481.x)*, Monthly Notices of the Royal Astronomical Society, 425, 2931-2947, 2012. [SciX](https://scixplorer.org/abs/2012MNRAS.425.2931O/abstract).
+[^cite-owen2012]: J. E. Owen, A. P. Jackson, *[Planetary evaporation by UV and X-ray radiation: basic hydrodynamics](https://doi.org/10.1111/j.1365-2966.2012.21481.x)*, Monthly Notices of the Royal Astronomical Society, 425, 2931-2947, 2012. [SciX](https://scixplorer.org/abs/2012MNRAS.425.2931O/abstract).
 
 [^cite-attia2026]: M. Attia, T. Lichtenberg, *[Atmospheric escape fractionates secondary but not primary atmospheres](https://doi.org/10.48550/arXiv.2608.30106)*, arXiv e-prints, arXiv:2608.30106, 2026. [SciX](https://scixplorer.org/abs/2026arXiv260830106A/abstract).
 

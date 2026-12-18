@@ -116,7 +116,7 @@ A close-in planet's potential barrier is lowered by the star's tidal field. Thre
 
 $$R_\mathrm{Hill} \;=\; a\,(1 - e)\left(\frac{M_\mathrm{p}}{3\,M_\star}\right)^{1/3} \tag{1}$$
 
-The barrier is reduced by the factor of Erkaev et al. (2007), their Eq. (17)[^cite-erkaev2007],
+The barrier is reduced by the factor of Erkaev et al. (2007)[^cite-erkaev2007], their Eq. (17),
 
 $$K(\xi) \;=\; 1 - \frac{3}{2\xi} + \frac{1}{2\xi^3} \;=\; \frac{(\xi - 1)^2\,(2\xi + 1)}{2\xi^3}, \qquad \xi = \frac{R_\mathrm{Hill}}{R_\mathrm{p}} \tag{2}$$
 
@@ -203,7 +203,7 @@ Every threshold above carries a stated physical width, and the dispatcher report
 
 - the labels the state would get at the edges of the collisionality band, $\mathrm{Kn}_\mathrm{c} = 0.1$ and 3
 - the boil-off band, $\Lambda_\mathrm{c} = 15$ to 35
-- the transonic energy criterion of Johnson et al. (2013), their Eq. (10)[^cite-johnson2013], comparing the absorbed power $\epsilon \pi R_\mathrm{XUV}^2 F_\mathrm{XUV}$ with the power needed to drive the flow sonic at all
+- the transonic energy criterion of Johnson et al. (2013)[^cite-johnson2013], their Eq. (10), comparing the absorbed power $\epsilon \pi R_\mathrm{XUV}^2 F_\mathrm{XUV}$ with the power needed to drive the flow sonic at all
 - the Jeans-parameter triple of Guo (2024)[^cite-guo2024], which translates the verdict into that classification
 - both escape temperatures, with the ionisation fraction at the exobase
 - the tidally corrected critical exobase temperature of Erkaev et al. (2007)[^cite-erkaev2007]
@@ -227,7 +227,7 @@ All settings and their defaults are in the [parameter reference](../Reference/pa
 
 [^cite-guo2024]: J. H. Guo, *[Characterization of the regimes of hydrodynamic escape from low-mass exoplanets](https://doi.org/10.1038/s41550-024-02269-w)*, Nature Astronomy, 8, 920-928, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8..920G/abstract).
 
-[^cite-owen2012]: J. E. Owen, A. P. Jackson, *[Planetary evaporation by UV & X-ray radiation: basic hydrodynamics](https://doi.org/10.1111/j.1365-2966.2012.21481.x)*, Monthly Notices of the Royal Astronomical Society, 425, 2931-2947, 2012. [SciX](https://scixplorer.org/abs/2012MNRAS.425.2931O/abstract).
+[^cite-owen2012]: J. E. Owen, A. P. Jackson, *[Planetary evaporation by UV and X-ray radiation: basic hydrodynamics](https://doi.org/10.1111/j.1365-2966.2012.21481.x)*, Monthly Notices of the Royal Astronomical Society, 425, 2931-2947, 2012. [SciX](https://scixplorer.org/abs/2012MNRAS.425.2931O/abstract).
 
 [^cite-caldiroli2022]: A. Caldiroli, F. Haardt, E. Gallo, R. Spinelli, I. Malsky, E. Rauscher, *[Irradiation-driven escape of primordial planetary atmospheres. II. Evaporation efficiency of sub-Neptunes through hot Jupiters](https://doi.org/10.1051/0004-6361/202142763)*, Astronomy & Astrophysics, 663, A122, 2022. [SciX](https://scixplorer.org/abs/2022A%26A...663A.122C/abstract).
 

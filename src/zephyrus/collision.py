@@ -361,8 +361,9 @@ def mass_loss(
     masses, impactors down to about 0.05 Earth masses, bulk densities of
     about half to double Earth's, speeds of 1 to 3 $v_{esc}$, any angle,
     and thin atmospheres of order 1 percent of the planet mass. The
-    median deviation of the simulations from the law is 9 percent,
-    rising to about 20 percent for slow, head-on impacts.
+    median fractional deviation of the simulated losses from the law is
+    9 percent. For slow, head-on impacts, Kegerreis et al. (2020) estimate
+    a relative uncertainty of about 20 percent in the simulated losses.
 
     Parameters
     ----------

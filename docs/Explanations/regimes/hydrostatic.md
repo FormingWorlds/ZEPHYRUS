@@ -1,10 +1,10 @@
 # Hydrostatic escape
 
-Where the gas is too rarefied for a wind, escape proceeds particle by particle from the exobase, the level where the mean free path first reaches the local scale height. Each species escapes at the smaller of two bottlenecks: how fast it effuses from the exobase, and how fast diffusion resupplies it from below. The branch is natively per-species. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
+Where the gas is too rarefied for a wind, escape proceeds particle by particle from the exobase, the level where the mean free path first reaches the local scale height. Effusion from the exobase limits escape. Diffusion from below can further limit the supply of a species. The branch is natively per-species. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
 
 ## The upper structure
 
-The atmosphere profile usually stops well below the exobase, so the branch builds an extended upper structure above the profile top, with composition and mean molecular mass $\mu_0$ frozen at their values there. The temperature follows the Bates profile in the form Yelle (2024) uses, their Eq. (19)[^cite-yelle2024], and the radius follows from hydrostatic balance, both in the log-pressure coordinate $\zeta = \ln(P_\mathrm{top}/P)$:
+The atmosphere profile usually stops well below the exobase, so the branch builds an extended upper structure above the profile top, with composition and mean molecular mass $\mu_0$ frozen at their values there. The temperature follows the Bates profile in the form of Yelle (2024)[^cite-yelle2024], their Eq. (19), and the radius follows from hydrostatic balance, both in the log-pressure coordinate $\zeta = \ln(P_\mathrm{top}/P)$:
 
 $$T(\zeta) \;=\; T_\infty - \left(T_\infty - T_\mathrm{top}\right) e^{-\gamma_\mathrm{B} \zeta}, \qquad \frac{\mathrm{d}r}{\mathrm{d}\zeta} = \frac{k_\mathrm{B}\, T\, r^2}{G M_\mathrm{p}\, \mu_0}, \qquad n = \frac{P_\mathrm{top}\, e^{-\zeta}}{k_\mathrm{B} T} \tag{1}$$
 
@@ -16,7 +16,7 @@ so the structure carries no step error. It ends where the local Jeans parameter 
 
 $$\frac{1}{\sqrt{2}\,\sigma_\mathrm{C}\, n} \;\ge\; \frac{k_\mathrm{B}\, T\, r^2}{G M_\mathrm{p}\, \mu_0} \tag{2}$$
 
-with $\sigma_\mathrm{C}$ the mixture cross section of [the collisionality switch](collisionality.md), taken over the species at the profile top at the local temperature. This defines $R_\mathrm{exo}$, $n_\mathrm{exo}$, and $T_\mathrm{exo} = T(R_\mathrm{exo})$.
+with $\sigma_\mathrm{C}$ the mixture cross section of [the collisionality switch](collisionality.md), taken over the species at the profile top at the local temperature. This defines $R_\mathrm{exo}$, $n_\mathrm{exo}$, and $T_\mathrm{exo} = T(\zeta_\mathrm{exo})$.
 
 The extension is a requirement, not a refinement. The Jeans parameter at the true exobase can differ from its photospheric value by an order of magnitude, and evaluating the escape on photospheric values biases rates toward false retention by up to three orders of magnitude (Johnson et al. 2013[^cite-johnson2013]).
 
@@ -24,7 +24,7 @@ The extension is a requirement, not a refinement. The Jeans parameter at the tru
 
 ## Jeans effusion
 
-Each species $i$, of particle mass $m_i$, leaves the exobase with the Jeans effusion velocity of Yelle (2024), their Eqs. (20) and (21)[^cite-yelle2024],
+Each species $i$, of particle mass $m_i$, leaves the exobase with the Jeans effusion velocity of Yelle (2024)[^cite-yelle2024], their Eqs. (20) and (21),
 
 $$w_{\mathrm{J},i} \;=\; \sqrt{\frac{k_\mathrm{B} T_\mathrm{exo}}{2\pi m_i}}\,(1 + \lambda_i)\, e^{-\lambda_i}, \qquad \lambda_i = \frac{G M_\mathrm{p}\, m_i}{k_\mathrm{B}\, T_\mathrm{exo}\, R_\mathrm{exo}} \tag{3}$$
 
@@ -40,11 +40,11 @@ with $\tilde{X}_i(\zeta_\mathrm{exo})$ the mole fraction at the exobase from Eq.
 
 ## Diffusive supply
 
-Below the exobase each species diffuses through the frozen background with molecular diffusion coefficient $D_i = b_i / n$ and eddy diffusion coefficient $K_{zz}$ (the profile's top value, or the setting `kzz`, default 300 m² s⁻¹). The mixture diffusion parameter follows Blanc's law, $b_i = (1 - X_i) / \sum_{k \ne i} (X_k / b_{ik})$, over binary parameters $b_{ik}$ that each carry a provenance class. Thermal diffusion enters through an effective mass, Yelle (2024) Eq. (4), with the thermal diffusion factor $\alpha_\mathrm{T} = -0.25$ that Yelle adopts for light species. The mole fraction in diffusive equilibrium, their Eq. (9), is
+Below the exobase each species diffuses through the frozen background with molecular diffusion coefficient $D_i = b_i / n$ and eddy diffusion coefficient $K_{zz}$ (the profile's top value, or the setting `kzz`, default 300 m² s⁻¹). The mixture diffusion parameter follows Blanc's law, $b_i = (1 - X_i) / \sum_{k \ne i} (X_k / b_{ik})$, over binary parameters $b_{ik}$ that each carry a provenance class. Thermal diffusion changes the effective mass in Eq. (4) of Yelle (2024). In Sect. 3, Yelle uses $\alpha_\mathrm{T} = -0.25$ for atomic hydrogen. ZEPHYRUS uses this factor for every species except the dominant species and those marked `pruned`. The mole fraction in diffusive equilibrium follows Yelle's Eq. (9),
 
 $$\begin{gathered} \tilde{X}_i(\zeta) \;=\; X_i(\zeta = 0)\, \exp\!\left[\int_0^{\zeta} \left(1 - \frac{\tilde{m}_i}{\mu_0}\right) \frac{D_i}{D_i + K_{zz}}\, \mathrm{d}\zeta'\right], \\ \tilde{m}_i = m_i + \alpha_\mathrm{T}\, \mu_0\, \frac{\mathrm{d}\ln T}{\mathrm{d}\zeta} \end{gathered} \tag{6}$$
 
-with $X_i(\zeta = 0)$ the species mole fraction at the profile top. The limiting flux of their Eqs. (10) and (11), the largest flux diffusion can deliver to the exobase, is
+with $X_i(\zeta = 0)$ the species mole fraction at the profile top. The limiting flux of Yelle's Eqs. (10) and (11), the largest flux diffusion can deliver to the exobase, is
 
 $$\Phi_{\mathrm{l},i} \;=\; \left[\int_0^{\zeta_\mathrm{exo}} \frac{k_\mathrm{B}\, T\, R_0^2}{G M_\mathrm{p}\, \mu_0\, \tilde{X}_i\, n\, (D_i + K_{zz})}\, \mathrm{d}\zeta\right]^{-1} \tag{7}$$
 
@@ -52,11 +52,17 @@ The exobase is located by root finding on the closed-form structure, so it does 
 
 ## The combined rate
 
-The two bottlenecks combine by the harmonic mean of Yelle (2024), their Eq. (14)[^cite-yelle2024], which lies below both and tends to the smaller:
+Equation (14) of Yelle (2024)[^cite-yelle2024] combines the Jeans and diffusion-limited fluxes as half their harmonic mean. For positive fluxes the result lies below both and approaches the smaller flux when the two differ by orders of magnitude.
 
 $$\Phi_i \;=\; \frac{\tilde{\Phi}_{\mathrm{J},i}\; \Phi_{\mathrm{l},i}}{\tilde{\Phi}_{\mathrm{J},i} + \Phi_{\mathrm{l},i}} \tag{8}$$
 
-The most abundant species at the profile top supplies itself: it takes $\tilde{X}_i = X_i(\zeta = 0)$ and the Jeans flux alone, $\Phi_i = \tilde{\Phi}_{\mathrm{J},i}$. So does any species whose Jeans rate is already below the [rate floor](../regimes.md#the-rate-floor), to save the cost of its integrals. Its rate is then an estimate, not a bound, since diffusive enrichment can raise a light species' full rate above it (2 to 5 times on the trace hydrogen and helium profiles tested), enough to carry a rate just under the floor above it. Such species are marked `pruned` in the per-species detail. Every flux on this page is per unit area of one reference sphere, the profile top at radius $R_0$, following Yelle (2024). The two bottlenecks live at different heights (effusion at the exobase, diffusion between the profile top and the exobase), and Eq. (8) can only combine them once both are per unit area of the same sphere, which is why Eq. (5) rescales the exobase flux by $(R_\mathrm{exo}/R_0)^2$. The choice of sphere does not change the result: in a steady outflow the same number of particles crosses every sphere, so the flux times the sphere's area, which is the rate, is the same at $R_0$ as at $R_\mathrm{exo}$. The hydrostatic rate is
+For positive fluxes, Eq. (8) also has the series form $1/\Phi_i = 1/\tilde{\Phi}_{\mathrm{J},i} + 1/\Phi_{\mathrm{l},i}$.
+
+If the exobase coincides with the profile top, the resistance integral $g$ in Eq. (7) vanishes. The diffusion limit is then infinite and every species escapes at its Jeans flux.
+
+The most abundant species at the profile top supplies itself. It takes $\tilde{X}_i = X_i(\zeta = 0)$ and the Jeans flux alone, $\Phi_i = \tilde{\Phi}_{\mathrm{J},i}$. So does any species whose Jeans rate is already below the [rate floor](../regimes.md#the-rate-floor), to save the cost of its integrals. Its rate is then an estimate, not a bound, since diffusive enrichment can raise a light species' full rate above it (2 to 5 times on the trace hydrogen and helium profiles tested), enough to carry a rate just under the floor above it. Such species are marked `pruned` in the per-species detail.
+
+Jeans effusion limits escape at the exobase. Diffusion limits the supply between the profile top and the exobase. Equation (8) requires both fluxes per unit area of the same sphere. Equation (5) therefore rescales the exobase flux by $(R_\mathrm{exo}/R_0)^2$ to give the flux per unit area at the profile top. In steady flow, the same number of particles crosses either sphere per second. The rate is therefore independent of the reference radius. The hydrostatic rate is
 
 $$\dot{M}_\mathrm{hs} \;=\; \sum_i 4\pi R_0^2\, m_i\, \Phi_i \tag{9}$$
 
@@ -68,7 +74,7 @@ Two escape temperatures decide whether the exobase can stay hydrostatic at all:
 
 $$T_\mathrm{esc} \;=\; \frac{G M_\mathrm{p}\, \mu_0}{2\, k_\mathrm{B}\, R_\mathrm{exo}}, \qquad T_\mathrm{esc,+} = \frac{T_\mathrm{esc}}{2} \tag{10}$$
 
-The neutral escape temperature $T_\mathrm{esc}$ is where thermal energy rivals binding energy. The plasma escape temperature $T_\mathrm{esc,+}$ is half of it, because in an ionised exosphere the ambipolar electric field shares each ion's binding energy with its electron (Chatterjee & Pierrehumbert 2026, their Eq. (34)[^cite-chatterjee2026]). An exobase with $T_\mathrm{exo}$ above half the selected escape temperature is unstable by their Figure 10 criterion.
+The neutral escape temperature $T_\mathrm{esc}$ is the exobase temperature at which the bulk Jeans parameter equals 2. The plasma escape temperature $T_\mathrm{esc,+}$ is half of it, because in an ionised exosphere the ambipolar electric field shares each ion's binding energy with its electron (Chatterjee & Pierrehumbert 2026[^cite-chatterjee2026], their Eq. (34)). An exobase with $T_\mathrm{exo}$ above half the selected escape temperature is unstable by their Figure 10 criterion.
 
 In such states the [hydrodynamic candidate](wind.md#the-hydrodynamic-candidate) competes with the Jeans rate, the larger one is dispatched with its own label, and the state is flagged `gate_rerouted`. Taking the larger keeps the dispatched rate from falling as the exosphere heats past the threshold. Neither candidate describes the outflow of an unstable exosphere, as the [limitations page](../limitations.md) explains.
 
