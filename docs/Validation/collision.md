@@ -35,7 +35,7 @@ with the mutual escape speed `v_esc = sqrt(2 G (M_t + M_i) / (R_t + R_i))` and t
 
 The closed-form pin uses identical twin bodies so every bracket ratio except `M_i/M_tot = 1/2` is unity, giving `X = 0.64 * 0.5^0.325 = 0.510911` at contact speed equal to the mutual escape speed. The discrimination guards re-evaluate the law with the historical wrong mass-ratio denominator (`M_i/M_t`, giving 0.640000), a wrong outer exponent (0.5, giving 0.807261 at 1.5 `v_esc`), and a wrong velocity exponent (1, giving 0.664974); each sits far outside the `rel = 1e-4` pin.
 
-The Table 2 pins reproduce the paper's own SPH results to 4% in the fast grazing regime the authors report fits tightest. The test allows a 20% relative difference. The paper reports a median fractional deviation of 9% from the law and estimates a relative uncertainty of about 20% in the simulated losses for slow, head-on impacts. The three scenarios share one mass ratio across a factor of 5.6 in total mass, so the pinned cluster also exercises the paper's finding that the loss is independent of the system mass at fixed impactor:target ratio.
+The Table 2 pins reproduce the paper's own SPH results to 4% in the fast grazing regime the authors report fits tightest. The test allows a relative difference of 20%, more than twice the median fractional deviation of 9% that the authors report. The three scenarios share one mass ratio across a factor of 5.6 in total mass, so the pinned cluster also exercises the paper's finding that the loss is independent of the system mass at fixed impactor:target ratio.
 
 ### The Roche et al. (2026) law
 

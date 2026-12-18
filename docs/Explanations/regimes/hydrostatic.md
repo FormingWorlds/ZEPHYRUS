@@ -52,7 +52,7 @@ The exobase is located by root finding on the closed-form structure, so it does 
 
 ## The combined rate
 
-Equation (14) of Yelle (2024)[^cite-yelle2024] gives half the harmonic mean of the two fluxes. For positive fluxes the result lies below both and approaches the smaller flux when the two differ by orders of magnitude.
+Equation (14) of Yelle (2024)[^cite-yelle2024] combines the Jeans and diffusion-limited fluxes as half their harmonic mean. For positive fluxes the result lies below both and approaches the smaller flux when the two differ by orders of magnitude.
 
 $$\Phi_i \;=\; \frac{\tilde{\Phi}_{\mathrm{J},i}\; \Phi_{\mathrm{l},i}}{\tilde{\Phi}_{\mathrm{J},i} + \Phi_{\mathrm{l},i}} \tag{8}$$
 
