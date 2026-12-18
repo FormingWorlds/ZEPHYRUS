@@ -223,8 +223,8 @@ def test_scaling_law_reproduces_kegerreis_table2_simulations():
     (b = 0.7, v_c = 3 v_esc, the regime they report fits tightest), with
     the body radii from their Table 1 and bulk densities following from
     mass and radius. The law reproduces the simulated loss fractions to
-    within 4 percent here. The test tolerance of 20 percent is more
-    than twice the reported median deviation of 9 percent. The three
+    within 4 percent here. The test allows a 20 percent relative
+    difference. The reported median fractional deviation is 9 percent. The three
     scenarios share the impactor:target mass ratio 10^-0.5, so their
     near-equal simulated losses also exercise the paper's finding that
     the loss is independent of the total mass at fixed mass ratio.
