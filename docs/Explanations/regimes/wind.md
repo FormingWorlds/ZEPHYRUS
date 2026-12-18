@@ -45,7 +45,7 @@ $$\dot{M}_\mathrm{EL} \;=\; \frac{\epsilon\,\pi\,F_\mathrm{XUV}\,R_\mathrm{p}\,R
 
 with $K$ and $\xi = R_\mathrm{Hill}/R_\mathrm{p}$ from [Eq. (2) of the overview](../regimes.md#tidal-geometry). The absorbing disk $\pi R_\mathrm{XUV}^2$ is taken at the photospheric working level and the barrier $G M_\mathrm{p} K / R_\mathrm{p}$ at the interior radius. The factor $\pi$ spreads the intercepted power over the full surface and is not a dayside cross section.
 
-The efficiency $\epsilon$ is the setting `efficiency` (default 0.1). Under `efficiency_mode = 'caldiroli'` it is instead the fitted evaporation efficiency $\eta$ of Caldiroli et al. (2022[^cite-caldiroli2022], their Appendix A.1). Their $\eta$ is defined against an $R_\mathrm{p}^3$ geometry, so it is converted to $\epsilon = \eta\, (R_\mathrm{p}/R_\mathrm{XUV})^2$ before use. Below the fit's flux bound the fixed efficiency is used instead, and a flag says so.
+The efficiency $\epsilon$ is the setting `efficiency` (default 0.1). Under `efficiency_mode = 'caldiroli'` it is instead the fitted evaporation efficiency $\eta$ of Caldiroli et al. (2022)[^cite-caldiroli2022], their Appendix A.1. Their $\eta$ is defined against an $R_\mathrm{p}^3$ geometry, so it is converted to $\epsilon = \eta\, (R_\mathrm{p}/R_\mathrm{XUV})^2$ before use. Below the fit's flux bound the fixed efficiency is used instead, and a flag says so.
 
 ## The recombination-limited rate
 

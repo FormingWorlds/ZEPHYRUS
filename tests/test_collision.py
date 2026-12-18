@@ -219,12 +219,12 @@ def test_unphysical_inputs_are_rejected():
 def test_scaling_law_reproduces_kegerreis_table2_simulations():
     """The law lands on the paper's own simulation results.
 
-    Three fast, grazing scenarios from Table 2 of Kegerreis et al. (2020)
-    (b = 0.7, v_c = 3 v_esc, the regime they report fits tightest), with
-    the body radii from their Table 1 and bulk densities following from
-    mass and radius. The law reproduces the simulated loss fractions to
-    within 4 percent here. The test allows a 20 percent relative
-    difference. The reported median fractional deviation is 9 percent. The three
+    Kegerreis et al. (2020) report the closest fit at b = 0.7. The test
+    uses three cases at this impact parameter and v_c = 3 v_esc from their Table 2,
+    with radii from Table 1 and densities from the masses and radii.
+    The relative tolerance of 20 percent is more than twice the reported
+    median fractional deviation of 9 percent. In all three cases the law
+    agrees with the simulated loss to within 4 percent. The three
     scenarios share the impactor:target mass ratio 10^-0.5, so their
     near-equal simulated losses also exercise the paper's finding that
     the loss is independent of the total mass at fixed mass ratio.
@@ -307,7 +307,7 @@ def test_roche2026_coefficients_count_and_constants():
     ).hexdigest()
     assert digest == '1cefdd7b9e30e4e6868bd55ad70b1448e97cdaf82bd0b46ca10052f673d75c8b'
 
-    # Verify Table C unlisted constant values.
+    # Tables C1 to C3 list the fixed zeros and ones explicitly.
     zero_keys = 'q16 q17 q18 q23 q24 q25 q26 q27 q28 k26 k27 k36 k37 s34 s35 s36'.split()
     assert _ROCHE2026_TABLE_C_CONSTANTS == dict.fromkeys(zero_keys, 0.0) | {
         'q37': 1.0,

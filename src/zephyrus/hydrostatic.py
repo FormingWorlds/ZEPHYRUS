@@ -15,31 +15,35 @@ $\mu_0$ stay fixed at their values there. In $\zeta = \ln(P_\mathrm{top}/P)$,
 the Bates profile of Yelle (2024, Icarus 416, 116099, Eq. 19) is
 $T(\zeta) = T_\infty - (T_\infty - T_\mathrm{top}) e^{-\gamma_\mathrm{B}\zeta}$.
 Here $T_\mathrm{top}$ is the anchor temperature from `anchor_temperature`
-and $T_\infty$ is the asymptotic temperature. Hydrostatic balance then
-gives the radius in closed form.
+and $T_\infty$ is the asymptotic temperature. The functions that build
+the extension take $T_\infty$ as the argument `T_exo`. Hydrostatic
+balance gives the radius in closed form.
 
 The module evaluates escape on this extension. Photospheric values would
 bias the rate (Johnson et al. 2013, ApJL 768, L4). The exobase is the
 lowest level where the Maxwell mean free path $1/(\sqrt{2}\,\sigma_\mathrm{C} n)$
-reaches the local scale height (Volkov et al. 2011). The mixture cross
-section $\sigma_\mathrm{C}$ is the same as in the Knudsen criterion.
+reaches the local scale height (Volkov et al. 2011, ApJL 729, L24).
+The temperature there is $T_\mathrm{exo} = T(\zeta_\mathrm{exo})$.
+The mixture cross section $\sigma_\mathrm{C}$ also enters the Knudsen criterion.
 
 **Jeans escape.** For a particle of mass $m$ and Jeans parameter $\lambda$,
 the effusion velocity at the exobase is
 $w_\mathrm{J} = \sqrt{k_\mathrm{B}T_\mathrm{exo}/(2\pi m)}\,(1+\lambda)e^{-\lambda}$
 (Yelle 2024, Eq. 20). The flat kinetic enhancement $C(\lambda)$ multiplies
-the Jeans flux. Direct simulation Monte Carlo calculations give a decrease
-from about 1.7 at $\lambda = 6$ to 1.4 at $\lambda = 15$ (Volkov et al.
-2011, ApJL 729, L24). Their bulk velocity correction would count the
-same departure from equilibrium twice.
+the Jeans flux. In the direct simulation Monte Carlo calculations of
+Volkov et al. (2011), $C$ is about 1.7 at $\lambda = 6$ and falls to about
+1.4 at $\lambda = 15$. The module omits their bulk velocity correction
+to avoid counting the same departure from equilibrium twice.
 
 **Diffusive supply.** The module integrates Eqs. 9 to 11 of Yelle (2024)
 on the extension. To obtain the modified mixing ratio $\tilde X$, multiply
 its anchor value by the exponential of the integral of
 $(1-\tilde m/\mu_0)D/(D+K_{zz})$ over $\zeta$. The effective mass
-$\tilde m$ includes the thermal diffusion factor $\alpha_\mathrm{T}=-0.25$
-that Yelle adopts for light species after Banks and Kockarts. The limiting
-flux $\Phi_\mathrm{l}$ is the reciprocal of the resistance integral $g$.
+$\tilde m$ includes the thermal diffusion factor $\alpha_\mathrm{T}$.
+Yelle (2024, Sect. 3) uses $-0.25$ for atomic hydrogen after Banks and
+Kockarts. The module uses this value for every species except the
+dominant species and those marked `pruned`. The limiting flux
+$\Phi_\mathrm{l}$ is the reciprocal of the resistance integral $g$.
 
 For each pair of species, the diffusion library selects a binary diffusion
 parameter in its fallback order. Blanc's law combines these parameters
@@ -50,10 +54,12 @@ into the mixture value.
 half the harmonic mean of the Jeans and diffusion-limited fluxes,
 $\Phi = \Phi_\mathrm{J}\Phi_\mathrm{l}/(\Phi_\mathrm{J}+\Phi_\mathrm{l})$
 (Yelle 2024, Eq. 14). The dominant species, which supplies itself, and
-species marked `pruned` use the Jeans flux alone.
+species marked `pruned` use the Jeans flux alone. This also applies to
+every species when the exobase is at the profile top and $g = 0$.
 
-**Stability.** At a bulk Jeans parameter of 2 the neutral escape
-temperature is $T_\mathrm{esc}=G M_\mathrm{p}\mu_0/(2 k_\mathrm{B}R_\mathrm{exo})$.
+**Stability.** The neutral escape temperature is the exobase temperature
+at which the bulk Jeans parameter equals 2,
+$T_\mathrm{esc}=G M_\mathrm{p}\mu_0/(2 k_\mathrm{B}R_\mathrm{exo})$.
 The plasma escape temperature is half that value because the ambipolar
 electric field shares each ion's binding energy with its electron
 (Chatterjee & Pierrehumbert 2026, ApJ 998, 236, Eq. 34). A hydrostatic

@@ -100,4 +100,4 @@ Numbers measured with this code, on the states named:
 
 [^cite-eggleton1983]: P. P. Eggleton, *[Approximations to the radii of Roche lobes](https://doi.org/10.1086/160960)*, The Astrophysical Journal, 268, 368, 1983. [SciX](https://scixplorer.org/abs/1983ApJ...268..368E/abstract).
 
-[^cite-owen2012]: J. E. Owen, A. P. Jackson, *[Planetary evaporation by UV & X-ray radiation: basic hydrodynamics](https://doi.org/10.1111/j.1365-2966.2012.21481.x)*, Monthly Notices of the Royal Astronomical Society, 425, 2931-2947, 2012. [SciX](https://scixplorer.org/abs/2012MNRAS.425.2931O/abstract).
+[^cite-owen2012]: J. E. Owen, A. P. Jackson, *[Planetary evaporation by UV and X-ray radiation: basic hydrodynamics](https://doi.org/10.1111/j.1365-2966.2012.21481.x)*, Monthly Notices of the Royal Astronomical Society, 425, 2931-2947, 2012. [SciX](https://scixplorer.org/abs/2012MNRAS.425.2931O/abstract).
