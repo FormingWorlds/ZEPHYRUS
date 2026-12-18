@@ -19,47 +19,53 @@ from zephyrus.diffusion import b_mixture
 from zephyrus.knudsen import sigma_mixture
 
 # The branch evaluates escape where the gas is too rarefied to sustain a
-# hydrodynamic wind, per species:
-#
-# - Upper structure: the Bates temperature profile
-#   T(zeta) = T_exo - (T_exo - T_top) exp(-gamma zeta), in the form Yelle
-#   (2024, Icarus 416, 116099, their Eq. 19) uses, anchored at the topmost
-#   supplied profile level and integrated hydrostatically, in closed form,
-#   in zeta = ln(p_top/p), with composition and mean mass frozen at the
-#   anchor. The exobase quantities are read on this inflated structure,
-#   never on photospheric values (Johnson et al. 2013, ApJL 768, L4).
-# - Exobase: the lowest point where the Maxwell mean free path
-#   1/(sqrt(2) sigma n) reaches the local scale height (the convention of
-#   Volkov et al. 2011), with the mixture cross section of the Knudsen
-#   switch.
-# - Jeans escape per species: the effusion flux
-#   w_J = sqrt(kT / (2 pi m)) (1 + lambda) exp(-lambda) (Yelle 2024,
-#   Eq. 20), multiplied by the flat kinetic enhancement C(lambda) measured
-#   in direct simulation Monte Carlo runs: about 1.7 at lambda = 6 falling
-#   to about 1.4 at lambda = 15 (Volkov et al. 2011, ApJL 729, L24). Their
-#   bulk-velocity correction is not applied on top, since it expresses the
-#   same departure from equilibrium.
-# - Diffusion-limited supply: Yelle (2024) Eqs. (9)-(11) discretized on the
-#   extension: the modified mixing ratio X-tilde grows by the exponential
-#   of the integrated (1 - m-tilde/m_bar) D/(D + K) factor, with the
-#   thermal diffusion factor alpha = -0.25 for light species (Yelle 2024,
-#   after Banks & Kockarts), and the limiting flux is the inverse of the
-#   resistance integral g. Binary coefficients come from the diffusion
-#   library fallback order; Blanc's law combines pairs into the mixture value.
-# - Combination: the harmonic mean of the Jeans and diffusion-limited
-#   fluxes, Phi = Phi_J Phi_l / (Phi_J + Phi_l) (Yelle 2024, Eq. 14), both
-#   referred to the anchor area (their Eq. 15). The dominant species has no
-#   supply limit (it supplies itself) and takes the Jeans flux alone.
-# - Escape temperatures: T_esc,neutral = G M m / (2 kB r), the
-#   lambda = 2 criterion, and the plasma escape temperature at half that
-#   value because the ambipolar field shares the ion's binding with the
-#   electron (Chatterjee & Pierrehumbert 2026, ApJ 998, 236, their
-#   Eq. 34); a hydrostatic exobase hotter than half the gating escape
-#   temperature is unstable (their Figure 10 criterion).
-#
-# Hydrostatic heavy-element rates are lower limits, since nonthermal
-# channels are not modeled; ``hydrostatic_lower_limit`` travels with every
-# result.
+# hydrodynamic wind, per species.
+
+# The Bates temperature profile follows Yelle (2024, Icarus 416, 116099,
+# Eq. 19), T(zeta) = T_exo - (T_exo - T_top) exp(-gamma zeta).
+
+# Hydrostatic balance integrates in closed form in zeta = ln(p_top/p),
+# with composition and mean mass frozen at the topmost supplied level.
+
+# The exobase quantities are read on this inflated structure,
+# never on photospheric values (Johnson et al. 2013, ApJL 768, L4).
+
+# The exobase is the lowest point where the Maxwell mean free path
+# 1/(sqrt(2) sigma n) reaches the local scale height (Volkov et al. 2011),
+# with the mixture cross section of the Knudsen switch.
+
+# The Jeans effusion velocity follows Yelle (2024, Eq. 20),
+# w_J = sqrt(kT / (2 pi m)) (1 + lambda) exp(-lambda).
+
+# Direct simulation Monte Carlo gives the flat kinetic enhancement C(lambda),
+# about 1.7 at lambda = 6 and 1.4 at lambda = 15 (Volkov et al. 2011,
+# ApJL 729, L24). Their bulk velocity correction would count this effect twice.
+
+# For diffusion-limited supply (Yelle 2024, Eqs. 9 to 11), the modified mixing
+# ratio X-tilde grows by the exponential of the integrated (1 - m-tilde/m_bar)
+# D/(D + K) factor. The limiting flux is the inverse of the resistance integral g.
+
+# The thermal diffusion factor is alpha = -0.25 for light species (Yelle 2024,
+# after Banks & Kockarts). Binary coefficients follow the diffusion library's
+# fallback order. Blanc's law combines pairs into the mixture value.
+
+# The combined flux is half the harmonic mean of the Jeans and
+# diffusion-limited fluxes, Phi = Phi_J Phi_l / (Phi_J + Phi_l).
+# Both refer to the anchor area (Yelle 2024, Eqs. 14 and 15).
+
+# The dominant species supplies itself. Both the dominant species
+# and pruned species use the Jeans flux alone.
+
+# At lambda = 2, T_esc,neutral = G M m / (2 kB r). The plasma escape
+# temperature is half that value because the ambipolar field shares
+# the ion's binding energy with the electron.
+
+# A hydrostatic exobase hotter than half the applicable escape temperature
+# is unstable (Chatterjee & Pierrehumbert 2026, ApJ 998, 236,
+# Eq. 34 for the temperature and Fig. 10 for the stability criterion).
+
+# Hydrostatic heavy-element rates are lower limits because they omit
+# nonthermal channels. Each result includes hydrostatic_lower_limit.
 
 ALPHA_THERMAL = -0.25  # thermal diffusion factor (Yelle 2024, after Banks & Kockarts)
 
@@ -269,10 +275,12 @@ def hydrostatic_rates(
     """Per-species hydrostatic escape mapped onto per-element rates [kg/s].
 
     Builds the Bates extension at the prescribed exobase temperature,
-    locates the exobase, and combines the kinetic-corrected Jeans flux with
-    the diffusion-limited supply by the harmonic mean, species by species
-    (the module notes give the construction and its provenance). The
-    species are the ones the supplied profile carries at its top level (the
+    locates the exobase, and computes the flux for each species. For a
+    finite diffusion limit, the flux is half the harmonic mean of the
+    kinetic-corrected Jeans flux and the diffusion-limited supply. The
+    dominant species and pruned species use the Jeans flux alone.
+
+    The species are the ones the supplied profile carries at its top level (the
     profile chemistry decides how atomized the exobase gas is); their rates
     map onto elements stoichiometrically at output.
 
