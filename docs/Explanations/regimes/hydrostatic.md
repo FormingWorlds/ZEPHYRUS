@@ -1,6 +1,6 @@
 # Hydrostatic escape
 
-Where the gas is too rarefied for a wind, escape proceeds particle by particle from the exobase, the level where the mean free path first reaches the local scale height. Each species escapes at the smaller of two bottlenecks: how fast it effuses from the exobase, and how fast diffusion resupplies it from below. The branch is natively per-species. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
+Where the gas is too rarefied for a wind, escape proceeds particle by particle from the exobase, the level where the mean free path first reaches the local scale height. Effusion from the exobase limits escape. Diffusion from below can further limit the supply of a species. The branch is natively per-species. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
 
 ## The upper structure
 
@@ -52,7 +52,7 @@ The exobase is located by root finding on the closed-form structure, so it does 
 
 ## The combined rate
 
-The two bottlenecks combine by the harmonic mean of Yelle (2024)[^cite-yelle2024], their Eq. (14), which lies below both and tends to the smaller:
+Equation (14) of Yelle (2024)[^cite-yelle2024] combines the Jeans and diffusion-limited fluxes as half their harmonic mean. For positive fluxes the result lies below both and approaches the smaller flux when the two differ by orders of magnitude.
 
 $$\Phi_i \;=\; \frac{\tilde{\Phi}_{\mathrm{J},i}\; \Phi_{\mathrm{l},i}}{\tilde{\Phi}_{\mathrm{J},i} + \Phi_{\mathrm{l},i}} \tag{8}$$
 
