@@ -40,11 +40,11 @@ with $\tilde{X}_i(\zeta_\mathrm{exo})$ the mole fraction at the exobase from Eq.
 
 ## Diffusive supply
 
-Below the exobase each species diffuses through the frozen background with molecular diffusion coefficient $D_i = b_i / n$ and eddy diffusion coefficient $K_{zz}$ (the profile's top value, or the setting `kzz`, default 300 m² s⁻¹). The mixture diffusion parameter follows Blanc's law, $b_i = (1 - X_i) / \sum_{k \ne i} (X_k / b_{ik})$, over binary parameters $b_{ik}$ that each carry a provenance class. Thermal diffusion changes the effective mass in Eq. (4) of Yelle (2024). In Sect. 3, Yelle uses $\alpha_\mathrm{T} = -0.25$ for atomic hydrogen. ZEPHYRUS uses this factor for every species except the dominant species and those marked `pruned`. The mole fraction in diffusive equilibrium follows Yelle’s Eq. (9),
+Below the exobase each species diffuses through the frozen background with molecular diffusion coefficient $D_i = b_i / n$ and eddy diffusion coefficient $K_{zz}$ (the profile's top value, or the setting `kzz`, default 300 m² s⁻¹). The mixture diffusion parameter follows Blanc's law, $b_i = (1 - X_i) / \sum_{k \ne i} (X_k / b_{ik})$, over binary parameters $b_{ik}$ that each carry a provenance class. Thermal diffusion changes the effective mass in Eq. (4) of Yelle (2024). In Sect. 3, Yelle uses $\alpha_\mathrm{T} = -0.25$ for atomic hydrogen. ZEPHYRUS uses this factor for every species except the dominant species and those marked `pruned`. The mole fraction in diffusive equilibrium follows Yelle's Eq. (9),
 
 $$\begin{gathered} \tilde{X}_i(\zeta) \;=\; X_i(\zeta = 0)\, \exp\!\left[\int_0^{\zeta} \left(1 - \frac{\tilde{m}_i}{\mu_0}\right) \frac{D_i}{D_i + K_{zz}}\, \mathrm{d}\zeta'\right], \\ \tilde{m}_i = m_i + \alpha_\mathrm{T}\, \mu_0\, \frac{\mathrm{d}\ln T}{\mathrm{d}\zeta} \end{gathered} \tag{6}$$
 
-with $X_i(\zeta = 0)$ the species mole fraction at the profile top. The limiting flux of Yelle’s Eqs. (10) and (11), the largest flux diffusion can deliver to the exobase, is
+with $X_i(\zeta = 0)$ the species mole fraction at the profile top. The limiting flux of Yelle's Eqs. (10) and (11), the largest flux diffusion can deliver to the exobase, is
 
 $$\Phi_{\mathrm{l},i} \;=\; \left[\int_0^{\zeta_\mathrm{exo}} \frac{k_\mathrm{B}\, T\, R_0^2}{G M_\mathrm{p}\, \mu_0\, \tilde{X}_i\, n\, (D_i + K_{zz})}\, \mathrm{d}\zeta\right]^{-1} \tag{7}$$
 
