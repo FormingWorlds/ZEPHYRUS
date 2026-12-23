@@ -11,14 +11,10 @@ import math
 import numpy as np
 
 from zephyrus.atomic_data import (
-    E_ION_H_EV,
-    E_ION_N_EV,
     EV_ERG,
+    FRONT_HEAVY,
+    FRONT_OF,
     HC_CM,
-    HNU0_H_EV,
-    HNU_I_N_EV,
-    SIGMA_NU0_H,
-    SIGMA_NU_N,
     THREE_LEVEL,
     alpha_case_b,
     badnell_alpha_rr,
@@ -134,14 +130,39 @@ def ionization_fraction(
 def front_constants(element_fractions: dict) -> tuple[float, float, float]:
     """Monochromatic-front constants (h nu [erg], E_ion [erg], sigma [cm^2]).
 
-    Hydrogen front for winds with an atomized hydrogen fraction of one half
-    or more, the nitrogen-like front otherwise. Treating the base gas as
-    atomized in front of the ionizing continuum is an approximation the
-    front constants inherit.
+    Each element absorbs on the front ``atomic_data.FRONT_OF`` gives it: the
+    20 eV hydrogen front of Murray-Clay et al. (2009) for hydrogen, and the
+    33.6 eV nitrogen-like front of Chatterjee & Pierrehumbert (2026) for the
+    heavier elements. The returned constants give an average atom the
+    photoionization rate ``sigma F / h nu`` and the heating rate
+    ``sigma F (1 - E_ion / h nu)`` that the elements have together, weighted
+    by mole fraction. Each element therefore counts by the flux it absorbs,
+    ``x sigma``, and the constants are continuous in the composition. A gas
+    of one kind of absorber returns that front unchanged.
+
+    Helium has no front of its own and is left out of the average, so its
+    atoms count as average atoms of the rest of the gas: an H/He mixture has
+    the hydrogen front. Pure helium takes the nitrogen-like front.
+
+    Treating the base gas as atomized in front of the ionizing continuum is
+    an approximation the front constants inherit.
     """
-    if element_fractions.get('H', 0.0) >= 0.5:
-        return HNU0_H_EV * EV_ERG, E_ION_H_EV * EV_ERG, SIGMA_NU0_H
-    return HNU_I_N_EV * EV_ERG, E_ION_N_EV * EV_ERG, SIGMA_NU_N
+    absorbed = photons = heat = total = 0.0
+    for el, x in element_fractions.items():
+        front = FRONT_OF.get(el, FRONT_HEAVY)
+        if front is None or x <= 0.0:
+            continue
+        hnu, e_ion, sigma = front
+        total += x
+        absorbed += x * sigma
+        photons += x * sigma / hnu
+        heat += x * sigma * (1.0 - e_ion / hnu)
+    if total <= 0.0:
+        hnu, e_ion, sigma = FRONT_HEAVY
+        return hnu * EV_ERG, e_ion * EV_ERG, sigma
+    hnu = absorbed / photons
+    e_ion = hnu * (1.0 - heat / absorbed)
+    return hnu * EV_ERG, e_ion * EV_ERG, absorbed / total
 
 
 def recombination_alpha(element_fractions: dict, T: float) -> float:

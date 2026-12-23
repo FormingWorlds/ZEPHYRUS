@@ -1071,6 +1071,40 @@ def test_wind_state_uses_the_surface_averaged_flux():
     assert hsd['f_plus_exo'] == pytest.approx(f_exo, rel=1e-12, abs=0.0)
 
 
+@pytest.mark.physics_invariant
+def test_wind_state_is_continuous_across_half_hydrogen():
+    """The wind does not jump where hydrogen stops being half the atoms.
+
+    An H2 and CO column on an Earth-mass planet at 2.52 W m-2, where the
+    atomized hydrogen fraction equals the H2 mole fraction. Changing it by
+    2e-6 across one half moves the wind temperature, the Knudsen number, and
+    the photon- and recombination-limited rates by less than 1e-4. Taking
+    one front above one half and the other below moved the temperature by a
+    quarter. Over a wide range the front does follow the composition: its
+    photon energy falls steadily as hydrogen takes over.
+    """
+
+    def wind(x_h2):
+        """The wind quantities that read the ionization front."""
+        comp = {'H2': x_h2, 'CO': 1.0 - x_h2}
+        diag = dispatch(_inputs(Me, Re, 300.0, comp, F_xuv=2.52)).diagnostics
+        hydro = diag['hydrodynamic']
+        return {
+            'T_wind': hydro['T_wind'],
+            'mdot_pl': hydro['mdot_pl'],
+            'mdot_rr': hydro['mdot_rr'],
+            'kn_sc': diag['knudsen']['kn_sc'],
+            'hnu0_eV': hydro['rr_chain']['hnu0_eV'],
+        }
+
+    below, above = wind(0.5 - 1e-6), wind(0.5 + 1e-6)
+    for key, value in below.items():
+        assert above[key] == pytest.approx(value, rel=1e-4, abs=0.0), key
+    energies = [wind(x)['hnu0_eV'] for x in (0.2, 0.4, 0.6, 0.8)]
+    assert all(a > b * 1.01 for a, b in zip(energies, energies[1:]))
+    assert 20.0 < energies[-1] < energies[0] < 33.6
+
+
 def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     """An L1 transfer launched on the wind column reports a clamped wind temperature.
 
@@ -1262,9 +1296,9 @@ def test_hysteresis_remembers_a_wind_the_roche_screen_renamed():
 
     An 8 Earth-mass, 1.43 Earth-radius steam and hydrogen envelope on an
     eccentric 0.0135 au orbit: its recombination-limited wind passes the
-    Hill radius and is renamed, with a sonic-point Knudsen number of 0.488.
-    At a switch threshold of 0.4 the wind is rarefied without memory, so
-    the hysteresis window (0.6) is what keeps it. The memory is the result's
+    Hill radius and is renamed, with a sonic-point Knudsen number of 0.320.
+    At a switch threshold of 0.25 the wind is rarefied without memory, so
+    the hysteresis window (0.375) is what keeps it. The memory is the result's
     rate_branch; the renamed label carried none, and the state dropped to a
     hydrostatic rate more than nine decades below the wind (seventeen here).
     """
@@ -1286,12 +1320,12 @@ def test_hysteresis_remembers_a_wind_the_roche_screen_renamed():
     wind = dispatch(state)
     assert (wind.regime, wind.rate_branch) == ('roche_overflow', 'hydrodynamic:RR')
     assert wind.rate_branch == wind.diagnostics['roche']['rate_branch']
-    assert 0.4 < wind.diagnostics['knudsen']['kn_sc'] < 0.6
-    settings = DispatchSettings(kn_crit=0.4)
+    assert 0.25 < wind.diagnostics['knudsen']['kn_sc'] < 0.375
+    settings = DispatchSettings(kn_crit=0.25)
     kept = dispatch(dataclasses.replace(state, settings=settings, prev_regime=wind.rate_branch))
     assert (kept.regime, kept.rate_branch) == ('roche_overflow', 'hydrodynamic:RR')
     assert kept.flags.get('hysteresis_active') is True
-    assert kept.diagnostics['knudsen']['threshold_applied'] == pytest.approx(0.6)
+    assert kept.diagnostics['knudsen']['threshold_applied'] == pytest.approx(0.375)
     forgot = dispatch(dataclasses.replace(state, settings=settings, prev_regime=wind.regime))
     assert forgot.regime == 'hydrostatic'
     assert 'hysteresis_active' not in forgot.flags

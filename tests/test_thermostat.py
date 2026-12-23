@@ -11,6 +11,9 @@ and the wind-temperature root-find. The physical invariants under test:
   (1981) Lyman-alpha rate as printed by Murray-Clay et al. (2009) at order
   unity (the sources differ in collision-strength treatment, so identity is
   not expected and the bracket documents the offset).
+- Additivity: the ionization front of a mixture gives the summed
+  photoionization and heating rates of its elements, and a gas of one kind
+  of absorber keeps the published front.
 - Boundedness / error contract: the ionization fraction lies in [0, 1] with
   exact zero at zero flux; the root-find clamps to its bracket edges with
   the clamp recorded; disabling every cooling channel raises.
@@ -22,7 +25,14 @@ import math
 
 import pytest
 
-from zephyrus.atomic_data import HC_CM, LYA_BLACK, THREE_LEVEL, alpha_case_b
+from zephyrus.atomic_data import (
+    EV_ERG,
+    HC_CM,
+    LYA_BLACK,
+    THREE_LEVEL,
+    alpha_case_b,
+    badnell_alpha_rr,
+)
 from zephyrus.constants import kb_cgs
 from zephyrus.thermostat import (
     balance_at,
@@ -134,28 +144,90 @@ def test_ionization_fraction_limits_and_monotonicity():
     assert f_sat == pytest.approx(1.0, abs=1e-3)
 
 
-def test_front_and_recombination_selection_follow_composition():
-    """Front constants and the recombination route follow the composition.
+@pytest.mark.reference_pinned
+@pytest.mark.physics_invariant
+def test_front_of_one_kind_of_absorber_is_the_published_one():
+    """A gas of one kind of absorber keeps the published front.
 
-    A hydrogen-dominated wind takes the 20 eV hydrogen front; a nitrogen
-    wind takes the harder 33.6 eV front with the smaller cross section, and
-    its recombination coefficient comes from the Badnell fit rather than
-    the case B average (the two differ resolvably at 1e4 K).
+    Hydrogen has the 20 eV front of Murray-Clay et al. (2009),
+    with its section 6e-18 (h nu / 13.6 eV)^-3 cm^2. Nitrogen has the
+    33.6 eV, 1e-17 cm^2 front of Chatterjee & Pierrehumbert (2026, at
+    their Eq. 36), and a carbon and oxygen gas takes the same one. Helium
+    leaves the front of the rest of the gas alone. The limits with nothing
+    to average (pure helium, no element at all) return the nitrogen-like
+    front.
     """
-    hnu_h, eion_h, sig_h = front_constants({'H': 0.9, 'O': 0.1})
-    hnu_n, eion_n, sig_n = front_constants({'N': 0.8, 'O': 0.2})
-    assert hnu_n > hnu_h
-    assert sig_n > sig_h
-    assert eion_n > eion_h
-    from zephyrus.atomic_data import alpha_case_b, badnell_alpha_rr
+    hydrogen = (20.0 * EV_ERG, 13.6 * EV_ERG, 6.0e-18 * (13.6 / 20.0) ** 3)
+    heavy = (33.6 * EV_ERG, 14.53 * EV_ERG, 1.0e-17)
+    for elements in ({'H': 1.0}, {'H': 0.92, 'He': 0.08}, {'H': 0.3, 'He': 0.7}):
+        assert front_constants(elements) == pytest.approx(hydrogen, rel=1e-12, abs=0.0)
+    for elements in (
+        {'N': 1.0},
+        {'C': 1 / 3, 'O': 2 / 3},
+        {'O': 0.4, 'He': 0.6},
+        {'He': 1.0},
+        {},
+    ):
+        assert front_constants(elements) == pytest.approx(heavy, rel=1e-12, abs=0.0)
+    # The two fronts differ by more than any tolerance above.
+    assert heavy[0] / hydrogen[0] > 1.6
+    assert heavy[2] / hydrogen[2] > 5.0
 
+
+@pytest.mark.physics_invariant
+def test_front_of_a_mixture_adds_the_rates_of_its_elements():
+    """The mixture's ionization and heating rates are the sums over elements.
+
+    Per unit flux an atom of front (h nu, E, sigma) is ionized at sigma / h nu
+    and heated at sigma (1 - E / h nu). The constants of a mixture must give
+    the mole-fraction-weighted sums of both, here on steam (two hydrogen
+    atoms per oxygen) and on an uneven H, C, N, and O gas. Averaging the
+    photon energies by mole fraction instead gives steam 24.5 eV against
+    28.3 eV.
+    """
+    sigma_h = 6.0e-18 * (13.6 / 20.0) ** 3
+    for x_h, elements in (
+        (2.0 / 3.0, {'H': 2.0 / 3.0, 'O': 1.0 / 3.0}),
+        (0.55, {'H': 0.55, 'C': 0.15, 'N': 0.05, 'O': 0.25}),
+    ):
+        hnu, e_ion, sigma = front_constants(elements)
+        hnu, e_ion = hnu / EV_ERG, e_ion / EV_ERG
+        ionization = x_h * sigma_h / 20.0 + (1.0 - x_h) * 1.0e-17 / 33.6
+        heating = x_h * sigma_h * (6.4 / 20.0) + (1.0 - x_h) * 1.0e-17 * (19.07 / 33.6)
+        assert sigma / hnu == pytest.approx(ionization, rel=1e-12, abs=0.0)
+        assert sigma * (1.0 - e_ion / hnu) == pytest.approx(heating, rel=1e-12, abs=0.0)
+        # Between the two fronts, and pulled toward the stronger absorber.
+        assert 20.0 < x_h * 20.0 + (1.0 - x_h) * 33.6 < 0.95 * hnu
+        assert hnu < 33.6
+
+
+@pytest.mark.physics_invariant
+def test_front_does_not_depend_on_the_normalization():
+    """Scaling every mole fraction by one factor leaves the front unchanged.
+
+    The constants describe an average atom, so a common factor cancels. An
+    element at zero abundance adds nothing, even when it is the one that
+    absorbs most.
+    """
+    elements = {'H': 0.7, 'O': 0.2, 'He': 0.1}
+    front = front_constants(elements)
+    scaled = front_constants({el: 3.0 * x for el, x in elements.items()})
+    assert scaled == pytest.approx(front, rel=1e-12, abs=0.0)
+    assert front_constants({**elements, 'N': 0.0}) == pytest.approx(front, rel=1e-12, abs=0.0)
+    assert front_constants({**elements, 'N': 0.1})[0] > front[0] * 1.01
+
+
+def test_nitrogen_dominated_gas_takes_the_badnell_fit():
+    """Nitrogen above one half takes the Badnell fit, other gases case B.
+
+    The two differ resolvably at 1e4 K. A gas without nitrogen takes the
+    mole-fraction-weighted case B sum.
+    """
     a_n = recombination_alpha({'N': 0.8, 'O': 0.2}, 1e4)
     assert a_n == pytest.approx(badnell_alpha_rr(1e4), rel=1e-12, abs=0.0)
     a_mix = recombination_alpha({'H': 0.6, 'O': 0.4}, 1e4)
     expected = 0.6 * alpha_case_b('H', 1e4) + 0.4 * alpha_case_b('O', 1e4)
     assert a_mix == pytest.approx(expected, rel=1e-12, abs=0.0)
-    # Ratio comparison: at 1e-13 scale an absolute tolerance would swamp the
-    # difference, so the resolvability check is multiplicative.
     assert a_n / a_mix > 1.5
 
 

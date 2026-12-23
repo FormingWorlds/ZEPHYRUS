@@ -205,6 +205,13 @@ HNU_I_N_EV = 33.6
 E_ION_N_EV = 14.53
 SIGMA_NU_N = 1.0e-17  # cm^2
 
+# The front each element absorbs on, (h nu0 [eV], E_ion [eV], sigma [cm^2]).
+# Elements not listed take the nitrogen-like row. Neither row describes helium
+# (threshold 24.6 eV), so it takes the average front of the other elements.
+FRONT_HYDROGEN = (HNU0_H_EV, E_ION_H_EV, SIGMA_NU0_H)
+FRONT_HEAVY = (HNU_I_N_EV, E_ION_N_EV, SIGMA_NU_N)
+FRONT_OF = {'H': FRONT_HYDROGEN, 'He': None}
+
 # Black (1981) Lyman-alpha cooling as printed by Murray-Clay et al. (2009)
 # Eq. (6), 7.5e-19 n_e n_H exp(-118348 K / T) in cgs: a cross-check
 # constant only, as the H three-level system above carries Lyman-alpha.
