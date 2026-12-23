@@ -17,7 +17,6 @@ from zephyrus.atomic_data import (
     HC_CM,
     THREE_LEVEL,
     alpha_case_b,
-    badnell_alpha_rr,
     co2_band_cooling,
     o_finestructure_cooling,
 )
@@ -165,13 +164,11 @@ def front_constants(element_fractions: dict) -> tuple[float, float, float]:
 def recombination_alpha(element_fractions: dict, T: float) -> float:
     """Composition recombination coefficient, cm^3 s^-1.
 
-    The mole-fraction-weighted sum over the elements: the Badnell (2006) fit
-    for nitrogen and the case B coefficients for the others.
+    The mole-fraction-weighted sum of the case B coefficients of the elements.
+    Case B leaves out recombination to the ground state, whose photon ionizes
+    another atom nearby.
     """
-    return sum(
-        x * (badnell_alpha_rr(T) if el == 'N' else alpha_case_b(el, T))
-        for el, x in element_fractions.items()
-    )
+    return sum(x * alpha_case_b(el, T) for el, x in element_fractions.items())
 
 
 def balance_at(

@@ -2515,7 +2515,7 @@ FLAG_CASES = (
     ),
     (
         'thermostat_clamped',
-        dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'N2': 0.8, 'O2': 0.2}, F_xuv=700.0, a=0.0775),
+        dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'N2': 0.8, 'O2': 0.2}, F_xuv=2000.0, a=0.0775),
         dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'CO2': 1.0}, F_xuv=10.0, a=0.0775),
     ),
     (

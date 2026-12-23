@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import math
 
-from zephyrus.atomic_data import alpha_case_b
 from zephyrus.composition import ELEMENT_AMU
 from zephyrus.constants import G, erg2joule, ergcm2stoWm2, ev2joule, gcm3tokgm3, kb, m_p
-from zephyrus.thermostat import front_constants
+from zephyrus.thermostat import front_constants, recombination_alpha
 
 # The branch computes both hydrodynamic limits and takes their minimum:
 #
@@ -335,12 +334,10 @@ def rr_chain(
     the base); the ``subcritical`` flag reports it and the caller carries
     it on the result.
 
-    The photon energy and the photoionization cross section are the
-    composition-weighted front constants of
-    :func:`zephyrus.thermostat.front_constants`, the ones the wind
-    temperature is solved with. The composition recombination coefficient is
-    the mole-fraction-weighted case B set with its documented temperature
-    scaling.
+    The photon energy, the photoionization cross section, and the case B
+    recombination coefficient are the composition-weighted ones the wind
+    temperature is solved with (:func:`zephyrus.thermostat.front_constants`
+    and :func:`zephyrus.thermostat.recombination_alpha`).
 
     Returns a dict with ``c_s``, ``R_s``, ``R_s_calc``, ``lambda_b``,
     ``rho_base``, ``rho_s``, ``n_plus_base``, ``n_0_base``,
@@ -360,7 +357,7 @@ def rr_chain(
     sigma_nu0 = sigma_cm2 * 1e-4  # cm^2 -> m^2
 
     # Composition-weighted case B coefficient, cm^3/s -> m^3/s.
-    alpha_b = sum(x * alpha_case_b(el, T_wind) for el, x in element_fractions.items()) * 1e-6
+    alpha_b = recombination_alpha(element_fractions, T_wind) * 1e-6
 
     # Photoionization-recombination balance with the unit-optical-depth
     # neutral density substituted, so the cross section cancels:

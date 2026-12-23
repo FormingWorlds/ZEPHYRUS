@@ -76,7 +76,8 @@ THREE_LEVEL = {
     },
 }
 
-# Radiative recombination: the Badnell (2006, ApJS 167, 334) fit,
+# Total radiative recombination, a cross-check of the nitrogen case B value
+# below: the Badnell (2006, ApJS 167, 334) fit,
 #   alpha_RR = A / [ sqrt(T/T0) (1 + sqrt(T/T0))^(1-B') (1 + sqrt(T/T1))^(1+B') ],
 #   B' = B + C exp(-T2/T),
 # from the original Eqs. (1)-(2), with the nitrogen row Z = 7, N = 6 of

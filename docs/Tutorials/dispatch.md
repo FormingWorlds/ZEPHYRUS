@@ -151,13 +151,13 @@ CO2
   wind onset band         0.542 to 8.07 W m-2, a factor 15
   rate at 0.01 W m-2      4.99e-123 kg/s, above the floor: False
 N2-O2
-  regime boundaries       0.413 W m-2
-  wind onset band         0.204 to 1.96 W m-2, a factor 9.6
+  regime boundaries       0.414 W m-2
+  wind onset band         0.204 to 1.97 W m-2, a factor 9.6
   rate at 0.01 W m-2      1.53e-71 kg/s, above the floor: False
 rate floor (1 proton/yr)  5.30e-35 kg/s
 ```
 
-On the $\mathrm{CO_2}$ planet the wind sets in at $1.01\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $86.6\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 2.5 times lower, at $0.413\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
+On the $\mathrm{CO_2}$ planet the wind sets in at $1.01\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $86.6\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 2.5 times lower, at $0.414\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
 
 The last block draws both sweeps:
 

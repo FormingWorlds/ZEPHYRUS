@@ -244,22 +244,23 @@ def test_front_does_not_depend_on_the_normalization():
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 def test_recombination_weights_every_element_by_its_mole_fraction():
-    """The mixture coefficient is the weighted sum, with Badnell for nitrogen.
+    """The mixture coefficient is the weighted sum of case B coefficients.
 
-    Pure nitrogen gives the Badnell (2006, Eqs. 1-2) fit and pure hydrogen
-    the 2.7e-13 cm^3 s^-1 case B value of Murray-Clay et al. (2009, Eq. 7)
-    at 1e4 K. A mixture weights the two, on both sides of half nitrogen. The
-    nitrogen fit is 44% above its case B value at 1e4 K, which excludes a
-    case B nitrogen term.
+    Pure hydrogen gives the 2.7e-13 cm^3 s^-1 of Murray-Clay et al. (2009,
+    Eq. 7) at 1e4 K. Pure nitrogen gives the total of the Badnell (2006) fit
+    less the 1.15e-13 cm^3 s^-1 of recombination to the ground state, which
+    case B leaves out. The total itself is 44% higher. A mixture weights the
+    elements on both sides of half nitrogen.
     """
     T = 1.0e4
-    a_n, a_o = badnell_alpha_rr(T), alpha_case_b('O', T)
-    assert recombination_alpha({'N': 1.0}, T) == pytest.approx(a_n, rel=1e-12, abs=0.0)
     assert recombination_alpha({'H': 1.0}, T) == pytest.approx(2.7e-13, rel=1e-12, abs=0.0)
+    a_n = recombination_alpha({'N': 1.0}, T)
+    assert a_n == pytest.approx(badnell_alpha_rr(T) - 1.15e-13, rel=1e-2, abs=0.0)
+    assert badnell_alpha_rr(T) > 1.4 * a_n
+    a_o = recombination_alpha({'O': 1.0}, T)
     for x_n in (0.2, 0.499, 0.501, 0.8):
         mixture = recombination_alpha({'N': x_n, 'O': 1.0 - x_n}, T)
         assert mixture == pytest.approx(x_n * a_n + (1.0 - x_n) * a_o, rel=1e-12, abs=0.0)
-    assert a_n > 1.4 * alpha_case_b('N', T)
 
 
 def test_rootfind_contract_edges_and_root():
