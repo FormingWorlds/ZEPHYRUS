@@ -84,8 +84,8 @@ While $\Lambda < \Lambda_\mathrm{c}$, the [hydrodynamic wind](wind.md) competes 
 
 Numbers measured with this code, on the states named:
 
-- On a 3 Earth-mass hydrogen envelope at 0.1 au under $F_\mathrm{XUV} = 10$ W m⁻², the residual is set by the Parker rate of Eq. (3) almost everywhere past the threshold, since the closed form is still shutting off. It exceeds the XUV rate only while $\Lambda$ stays below about 21 to 23 (lower for a cooler envelope), by up to a factor of about 9 just past the threshold at 1000 to 1500 K, and has fallen to 3% to 7% of it at $\Lambda = 25$.
-- At the threshold itself, on a 3 Earth-mass hydrogen and helium envelope at 1000 K and 0.0775 au, the default setting makes the dispatched rate drop by a factor of 5.2 under $F_\mathrm{XUV} = 10$ W m⁻² and 518 under 0.1 W m⁻², where the XUV rate is small (3.0 and 303 with `photon_limit = False`).
+- On a 3 Earth-mass hydrogen envelope at 0.1 au under $F_\mathrm{XUV} = 10$ W m⁻², the residual is set by the Parker rate of Eq. (3) almost everywhere past the threshold, since the closed form is still shutting off. It exceeds the XUV rate only while $\Lambda$ stays below about 21 to 23 (lower for a cooler envelope), by up to a factor of about 10 just past the threshold at 1000 to 1500 K, and has fallen to 3% to 7% of it at $\Lambda = 25$.
+- At the threshold itself, on a 3 Earth-mass hydrogen and helium envelope at 1000 K and 0.0775 au, the default setting makes the dispatched rate drop by a factor of 5.4 under $F_\mathrm{XUV} = 10$ W m⁻² and 543 under 0.1 W m⁻², where the XUV rate is small (3.0 and 303 with `photon_limit = False`).
 
 [^cite-fossati2017]: L. Fossati, N. V. Erkaev, H. Lammer, P. E. Cubillos, P. Odert, I. Juvan, K. G. Kislyakova, M. Lendl, D. Kubyshkina, S. J. Bauer, *[Aeronomical constraints to the minimum mass and maximum radius of hot low-mass planets](https://doi.org/10.1051/0004-6361/201629716)*, Astronomy & Astrophysics, 598, A90, 2017. [SciX](https://scixplorer.org/abs/2017A%26A...598A..90F/abstract).
 

@@ -9,15 +9,9 @@ from __future__ import annotations
 
 import math
 
-from zephyrus.atomic_data import (
-    HNU0_H_EV,
-    HNU_I_N_EV,
-    SIGMA_NU0_H,
-    SIGMA_NU_N,
-    alpha_case_b,
-)
 from zephyrus.composition import ELEMENT_AMU
-from zephyrus.constants import G, ergcm2stoWm2, ev2joule, gcm3tokgm3, kb, m_p
+from zephyrus.constants import G, erg2joule, ergcm2stoWm2, ev2joule, gcm3tokgm3, kb, m_p
+from zephyrus.thermostat import front_constants, recombination_alpha
 
 # The branch computes both hydrodynamic limits and takes their minimum:
 #
@@ -340,12 +334,10 @@ def rr_chain(
     the base); the ``subcritical`` flag reports it and the caller carries
     it on the result.
 
-    The ionizing front follows the composition: the 20 eV hydrogen front
-    for winds with an atomized hydrogen fraction of one half or more, the
-    33.6 eV nitrogen-like front otherwise, and the photoionization cross
-    section follows the same front rather than staying at hydrogen's. The
-    composition recombination coefficient is the mole-fraction-weighted case
-    B set with its documented temperature scaling.
+    The photon energy, the photoionization cross section, and the case B
+    recombination coefficient are the composition-weighted ones the wind
+    temperature is solved with (:func:`zephyrus.thermostat.front_constants`
+    and :func:`zephyrus.thermostat.recombination_alpha`).
 
     Returns a dict with ``c_s``, ``R_s``, ``R_s_calc``, ``lambda_b``,
     ``rho_base``, ``rho_s``, ``n_plus_base``, ``n_0_base``,
@@ -359,15 +351,12 @@ def rr_chain(
     r_s = max(r_s_calc, R_base)
     lambda_b = G * M_p / (R_base * c_s**2)
 
-    # The photon energy and the cross section belong to one front and must
-    # be taken from the same one.
-    x_h = element_fractions.get('H', 0.0)
-    hydrogen_front = x_h >= 0.5
-    hnu0 = (HNU0_H_EV if hydrogen_front else HNU_I_N_EV) * ev2joule
-    sigma_nu0 = (SIGMA_NU0_H if hydrogen_front else SIGMA_NU_N) * 1e-4  # cm^2 -> m^2
+    hnu0_erg, _e_ion, sigma_cm2 = front_constants(element_fractions)
+    hnu0 = hnu0_erg * erg2joule
+    sigma_nu0 = sigma_cm2 * 1e-4  # cm^2 -> m^2
 
     # Composition-weighted case B coefficient, cm^3/s -> m^3/s.
-    alpha_b = sum(x * alpha_case_b(el, T_wind) for el, x in element_fractions.items()) * 1e-6
+    alpha_b = recombination_alpha(element_fractions, T_wind) * 1e-6
 
     # Photoionization-recombination balance with the unit-optical-depth
     # neutral density substituted, so the cross section cancels:

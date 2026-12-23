@@ -1071,6 +1071,22 @@ def test_wind_state_uses_the_surface_averaged_flux():
     assert hsd['f_plus_exo'] == pytest.approx(f_exo, rel=1e-12, abs=0.0)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'gas, rest, x', [('H2', 'CO', 0.5), ('N2', 'CO', 0.5), ('H2', 'He', 1e-9)]
+)
+def test_wind_is_continuous_in_composition(gas, rest, x):
+    """A 2e-9 change of composition moves every reader of the front by under 1e-4."""
+    states = []
+    for y in (x - 1e-9, x + 1e-9):
+        diag = dispatch(_inputs(Me, Re, 300.0, {gas: y, rest: 1 - y}, F_xuv=2.52)).diagnostics
+        hydro, rr = diag['hydrodynamic'], diag['hydrodynamic']['rr_chain']
+        states.append([hydro[k] for k in ('T_wind', 'mdot_pl', 'mdot_rr')])
+        states[-1] += [rr['f_plus_base'], rr['hnu0_eV'], diag['hydrostatic']['f_plus_exo']]
+    assert states[1] == pytest.approx(states[0], rel=1e-4, abs=0.0)
+    assert 20.0 < states[0][4] < 33.7
+
+
 def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     """An L1 transfer launched on the wind column reports a clamped wind temperature.
 
@@ -1262,9 +1278,9 @@ def test_hysteresis_remembers_a_wind_the_roche_screen_renamed():
 
     An 8 Earth-mass, 1.43 Earth-radius steam and hydrogen envelope on an
     eccentric 0.0135 au orbit: its recombination-limited wind passes the
-    Hill radius and is renamed, with a sonic-point Knudsen number of 0.488.
-    At a switch threshold of 0.4 the wind is rarefied without memory, so
-    the hysteresis window (0.6) is what keeps it. The memory is the result's
+    Hill radius and is renamed, with a sonic-point Knudsen number of 0.320.
+    At a switch threshold of 0.25 the wind is rarefied without memory, so
+    the hysteresis window (0.375) is what keeps it. The memory is the result's
     rate_branch; the renamed label carried none, and the state dropped to a
     hydrostatic rate more than nine decades below the wind (seventeen here).
     """
@@ -1286,12 +1302,12 @@ def test_hysteresis_remembers_a_wind_the_roche_screen_renamed():
     wind = dispatch(state)
     assert (wind.regime, wind.rate_branch) == ('roche_overflow', 'hydrodynamic:RR')
     assert wind.rate_branch == wind.diagnostics['roche']['rate_branch']
-    assert 0.4 < wind.diagnostics['knudsen']['kn_sc'] < 0.6
-    settings = DispatchSettings(kn_crit=0.4)
+    assert 0.25 < wind.diagnostics['knudsen']['kn_sc'] < 0.375
+    settings = DispatchSettings(kn_crit=0.25)
     kept = dispatch(dataclasses.replace(state, settings=settings, prev_regime=wind.rate_branch))
     assert (kept.regime, kept.rate_branch) == ('roche_overflow', 'hydrodynamic:RR')
     assert kept.flags.get('hysteresis_active') is True
-    assert kept.diagnostics['knudsen']['threshold_applied'] == pytest.approx(0.6)
+    assert kept.diagnostics['knudsen']['threshold_applied'] == pytest.approx(0.375)
     forgot = dispatch(dataclasses.replace(state, settings=settings, prev_regime=wind.regime))
     assert forgot.regime == 'hydrostatic'
     assert 'hysteresis_active' not in forgot.flags
@@ -2429,7 +2445,7 @@ FLAG_CASES = (
     ),
     (
         'thermostat_clamped',
-        dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'N2': 0.8, 'O2': 0.2}, F_xuv=700.0, a=0.0775),
+        dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'N2': 0.8, 'O2': 0.2}, F_xuv=2000.0, a=0.0775),
         dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'CO2': 1.0}, F_xuv=10.0, a=0.0775),
     ),
     (

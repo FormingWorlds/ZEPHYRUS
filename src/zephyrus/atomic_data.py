@@ -76,7 +76,8 @@ THREE_LEVEL = {
     },
 }
 
-# Radiative recombination: the Badnell (2006, ApJS 167, 334) fit,
+# Total radiative recombination, a cross-check of the nitrogen case B value
+# below: the Badnell (2006, ApJS 167, 334) fit,
 #   alpha_RR = A / [ sqrt(T/T0) (1 + sqrt(T/T0))^(1-B') (1 + sqrt(T/T1))^(1+B') ],
 #   B' = B + C exp(-T2/T),
 # from the original Eqs. (1)-(2), with the nitrogen row Z = 7, N = 6 of
@@ -204,6 +205,19 @@ SIGMA_NU0_H = 6.0e-18 * (HNU0_H_EV / 13.6) ** -3  # cm^2
 HNU_I_N_EV = 33.6
 E_ION_N_EV = 14.53
 SIGMA_NU_N = 1.0e-17  # cm^2
+
+# Helium on the photon energy of the nitrogen-like front: threshold and cross
+# section at 33.6 eV from the fit of Verner et al. (1996, ApJ 465, 487, Table 1).
+E_ION_HE_EV = 24.59
+SIGMA_NU_HE = 4.38e-18  # cm^2
+
+# The front each element absorbs on, (h nu0 [eV], E_ion [eV], sigma [cm^2]).
+# Elements not listed take the nitrogen-like row.
+FRONT_HEAVY = (HNU_I_N_EV, E_ION_N_EV, SIGMA_NU_N)
+FRONT_OF = {
+    'H': (HNU0_H_EV, E_ION_H_EV, SIGMA_NU0_H),
+    'He': (HNU_I_N_EV, E_ION_HE_EV, SIGMA_NU_HE),
+}
 
 # Black (1981) Lyman-alpha cooling as printed by Murray-Clay et al. (2009)
 # Eq. (6), 7.5e-19 n_e n_H exp(-118348 K / T) in cgs: a cross-check

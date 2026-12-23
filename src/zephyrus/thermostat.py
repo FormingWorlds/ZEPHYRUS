@@ -11,17 +11,12 @@ import math
 import numpy as np
 
 from zephyrus.atomic_data import (
-    E_ION_H_EV,
-    E_ION_N_EV,
     EV_ERG,
+    FRONT_HEAVY,
+    FRONT_OF,
     HC_CM,
-    HNU0_H_EV,
-    HNU_I_N_EV,
-    SIGMA_NU0_H,
-    SIGMA_NU_N,
     THREE_LEVEL,
     alpha_case_b,
-    badnell_alpha_rr,
     co2_band_cooling,
     o_finestructure_cooling,
 )
@@ -37,7 +32,7 @@ from zephyrus.constants import G, erg2joule, ergcm2stoWm2, kb_cgs
 #   et al. (2022) level data; the H system carries Lyman-alpha.
 # - The CO2 15 micron band and the atomic O fine structure (Johnstone et
 #   al. 2018; see atomic_data for their validity limits).
-# - Recombination cooling, continuum part only, Q_RR = n_e n_+ alpha_RR(T)
+# - Recombination cooling, continuum part only, Q_RR = n_e n_+ alpha_B(T)
 #   (3/2) kB T (Chatterjee & Pierrehumbert 2026, Section 5.2), standing in
 #   for the free-bound emission integral of Tucker & Gould (1966).
 # - Heating: monochromatic-front photoionization, Q = n_0 sigma
@@ -134,24 +129,45 @@ def ionization_fraction(
 def front_constants(element_fractions: dict) -> tuple[float, float, float]:
     """Monochromatic-front constants (h nu [erg], E_ion [erg], sigma [cm^2]).
 
-    Hydrogen front for winds with an atomized hydrogen fraction of one half
-    or more, the nitrogen-like front otherwise. Treating the base gas as
-    atomized in front of the ionizing continuum is an approximation the
-    front constants inherit.
+    Each element absorbs on the front ``atomic_data.FRONT_OF`` gives it: the
+    20 eV hydrogen front of Murray-Clay et al. (2009) for hydrogen, the
+    33.6 eV nitrogen-like front of Chatterjee & Pierrehumbert (2026) for the
+    elements heavier than helium, and that photon energy with helium's own
+    threshold and cross section for helium. The returned constants give an
+    average atom three mole-fraction-weighted sums over the elements: the
+    cross section ``sigma``, the photoionization rate ``sigma F / h nu``, and
+    the heating rate ``sigma F (1 - E_ion / h nu)``. The photon energy is
+    then the absorbed energy per absorbed photon, and the constants are
+    continuous in the composition. A gas of one element returns the front of
+    that element, and a gas without any the nitrogen-like one.
+
+    Treating the base gas as atomized in front of the ionizing continuum is
+    an approximation the front constants inherit.
     """
-    if element_fractions.get('H', 0.0) >= 0.5:
-        return HNU0_H_EV * EV_ERG, E_ION_H_EV * EV_ERG, SIGMA_NU0_H
-    return HNU_I_N_EV * EV_ERG, E_ION_N_EV * EV_ERG, SIGMA_NU_N
+    absorbed = photons = heat = total = 0.0
+    for el, x in element_fractions.items():
+        if x <= 0.0:
+            continue
+        hnu, e_ion, sigma = FRONT_OF.get(el, FRONT_HEAVY)
+        total += x
+        absorbed += x * sigma
+        photons += x * sigma / hnu
+        heat += x * sigma * (1.0 - e_ion / hnu)
+    if total <= 0.0:
+        hnu, e_ion, sigma = FRONT_HEAVY
+        return hnu * EV_ERG, e_ion * EV_ERG, sigma
+    hnu = absorbed / photons
+    e_ion = hnu * (1.0 - heat / absorbed)
+    return hnu * EV_ERG, e_ion * EV_ERG, absorbed / total
 
 
 def recombination_alpha(element_fractions: dict, T: float) -> float:
     """Composition recombination coefficient, cm^3 s^-1.
 
-    Nitrogen-dominated winds use the Badnell fit for N; other compositions
-    take the mole-fraction-weighted case B coefficients.
+    The mole-fraction-weighted sum of the case B coefficients of the elements.
+    Case B leaves out recombination to the ground state, whose photon ionizes
+    another atom nearby.
     """
-    if element_fractions.get('N', 0.0) >= 0.5:
-        return badnell_alpha_rr(T)
     return sum(x * alpha_case_b(el, T) for el, x in element_fractions.items())
 
 

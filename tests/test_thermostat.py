@@ -134,29 +134,31 @@ def test_ionization_fraction_limits_and_monotonicity():
     assert f_sat == pytest.approx(1.0, abs=1e-3)
 
 
-def test_front_and_recombination_selection_follow_composition():
-    """Front constants and the recombination route follow the composition.
+@pytest.mark.reference_pinned
+@pytest.mark.physics_invariant
+def test_front_and_recombination_sum_over_the_elements():
+    """A mixture has the summed absorption and recombination of its elements.
 
-    A hydrogen-dominated wind takes the 20 eV hydrogen front; a nitrogen
-    wind takes the harder 33.6 eV front with the smaller cross section, and
-    its recombination coefficient comes from the Badnell fit rather than
-    the case B average (the two differ resolvably at 1e4 K).
+    The rows are the fronts of Murray-Clay et al. (2009) for H, the Verner et
+    al. (1996) fit at 33.6 eV for He, and Chatterjee & Pierrehumbert (2026) for
+    N. Case B nitrogen is the Badnell (2006) total less the ground state.
     """
-    hnu_h, eion_h, sig_h = front_constants({'H': 0.9, 'O': 0.1})
-    hnu_n, eion_n, sig_n = front_constants({'N': 0.8, 'O': 0.2})
-    assert hnu_n > hnu_h
-    assert sig_n > sig_h
-    assert eion_n > eion_h
-    from zephyrus.atomic_data import alpha_case_b, badnell_alpha_rr
+    from zephyrus.atomic_data import EV_ERG, alpha_case_b, badnell_alpha_rr
 
-    a_n = recombination_alpha({'N': 0.8, 'O': 0.2}, 1e4)
-    assert a_n == pytest.approx(badnell_alpha_rr(1e4), rel=1e-12, abs=0.0)
-    a_mix = recombination_alpha({'H': 0.6, 'O': 0.4}, 1e4)
-    expected = 0.6 * alpha_case_b('H', 1e4) + 0.4 * alpha_case_b('O', 1e4)
-    assert a_mix == pytest.approx(expected, rel=1e-12, abs=0.0)
-    # Ratio comparison: at 1e-13 scale an absolute tolerance would swamp the
-    # difference, so the resolvability check is multiplicative.
-    assert a_n / a_mix > 1.5
+    rows = {'H': (20.0, 13.6, 1.88659e-18), 'He': (33.6, 24.59, 4.38e-18)}
+    for mix in ({'H': 1.0}, {'He': 1.0}, {'N': 1.0}, {'H': 0.5, 'He': 0.2, 'O': 0.3}, {}):
+        sums = [0.0, 0.0, 0.0]  # section, ionization rate, heating rate per unit flux
+        for el, x in (mix or {'N': 1.0}).items():
+            hnu, e_ion, sigma = rows.get(el, (33.6, 14.53, 1.0e-17))
+            sums[0] += x * sigma
+            sums[1] += x * sigma / hnu
+            sums[2] += x * sigma * (1.0 - e_ion / hnu)
+        hnu, e_ion, sigma = front_constants(mix)
+        found = [sigma, sigma / hnu * EV_ERG, sigma * (1.0 - e_ion / hnu)]
+        assert found == pytest.approx(sums, rel=1e-5, abs=0.0)
+    a_mix = recombination_alpha({'N': 0.6, 'O': 0.4}, 1e4)
+    expected = 0.6 * (badnell_alpha_rr(1e4) - 1.15e-13) + 0.4 * alpha_case_b('O', 1e4)
+    assert a_mix == pytest.approx(expected, rel=1e-2, abs=0.0)
 
 
 def test_rootfind_contract_edges_and_root():
