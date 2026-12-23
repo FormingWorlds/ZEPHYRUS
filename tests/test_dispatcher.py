@@ -1105,6 +1105,31 @@ def test_wind_state_is_continuous_across_half_hydrogen():
     assert 20.0 < energies[-1] < energies[0] < 33.6
 
 
+@pytest.mark.physics_invariant
+def test_wind_temperature_is_continuous_across_half_nitrogen():
+    """The wind does not jump where nitrogen stops being half the atoms.
+
+    An N2 and CO2 column on an Earth-mass planet at 10 W m-2, with the
+    atomized nitrogen fraction set on both sides of one half. The
+    recombination coefficient of the thermostat follows the composition
+    smoothly, so the wind temperature moves by less than 1e-4 there. Over a
+    wide range the temperature does follow the composition: it rises with the
+    nitrogen fraction.
+    """
+
+    def wind_temperature(x_n):
+        """Wind temperature at an atomized nitrogen fraction, the rest CO2."""
+        n2 = x_n / (2.0 / 3.0 + x_n / 3.0)
+        comp = {'N2': n2, 'CO2': 1.0 - n2}
+        out = dispatch(_inputs(Me, Re, 1000.0, comp, F_xuv=10.0))
+        return out.diagnostics['hydrodynamic']['T_wind']
+
+    below, above = wind_temperature(0.5 - 1e-6), wind_temperature(0.5 + 1e-6)
+    assert above == pytest.approx(below, rel=1e-4, abs=0.0)
+    assert wind_temperature(0.7) > above * 1.01
+    assert wind_temperature(0.3) < below / 1.01
+
+
 def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     """An L1 transfer launched on the wind column reports a clamped wind temperature.
 

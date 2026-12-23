@@ -151,13 +151,13 @@ CO2
   wind onset band         0.542 to 8.07 W m-2, a factor 15
   rate at 0.01 W m-2      4.99e-123 kg/s, above the floor: False
 N2-O2
-  regime boundaries       0.412 W m-2
-  wind onset band         0.204 to 1.95 W m-2, a factor 9.6
+  regime boundaries       0.413 W m-2
+  wind onset band         0.204 to 1.96 W m-2, a factor 9.6
   rate at 0.01 W m-2      1.53e-71 kg/s, above the floor: False
 rate floor (1 proton/yr)  5.30e-35 kg/s
 ```
 
-On the $\mathrm{CO_2}$ planet the wind sets in at $1.01\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $86.6\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 2.5 times lower, at $0.412\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
+On the $\mathrm{CO_2}$ planet the wind sets in at $1.01\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $86.6\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 2.5 times lower, at $0.413\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
 
 The last block draws both sweeps:
 
@@ -391,12 +391,12 @@ Load a MORS track for a Sun-like star, convert its luminosities to fluxes at $0.
 === Step 7: follow a stellar XUV history ===
 age [Myr]   F_xuv  regime           mdot [kg/s]     Kn_sc  consistent
       1.0    58.4  hydrodynamic:EL    1.274e+07     0.022  True
-     45.0    1.62  hydrodynamic:EL    3.546e+05     0.543  True
-    310.1     1.4  hydrodynamic:EL    3.048e+05     0.667  False
-   1138.9   0.852  hydrodynamic:EL    1.860e+05      1.43  False
-   3039.5   0.495  hydrostatic        4.902e-02      4.15  True
-   6189.6    0.34  hydrostatic        4.902e-02      10.9  True
-   9439.6   0.324  hydrostatic        4.902e-02      12.5  True
+     45.0    1.62  hydrodynamic:EL    3.546e+05     0.546  True
+    310.1     1.4  hydrodynamic:EL    3.048e+05      0.67  False
+   1138.9   0.852  hydrodynamic:EL    1.860e+05      1.44  False
+   3039.5   0.495  hydrostatic        4.902e-02       4.2  True
+   6189.6    0.34  hydrostatic        4.902e-02        11  True
+   9439.6   0.324  hydrostatic        4.902e-02      12.7  True
 label changes between 1139 and 1369 Myr: 1.860e+05 to 4.902e-02 kg/s
 ```
 
@@ -413,7 +413,7 @@ The last block draws the track:
 
 What the track shows:
 
-- The label belongs to the state, not to the planet. Nothing about the planet changed. The star became quieter, the Knudsen number rose through the threshold, and near $1.2\,\mathrm{Gyr}$ the escape changed from a wind to Jeans escape. At 1139 Myr the Knudsen number is already 1.43, and the wind holds because the previous step was a wind: that is the hysteresis window of step 6, which keeps it until the number passes 1.5.
+- The label belongs to the state, not to the planet. Nothing about the planet changed. The star became quieter, the Knudsen number rose through the threshold, and near $1.2\,\mathrm{Gyr}$ the escape changed from a wind to Jeans escape. At 1139 Myr the Knudsen number is already 1.44, and the wind holds because the previous step was a wind: that is the hysteresis window of step 6, which keeps it until the number passes 1.5.
 - The rate drops by more than six orders of magnitude at the crossing, from $1.9 \times 10^{5}$ to $4.9 \times 10^{-2}\,\mathrm{kg\,s^{-1}}$. There is no smoothing between branches, so the size of this jump is a result you can quote. It measures how much the two descriptions disagree at the same state.
 - What escapes changes too (lower panel). The wind carries carbon and oxygen away with the hydrogen. After the crossing hydrogen escapes alone, and the carbon and oxygen rates drop to about $10^{-139}\,\mathrm{kg\,s^{-1}}$, off the bottom of the plot.
 - The hydrostatic rate stays at $4.9 \times 10^{-2}\,\mathrm{kg\,s^{-1}}$ for the remaining ten billion years. That branch contains no XUV physics: a prescribed exobase temperature, a frozen profile, and a diffusion-limited supply that does not see the star. The flat line shows what the branch leaves out. It is also why hydrostatic rates of heavy elements are flagged as lower limits: the non-thermal processes that remove heavy species from real upper atmospheres are not modelled.

@@ -168,12 +168,13 @@ def front_constants(element_fractions: dict) -> tuple[float, float, float]:
 def recombination_alpha(element_fractions: dict, T: float) -> float:
     """Composition recombination coefficient, cm^3 s^-1.
 
-    Nitrogen-dominated winds use the Badnell fit for N; other compositions
-    take the mole-fraction-weighted case B coefficients.
+    The mole-fraction-weighted sum over the elements: the Badnell (2006) fit
+    for nitrogen and the case B coefficients for the others.
     """
-    if element_fractions.get('N', 0.0) >= 0.5:
-        return badnell_alpha_rr(T)
-    return sum(x * alpha_case_b(el, T) for el, x in element_fractions.items())
+    return sum(
+        x * (badnell_alpha_rr(T) if el == 'N' else alpha_case_b(el, T))
+        for el, x in element_fractions.items()
+    )
 
 
 def balance_at(
