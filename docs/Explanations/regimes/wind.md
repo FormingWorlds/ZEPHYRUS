@@ -23,17 +23,23 @@ The wind temperature $T_\mathrm{w}$ is not assumed to be the canonical $10^4$ K.
 
 $$\begin{aligned} (1 - f_+)\, n_\mathrm{base}\, \sigma_{\nu_0}\, \frac{F_\mathrm{XUV}/4}{h\nu_0}\, \left(h\nu_0 - E_\mathrm{ion}\right) \;=\;& Q_\mathrm{lines} + Q_{\mathrm{CO_2}} + Q_\mathrm{O} \\ &+ \tfrac{3}{2}\, k_\mathrm{B} T_\mathrm{w}\, \alpha_\mathrm{rec}(T_\mathrm{w})\, f_+^2\, n_\mathrm{base}^2 \end{aligned} \tag{2}$$
 
-**Heating.** The left side is the photoionisation heating rate per unit volume in the monochromatic-front approximation. Each ionisation leaves $h\nu_0 - E_\mathrm{ion}$ in the gas, with $h\nu_0$ the front's photon energy, $E_\mathrm{ion}$ its ionisation potential, and $\sigma_{\nu_0}$ its photoionisation cross section. $f_+$ is the ionisation fraction from local photoionisation-recombination balance, $f_+^2 / (1 - f_+) = \sigma_{\nu_0} (F_\mathrm{XUV}/4) / (h\nu_0\, \alpha_\mathrm{rec}\, n_\mathrm{base})$. The front follows the composition:
+**Heating.** The left side is the photoionisation heating rate per unit volume in the monochromatic-front approximation. Each ionisation leaves $h\nu_0 - E_\mathrm{ion}$ in the gas, with $h\nu_0$ the front's photon energy, $E_\mathrm{ion}$ its ionisation potential, and $\sigma_{\nu_0}$ its photoionisation cross section. $f_+$ is the ionisation fraction from local photoionisation-recombination balance, $f_+^2 / (1 - f_+) = \sigma_{\nu_0} (F_\mathrm{XUV}/4) / (h\nu_0\, \alpha_\mathrm{rec}\, n_\mathrm{base})$. Each element absorbs on one of two published fronts:
 
-- the hydrogen front ($h\nu_0 = 20$ eV, $E_\mathrm{ion} = 13.6$ eV, $\sigma_{\nu_0} = \sigma_{\nu_0,\mathrm{H}}$) when the atomised hydrogen fraction is one half or more,
-- the nitrogen-like front of Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026] ($h\nu_0 = 33.6$ eV, $E_\mathrm{ion} = 14.53$ eV, $\sigma_{\nu_0} = 10^{-17}$ cm²) otherwise.
+- hydrogen on the front of Murray-Clay et al. (2009)[^cite-murrayclay2009] ($h\nu_j = 20$ eV, $E_j = 13.6$ eV, $\sigma_j = \sigma_{\nu_0,\mathrm{H}}$),
+- every heavier element on the nitrogen-like front of Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026] ($h\nu_j = 33.6$ eV, $E_j = 14.53$ eV, $\sigma_j = 10^{-17}$ cm²).
+
+The constants of Eq. (2) are the ones that give an average atom the summed ionisation and heating rates of the elements, which adds up the flux each of them absorbs:
+
+$$\begin{gathered} \sigma_{\nu_0} = \sum_j y_j \sigma_j, \qquad \frac{\sigma_{\nu_0}}{h\nu_0} = \sum_j \frac{y_j \sigma_j}{h\nu_j}, \\ \sigma_{\nu_0} \left(1 - \frac{E_\mathrm{ion}}{h\nu_0}\right) = \sum_j y_j \sigma_j \left(1 - \frac{E_j}{h\nu_j}\right) \end{gathered}$$
+
+They change smoothly with the composition. A hydrogen wind has the hydrogen front and a wind without hydrogen the nitrogen-like one. Heavier atoms absorb about five times more per atom, so a mixture lies closer to their front than its mole fractions suggest: steam has $h\nu_0 = 28.3$ eV. Neither front describes helium, whose ionisation threshold is 24.6 eV. It is left out of the sums, with the $y_j$ of the others scaled to add up to 1, so a hydrogen and helium envelope has the hydrogen front.
 
 **Cooling.** Four terms stand on the right, each with its own setting, and at least one must stay on:
 
 - $Q_\mathrm{lines}$ (`cool_atomic`): atomic line cooling by H, C, C$^+$, N, N$^+$, O, and O$^+$, in three-level statistical equilibrium under electron impact, with every emitted photon escaping. This is the treatment of Chatterjee & Pierrehumbert (2026), their Eqs. (26) to (30), on the atomic data of Nakayama et al. (2022)[^cite-nakayama2022]. The hydrogen system carries Lyman alpha.
 - $Q_{\mathrm{CO_2}}$ (`cool_co2_band`): the CO$_2$ 15 micron band (Johnstone et al. 2018[^cite-johnstone2018]). It is a coolant of the region near the base, evaluated on molecular abundances, with the photon escape probability of their Eq. (38) taken for the CO$_2$ column above the base in hydrostatic balance, $x_{\mathrm{CO_2}} P_\mathrm{base} / (\mu g)$.
 - $Q_\mathrm{O}$ (`cool_o_finestructure`): the atomic oxygen fine-structure lines at 63 and 147 micron, from the same source.
-- The last term (`cool_recombination`): the continuum part of recombination cooling, with $\alpha_\mathrm{rec}$ the radiative recombination fit of Badnell (2006)[^cite-badnell2006] for nitrogen-dominated gas and the composition-weighted case B coefficient of Eq. (5) otherwise.
+- The last term (`cool_recombination`): the continuum part of recombination cooling, with $\alpha_\mathrm{rec}$ the mole-fraction-weighted sum of the radiative recombination fit of Badnell (2006)[^cite-badnell2006] for nitrogen and the case B coefficients of Eq. (5) for the other elements.
 
 **The root.** The balance is scanned upward from $T_\mathrm{eq}$ to $50\,000$ K, and the first downward crossing of heating through cooling is taken, which selects the lowest stable root. A balance with no root in that range is clamped to the nearer edge and flagged `thermostat_clamped`. A high clamp is expected at dense bases, where electron densities far above the critical densities of the forbidden lines quench the line coolants and the wind runs hot. The upper edge is a validity limit: raising it finds a root near $10^5$ K, but the coolants are neutral three-level systems and gas at that temperature is fully ionised, so that root is outside the model. A clamped temperature is therefore the edge of the range, not a solution, and every rate below that is built on $T_\mathrm{w}$ inherits that.
 
