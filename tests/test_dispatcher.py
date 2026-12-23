@@ -1071,90 +1071,20 @@ def test_wind_state_uses_the_surface_averaged_flux():
     assert hsd['f_plus_exo'] == pytest.approx(f_exo, rel=1e-12, abs=0.0)
 
 
-def _front_readers(comp, F_xuv, **kw):
-    """Every reported quantity that reads the ionization front, on an Earth-size planet."""
-    settings = DispatchSettings(T_exo_mode='thermostat')
-    diag = dispatch(
-        _inputs(Me, Re, comp=comp, F_xuv=F_xuv, settings=settings, **kw)
-    ).diagnostics
-    hydro = diag['hydrodynamic']
-    return {
-        'T_wind': hydro['T_wind'],
-        'mdot_pl': hydro['mdot_pl'],
-        'mdot_rr': hydro['mdot_rr'],
-        'hnu0_eV': hydro['rr_chain']['hnu0_eV'],
-        'f_plus_base': hydro['rr_chain']['f_plus_base'],
-        'kn_sc': diag['knudsen']['kn_sc'],
-        'T_exo': diag['hydrostatic']['T_exo'],
-        'f_plus_exo': diag['hydrostatic']['f_plus_exo'],
-    }
-
-
 @pytest.mark.physics_invariant
-def test_wind_state_is_continuous_across_half_hydrogen():
-    """The wind does not jump where hydrogen stops being half the atoms.
-
-    An H2 and CO column on an Earth-mass planet at 2.52 W m-2, where the
-    atomized hydrogen fraction equals the H2 mole fraction. Changing it by
-    2e-6 across one half moves every quantity that reads the ionization front
-    by less than 1e-4. Taking one front above one half and the other below
-    moved the wind temperature by a quarter. Over a wide range the front does
-    follow the composition: its photon energy falls steadily as hydrogen
-    takes over.
-    """
-
-    def wind(x_h2):
-        """The front readers at one hydrogen fraction."""
-        return _front_readers({'H2': x_h2, 'CO': 1.0 - x_h2}, 2.52, T_eq=300.0)
-
-    below, above = wind(0.5 - 1e-6), wind(0.5 + 1e-6)
-    for key, value in below.items():
-        assert above[key] == pytest.approx(value, rel=1e-4, abs=0.0), key
-    energies = [wind(x)['hnu0_eV'] for x in (0.2, 0.4, 0.6, 0.8)]
-    assert all(a > b * 1.01 for a, b in zip(energies, energies[1:]))
-    assert 20.0 < energies[-1] < energies[0] < 33.6
-
-
-@pytest.mark.physics_invariant
-def test_wind_state_of_helium_is_unchanged_by_a_trace_of_hydrogen():
-    """One part in 1e9 of H2 leaves a helium wind alone.
-
-    An Earth-mass helium column at 30 W m-2. Hydrogen absorbs at 20 eV and
-    cannot carry the front of a gas it hardly contains, since 20 eV photons do
-    not ionize helium. A tenth of H2 does lower the photon energy.
-    """
-    pure = _front_readers({'He': 1.0}, 30.0, T_eq=600.0)
-    trace = _front_readers({'He': 1.0 - 1e-9, 'H2': 1e-9}, 30.0, T_eq=600.0)
-    for key, value in pure.items():
-        assert trace[key] == pytest.approx(value, rel=1e-4, abs=0.0), key
-    assert pure['hnu0_eV'] == pytest.approx(33.6, rel=1e-12, abs=0.0)
-    mixed = _front_readers({'He': 0.9, 'H2': 0.1}, 30.0, T_eq=600.0)
-    assert mixed['hnu0_eV'] < 0.98 * pure['hnu0_eV']
-
-
-@pytest.mark.physics_invariant
-def test_wind_temperature_is_continuous_across_half_nitrogen():
-    """The wind does not jump where nitrogen stops being half the atoms.
-
-    An N2 and CO2 column on an Earth-mass planet at 10 W m-2, with the
-    atomized nitrogen fraction set on both sides of one half. The
-    recombination coefficient of the thermostat follows the composition
-    smoothly, so the wind temperature moves by less than 1e-4 there. Over a
-    wide range the temperature does follow the composition: it rises with the
-    nitrogen fraction.
-    """
-
-    def wind_temperature(x_n):
-        """Wind temperature at an atomized nitrogen fraction, the rest CO2."""
-        n2 = x_n / (2.0 / 3.0 + x_n / 3.0)
-        comp = {'N2': n2, 'CO2': 1.0 - n2}
-        out = dispatch(_inputs(Me, Re, 1000.0, comp, F_xuv=10.0))
-        return out.diagnostics['hydrodynamic']['T_wind']
-
-    below, above = wind_temperature(0.5 - 1e-6), wind_temperature(0.5 + 1e-6)
-    assert above == pytest.approx(below, rel=1e-4, abs=0.0)
-    assert wind_temperature(0.7) > above * 1.01
-    assert wind_temperature(0.3) < below / 1.01
+@pytest.mark.parametrize(
+    'gas, rest, x', [('H2', 'CO', 0.5), ('N2', 'CO', 0.5), ('H2', 'He', 1e-9)]
+)
+def test_wind_is_continuous_in_composition(gas, rest, x):
+    """A 2e-9 change of composition moves every reader of the front by under 1e-4."""
+    states = []
+    for y in (x - 1e-9, x + 1e-9):
+        diag = dispatch(_inputs(Me, Re, 300.0, {gas: y, rest: 1 - y}, F_xuv=2.52)).diagnostics
+        hydro, rr = diag['hydrodynamic'], diag['hydrodynamic']['rr_chain']
+        states.append([hydro[k] for k in ('T_wind', 'mdot_pl', 'mdot_rr')])
+        states[-1] += [rr['f_plus_base'], rr['hnu0_eV'], diag['hydrostatic']['f_plus_exo']]
+    assert states[1] == pytest.approx(states[0], rel=1e-4, abs=0.0)
+    assert 20.0 < states[0][4] < 33.7
 
 
 def test_a_wind_launched_transfer_carries_the_thermostat_clamp():

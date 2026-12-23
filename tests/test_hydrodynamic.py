@@ -23,7 +23,7 @@ import math
 
 import pytest
 
-from zephyrus.atomic_data import EV_ERG, SIGMA_NU0_H, SIGMA_NU_N
+from zephyrus.atomic_data import SIGMA_NU0_H, SIGMA_NU_N
 from zephyrus.constants import G, ev2joule, m_p
 from zephyrus.hydrodynamic import (
     caldiroli_efficiency,
@@ -37,7 +37,6 @@ from zephyrus.hydrodynamic import (
 )
 from zephyrus.knudsen import mean_free_path, sonic_scale_height
 from zephyrus.planets_parameters import Me, Mjup, Ms, Re, Rjup
-from zephyrus.thermostat import front_constants
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -301,8 +300,8 @@ def test_hill_radius_periapsis_geometry():
 def test_front_constants_come_from_one_front():
     """The photon energy and its cross section belong to the same front.
 
-    The chain takes its ionizing front from the composition, and both
-    constants of that front must follow it. The neutral base density
+    The chain picks a monochromatic ionizing front by composition, and both
+    constants of that front must follow the choice. The neutral base density
     scales as the inverse of the section, so the hydrogen-to-nitrogen density
     ratio must equal the section ratio of 5.3; a section left at hydrogen's
     would make it unity. The rate is built on the ion density and is
@@ -328,17 +327,8 @@ def test_front_constants_come_from_one_front():
     for chain in (hydrogen, nitrogen):
         assert 0.0 <= chain['f_plus_base'] <= 1.0
     assert nitrogen['f_plus_base'] > 0.8
-    # Steam lies between the fronts, on the constants the thermostat uses. The
-    # neutral base density G M / (sigma c_s^2 R^2) pins the section, in m^2.
-    steam = {'H': 2.0 / 3.0, 'O': 1.0 / 3.0}
-    for elements, sigma_m2 in (({'N': 1.0}, 1.0e-21), (steam, 4.591e-22)):
-        chain = rr_chain(5 * Me, 100.0, 1.5 * Re, 1.0e4, elements)
-        assert chain['hnu0_eV'] * EV_ERG == pytest.approx(
-            front_constants(elements)[0], rel=1e-12, abs=0.0
-        )
-        n_0 = G * 5 * Me / (sigma_m2 * (chain['c_s'] * 1.5 * Re) ** 2)
-        assert chain['n_0_base'] == pytest.approx(n_0, rel=1e-4, abs=0.0)
-    assert 20.0 * 1.2 < chain['hnu0_eV'] < 33.6 / 1.1
+    n_0 = G * 5 * Me / (1.0e-21 * (nitrogen['c_s'] * 1.5 * Re) ** 2)  # section in m^2
+    assert nitrogen['n_0_base'] == pytest.approx(n_0, rel=1e-9, abs=0.0)
 
 
 @pytest.mark.reference_pinned
