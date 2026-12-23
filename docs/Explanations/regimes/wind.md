@@ -35,7 +35,7 @@ The constants of Eq. (2) describe an average atom of the gas. They are fixed by 
 
 $$\begin{gathered} \sigma_{\nu_0} = \sum_j y_j \sigma_{\nu,j}, \qquad \frac{\sigma_{\nu_0}}{h\nu_0} = \sum_j \frac{y_j \sigma_{\nu,j}}{h\nu_j}, \\ \sigma_{\nu_0} \left(1 - \frac{E_\mathrm{ion}}{h\nu_0}\right) = \sum_j y_j \sigma_{\nu,j} \left(1 - \frac{E_j}{h\nu_j}\right) \end{gathered}$$
 
-The photon energy $h\nu_0$ is then the energy the gas absorbs divided by the number of photons it absorbs. All three constants change smoothly with the composition, and a gas of one element has the front of that element. Heavier atoms absorb about five times more per atom than hydrogen. A mixture therefore lies closer to their front than its mole fractions suggest: steam has $h\nu_0 = 28.3$ eV.
+The photon energy $h\nu_0$ is then the energy the gas absorbs divided by the number of photons it absorbs. Heavier atoms absorb about five times more per atom than hydrogen. A mixture therefore lies closer to their front than its mole fractions suggest: steam has $h\nu_0 = 28.3$ eV.
 
 **Cooling.** Four terms stand on the right, each with its own setting, and at least one must stay on:
 

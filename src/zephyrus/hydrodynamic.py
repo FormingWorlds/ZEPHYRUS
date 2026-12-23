@@ -351,7 +351,6 @@ def rr_chain(
     r_s = max(r_s_calc, R_base)
     lambda_b = G * M_p / (R_base * c_s**2)
 
-    # The thermostat's own front, so both read one photon energy and section.
     hnu0_erg, _e_ion, sigma_cm2 = front_constants(element_fractions)
     hnu0 = hnu0_erg * erg2joule
     sigma_nu0 = sigma_cm2 * 1e-4  # cm^2 -> m^2

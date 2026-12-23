@@ -32,7 +32,7 @@ from zephyrus.constants import G, erg2joule, ergcm2stoWm2, kb_cgs
 #   et al. (2022) level data; the H system carries Lyman-alpha.
 # - The CO2 15 micron band and the atomic O fine structure (Johnstone et
 #   al. 2018; see atomic_data for their validity limits).
-# - Recombination cooling, continuum part only, Q_RR = n_e n_+ alpha_RR(T)
+# - Recombination cooling, continuum part only, Q_RR = n_e n_+ alpha_B(T)
 #   (3/2) kB T (Chatterjee & Pierrehumbert 2026, Section 5.2), standing in
 #   for the free-bound emission integral of Tucker & Gould (1966).
 # - Heating: monochromatic-front photoionization, Q = n_0 sigma

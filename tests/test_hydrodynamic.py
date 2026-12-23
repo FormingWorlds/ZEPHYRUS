@@ -300,8 +300,8 @@ def test_hill_radius_periapsis_geometry():
 def test_front_constants_come_from_one_front():
     """The photon energy and its cross section belong to the same front.
 
-    The chain picks a monochromatic ionizing front by composition, and both
-    constants of that front must follow the choice. The neutral base density
+    The chain weights the fronts of the elements, and for one element both
+    constants must be those of its front. The neutral base density
     scales as the inverse of the section, so the hydrogen-to-nitrogen density
     ratio must equal the section ratio of 5.3; a section left at hydrogen's
     would make it unity. The rate is built on the ion density and is
