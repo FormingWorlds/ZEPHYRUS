@@ -131,28 +131,25 @@ def front_constants(element_fractions: dict) -> tuple[float, float, float]:
     """Monochromatic-front constants (h nu [erg], E_ion [erg], sigma [cm^2]).
 
     Each element absorbs on the front ``atomic_data.FRONT_OF`` gives it: the
-    20 eV hydrogen front of Murray-Clay et al. (2009) for hydrogen, and the
+    20 eV hydrogen front of Murray-Clay et al. (2009) for hydrogen, the
     33.6 eV nitrogen-like front of Chatterjee & Pierrehumbert (2026) for the
-    heavier elements. The returned constants give an average atom the
-    photoionization rate ``sigma F / h nu`` and the heating rate
-    ``sigma F (1 - E_ion / h nu)`` that the elements have together, weighted
-    by mole fraction. Each element therefore counts by the flux it absorbs,
-    ``x sigma``, and the constants are continuous in the composition. A gas
-    of one kind of absorber returns that front unchanged.
-
-    Helium has no front of its own and is left out of the average, so its
-    atoms count as average atoms of the rest of the gas: an H/He mixture has
-    the hydrogen front. Pure helium takes the nitrogen-like front.
+    elements heavier than helium, and that photon energy with helium's own
+    threshold and cross section for helium. The returned constants give an
+    average atom three mole-fraction-weighted sums over the elements: the
+    cross section ``sigma``, the photoionization rate ``sigma F / h nu``, and
+    the heating rate ``sigma F (1 - E_ion / h nu)``. The photon energy is
+    then the absorbed energy per absorbed photon, and the constants are
+    continuous in the composition. A gas of one element returns the front of
+    that element, and a gas without any the nitrogen-like one.
 
     Treating the base gas as atomized in front of the ionizing continuum is
     an approximation the front constants inherit.
     """
     absorbed = photons = heat = total = 0.0
     for el, x in element_fractions.items():
-        front = FRONT_OF.get(el, FRONT_HEAVY)
-        if front is None or x <= 0.0:
+        if x <= 0.0:
             continue
-        hnu, e_ion, sigma = front
+        hnu, e_ion, sigma = FRONT_OF.get(el, FRONT_HEAVY)
         total += x
         absorbed += x * sigma
         photons += x * sigma / hnu

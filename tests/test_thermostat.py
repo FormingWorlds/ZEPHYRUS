@@ -11,9 +11,9 @@ and the wind-temperature root-find. The physical invariants under test:
   (1981) Lyman-alpha rate as printed by Murray-Clay et al. (2009) at order
   unity (the sources differ in collision-strength treatment, so identity is
   not expected and the bracket documents the offset).
-- Additivity: the ionization front of a mixture gives the summed
-  photoionization and heating rates of its elements, and a gas of one kind
-  of absorber keeps the published front.
+- Additivity: the ionization front of a mixture gives the summed cross
+  section, photoionization rate, and heating rate of its elements, a gas of
+  one element keeps the published front, and a trace leaves it alone.
 - Boundedness / error contract: the ionization fraction lies in [0, 1] with
   exact zero at zero flux; the root-find clamps to its bracket edges with
   the clamp recorded; disabling every cooling channel raises.
@@ -146,59 +146,83 @@ def test_ionization_fraction_limits_and_monotonicity():
 
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
-def test_front_of_one_kind_of_absorber_is_the_published_one():
-    """A gas of one kind of absorber keeps the published front.
+def test_front_of_one_element_is_its_published_row():
+    """A gas of one element keeps the front published for it.
 
-    Hydrogen has the 20 eV front of Murray-Clay et al. (2009),
-    with its section 6e-18 (h nu / 13.6 eV)^-3 cm^2. Nitrogen has the
-    33.6 eV, 1e-17 cm^2 front of Chatterjee & Pierrehumbert (2026, at
-    their Eq. 36), and a carbon and oxygen gas takes the same one. Helium
-    leaves the front of the rest of the gas alone. The limits with nothing
-    to average (pure helium, no element at all) return the nitrogen-like
-    front.
+    Hydrogen has the 20 eV front of Murray-Clay et al. (2009), with its
+    section 6e-18 (h nu / 13.6 eV)^-3 cm^2. Nitrogen has the 33.6 eV,
+    1e-17 cm^2 front of Chatterjee & Pierrehumbert (2026, at their Eq. 36)
+    and the 14.53 eV threshold of NIST, and a carbon and oxygen gas takes
+    the same one. Helium absorbs at 33.6 eV with the threshold and the
+    section of the Verner et al. (1996) fit, evaluated here from their
+    Eq. (1) and Table 1. No element at all returns the nitrogen-like front.
     """
     hydrogen = (20.0 * EV_ERG, 13.6 * EV_ERG, 6.0e-18 * (13.6 / 20.0) ** 3)
     heavy = (33.6 * EV_ERG, 14.53 * EV_ERG, 1.0e-17)
-    for elements in ({'H': 1.0}, {'H': 0.92, 'He': 0.08}, {'H': 0.3, 'He': 0.7}):
-        assert front_constants(elements) == pytest.approx(hydrogen, rel=1e-12, abs=0.0)
-    for elements in (
-        {'N': 1.0},
-        {'C': 1 / 3, 'O': 2 / 3},
-        {'O': 0.4, 'He': 0.6},
-        {'He': 1.0},
-        {},
-    ):
+    assert front_constants({'H': 1.0}) == pytest.approx(hydrogen, rel=1e-12, abs=0.0)
+    for elements in ({'N': 1.0}, {'C': 1 / 3, 'O': 2 / 3}, {}):
         assert front_constants(elements) == pytest.approx(heavy, rel=1e-12, abs=0.0)
-    # The two fronts differ by more than any tolerance above.
-    assert heavy[0] / hydrogen[0] > 1.6
-    assert heavy[2] / hydrogen[2] > 5.0
+    hnu, e_ion, sigma = front_constants({'He': 1.0})
+    assert (hnu, e_ion) == pytest.approx((33.6 * EV_ERG, 24.59 * EV_ERG), rel=1e-12, abs=0.0)
+    # Verner et al. (1996) Table 1, He I: E0, sigma0 [Mb], ya, P, yw, y0, y1.
+    e0, s0, ya, p, yw, y0, y1 = 13.61, 949.2, 1.469, 3.188, 2.039, 0.4434, 2.136
+    x = 33.6 / e0 - y0
+    y = math.hypot(x, y1)
+    shape = ((x - 1.0) ** 2 + yw**2) * y ** (0.5 * p - 5.5) * (1.0 + math.sqrt(y / ya)) ** -p
+    assert sigma == pytest.approx(s0 * shape * 1e-18, rel=1e-3, abs=0.0)
+    # The rows differ by more than any tolerance above.
+    assert hydrogen[2] < 0.5 * sigma < 0.25 * heavy[2]
 
 
 @pytest.mark.physics_invariant
-def test_front_of_a_mixture_adds_the_rates_of_its_elements():
-    """The mixture's ionization and heating rates are the sums over elements.
+def test_front_of_a_mixture_adds_the_absorption_of_its_elements():
+    """Section, ionization rate, and heating rate are sums over the elements.
 
     Per unit flux an atom of front (h nu, E, sigma) is ionized at sigma / h nu
     and heated at sigma (1 - E / h nu). The constants of a mixture must give
-    the mole-fraction-weighted sums of both, here on steam (two hydrogen
-    atoms per oxygen) and on an uneven H, C, N, and O gas. Averaging the
-    photon energies by mole fraction instead gives steam 24.5 eV against
-    28.3 eV.
+    the mole-fraction-weighted sums of the section and of both rates, here on
+    steam (two hydrogen atoms per oxygen) and on an uneven H, He, C, N, and O
+    gas. Averaging the photon energies by mole fraction instead gives steam
+    24.5 eV against 28.3 eV.
     """
     sigma_h = 6.0e-18 * (13.6 / 20.0) ** 3
-    for x_h, elements in (
-        (2.0 / 3.0, {'H': 2.0 / 3.0, 'O': 1.0 / 3.0}),
-        (0.55, {'H': 0.55, 'C': 0.15, 'N': 0.05, 'O': 0.25}),
+    for x_h, x_he, elements in (
+        (2.0 / 3.0, 0.0, {'H': 2.0 / 3.0, 'O': 1.0 / 3.0}),
+        (0.55, 0.15, {'H': 0.55, 'He': 0.15, 'C': 0.1, 'N': 0.05, 'O': 0.15}),
     ):
+        x_z = 1.0 - x_h - x_he
         hnu, e_ion, sigma = front_constants(elements)
         hnu, e_ion = hnu / EV_ERG, e_ion / EV_ERG
-        ionization = x_h * sigma_h / 20.0 + (1.0 - x_h) * 1.0e-17 / 33.6
-        heating = x_h * sigma_h * (6.4 / 20.0) + (1.0 - x_h) * 1.0e-17 * (19.07 / 33.6)
+        section = x_h * sigma_h + x_he * 4.38e-18 + x_z * 1.0e-17
+        ionization = x_h * sigma_h / 20.0 + (x_he * 4.38e-18 + x_z * 1.0e-17) / 33.6
+        heating = (
+            x_h * sigma_h * (6.4 / 20.0)
+            + x_he * 4.38e-18 * (9.01 / 33.6)
+            + x_z * 1.0e-17 * (19.07 / 33.6)
+        )
+        assert sigma == pytest.approx(section, rel=1e-12, abs=0.0)
         assert sigma / hnu == pytest.approx(ionization, rel=1e-12, abs=0.0)
         assert sigma * (1.0 - e_ion / hnu) == pytest.approx(heating, rel=1e-12, abs=0.0)
-        # Between the two fronts, and pulled toward the stronger absorber.
-        assert 20.0 < x_h * 20.0 + (1.0 - x_h) * 33.6 < 0.95 * hnu
+        # Between the two photon energies, pulled toward the stronger absorbers.
+        assert x_h * 20.0 + (1.0 - x_h) * 33.6 < 0.95 * hnu
         assert hnu < 33.6
+
+
+@pytest.mark.physics_invariant
+def test_a_trace_does_not_change_the_front():
+    """One part in 1e9 of another element leaves the front of a gas alone.
+
+    The composition enters through sums, so a vanishing abundance has a
+    vanishing effect whatever the bulk gas is. Helium is the case that an
+    average over the other elements alone gets wrong: the trace would then
+    set the front of the whole gas.
+    """
+    for bulk in ('H', 'He', 'N', 'O'):
+        pure = front_constants({bulk: 1.0})
+        for trace in ('H', 'He', 'C'):
+            mixed = front_constants({bulk: 1.0, trace: 1e-9} if trace != bulk else {bulk: 1.0})
+            assert mixed == pytest.approx(pure, rel=1e-7, abs=0.0), (bulk, trace)
+    assert front_constants({'He': 0.5, 'H': 0.5})[0] < 0.95 * front_constants({'He': 1.0})[0]
 
 
 @pytest.mark.physics_invariant

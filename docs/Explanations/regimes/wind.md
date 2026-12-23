@@ -23,16 +23,19 @@ The wind temperature $T_\mathrm{w}$ is not assumed to be the canonical $10^4$ K.
 
 $$\begin{aligned} (1 - f_+)\, n_\mathrm{base}\, \sigma_{\nu_0}\, \frac{F_\mathrm{XUV}/4}{h\nu_0}\, \left(h\nu_0 - E_\mathrm{ion}\right) \;=\;& Q_\mathrm{lines} + Q_{\mathrm{CO_2}} + Q_\mathrm{O} \\ &+ \tfrac{3}{2}\, k_\mathrm{B} T_\mathrm{w}\, \alpha_\mathrm{rec}(T_\mathrm{w})\, f_+^2\, n_\mathrm{base}^2 \end{aligned} \tag{2}$$
 
-**Heating.** The left side is the photoionisation heating rate per unit volume in the monochromatic-front approximation. Each ionisation leaves $h\nu_0 - E_\mathrm{ion}$ in the gas, with $h\nu_0$ the front's photon energy, $E_\mathrm{ion}$ its ionisation potential, and $\sigma_{\nu_0}$ its photoionisation cross section. $f_+$ is the ionisation fraction from local photoionisation-recombination balance, $f_+^2 / (1 - f_+) = \sigma_{\nu_0} (F_\mathrm{XUV}/4) / (h\nu_0\, \alpha_\mathrm{rec}\, n_\mathrm{base})$. Each element absorbs on one of two published fronts:
+**Heating.** The left side is the photoionisation heating rate per unit volume in the monochromatic-front approximation. Each ionisation leaves $h\nu_0 - E_\mathrm{ion}$ in the gas, with $h\nu_0$ the front's photon energy, $E_\mathrm{ion}$ its ionisation potential, and $\sigma_{\nu_0}$ its photoionisation cross section. $f_+$ is the ionisation fraction from local photoionisation-recombination balance, $f_+^2 / (1 - f_+) = \sigma_{\nu_0} (F_\mathrm{XUV}/4) / (h\nu_0\, \alpha_\mathrm{rec}\, n_\mathrm{base})$. Each element $j$ has a front of its own, with a photon energy $h\nu_j$, an ionisation threshold $E_j$, and a photoionisation cross section $\sigma_{\nu,j}$:
 
-- hydrogen on the front of Murray-Clay et al. (2009)[^cite-murrayclay2009] ($h\nu_j = 20$ eV, $E_j = 13.6$ eV, $\sigma_j = \sigma_{\nu_0,\mathrm{H}}$),
-- every heavier element on the nitrogen-like front of Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026] ($h\nu_j = 33.6$ eV, $E_j = 14.53$ eV, $\sigma_j = 10^{-17}$ cm²).
+| Element | $h\nu_j$ [eV] | $E_j$ [eV] | $\sigma_{\nu,j}$ [cm²] | Source |
+|---|---|---|---|---|
+| Hydrogen | 20 | 13.6 | $1.89 \times 10^{-18}$ | Murray-Clay et al. (2009)[^cite-murrayclay2009] |
+| Helium | 33.6 | 24.59 | $4.38 \times 10^{-18}$ | Threshold and cross section at 33.6 eV from Verner et al. (1996)[^cite-verner1996] |
+| Heavier elements | 33.6 | 14.53 | $10^{-17}$ | Photon energy and cross section of nitrogen from Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026], threshold of nitrogen from NIST |
 
-The constants of Eq. (2) are the ones that give an average atom the summed ionisation and heating rates of the elements, which adds up the flux each of them absorbs:
+The constants of Eq. (2) describe an average atom of the gas. They are fixed by three sums over all elements: the cross section, the ionisation rate per unit flux, and the heating rate per unit flux,
 
-$$\begin{gathered} \sigma_{\nu_0} = \sum_j y_j \sigma_j, \qquad \frac{\sigma_{\nu_0}}{h\nu_0} = \sum_j \frac{y_j \sigma_j}{h\nu_j}, \\ \sigma_{\nu_0} \left(1 - \frac{E_\mathrm{ion}}{h\nu_0}\right) = \sum_j y_j \sigma_j \left(1 - \frac{E_j}{h\nu_j}\right) \end{gathered}$$
+$$\begin{gathered} \sigma_{\nu_0} = \sum_j y_j \sigma_{\nu,j}, \qquad \frac{\sigma_{\nu_0}}{h\nu_0} = \sum_j \frac{y_j \sigma_{\nu,j}}{h\nu_j}, \\ \sigma_{\nu_0} \left(1 - \frac{E_\mathrm{ion}}{h\nu_0}\right) = \sum_j y_j \sigma_{\nu,j} \left(1 - \frac{E_j}{h\nu_j}\right) \end{gathered}$$
 
-They change smoothly with the composition. A hydrogen wind has the hydrogen front and a wind without hydrogen the nitrogen-like one. Heavier atoms absorb about five times more per atom, so a mixture lies closer to their front than its mole fractions suggest: steam has $h\nu_0 = 28.3$ eV. Neither front describes helium, whose ionisation threshold is 24.6 eV. It is left out of the sums, with the $y_j$ of the others scaled to add up to 1, so a hydrogen and helium envelope has the hydrogen front.
+The photon energy $h\nu_0$ is then the energy the gas absorbs divided by the number of photons it absorbs. All three constants change smoothly with the composition, and a gas of one element has the front of that element. Heavier atoms absorb about five times more per atom than hydrogen. A mixture therefore lies closer to their front than its mole fractions suggest: steam has $h\nu_0 = 28.3$ eV.
 
 **Cooling.** Four terms stand on the right, each with its own setting, and at least one must stay on:
 
@@ -106,7 +109,7 @@ The barometric factor, reported as `rr_chain['barometric_factor']`, separates th
 
 Numbers measured with this code, on the states named:
 
-- $\epsilon_\mathrm{PL}$ is 0.034 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.055 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 2000 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
+- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 2200 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
 - On a 1 Earth-mass CO$_2$ atmosphere at $T_\mathrm{eq} = 600$ K, the band carries 13% of the cooling at the wind temperature the thermostat selects under $F_\mathrm{XUV} = 1$ W m⁻², 1.4% under 10, and 0.03% under 1000 W m⁻². At a base held at 1000 to 3000 K under 10 W m⁻² it carries 37 to 54%. Without the overlying column its escape probability would sit at the ceiling of 0.5, about a hundred times too high at the default wind base, and the band would carry 87 to 90% at those base temperatures.
 
 [^cite-lopez2017]: E. D. Lopez, *[Born dry in the photoevaporation desert: Kepler's ultra-short-period planets formed water-poor](https://doi.org/10.1093/mnras/stx1558)*, Monthly Notices of the Royal Astronomical Society, 472, 245-253, 2017. [SciX](https://scixplorer.org/abs/2017MNRAS.472..245L/abstract).
@@ -126,3 +129,4 @@ Numbers measured with this code, on the states named:
 [^cite-caldiroli2022]: A. Caldiroli, F. Haardt, E. Gallo, R. Spinelli, I. Malsky, E. Rauscher, *[Irradiation-driven escape of primordial planetary atmospheres. II. Evaporation efficiency of sub-Neptunes through hot Jupiters](https://doi.org/10.1051/0004-6361/202142763)*, Astronomy & Astrophysics, 663, A122, 2022. [SciX](https://scixplorer.org/abs/2022A%26A...663A.122C/abstract).
 
 [^cite-owenalvarez2016]: J. E. Owen, M. A. Alvarez, *[UV Driven Evaporation of Close-in Planets: Energy-limited, Recombination-limited, and Photon-limited Flows](https://doi.org/10.3847/0004-637X/816/1/34)*, The Astrophysical Journal, 816, 34, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...816...34O/abstract).
+[^cite-verner1996]: D. A. Verner, G. J. Ferland, K. T. Korista, D. G. Yakovlev, *[Atomic Data for Astrophysics. II. New Analytic Fits for Photoionization Cross Sections of Atoms and Ions](https://doi.org/10.1086/177435)*, The Astrophysical Journal, 465, 487, 1996. [SciX](https://scixplorer.org/abs/1996ApJ...465..487V/abstract).

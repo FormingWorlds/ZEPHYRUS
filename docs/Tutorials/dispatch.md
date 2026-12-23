@@ -227,14 +227,14 @@ Now dispatch the same state with the default settings:
 
 ```text
 regime            hydrodynamic:PL
-mdot              4.423e+04 kg/s
+mdot              4.219e+04 kg/s
 flow radius       0.817 Hill radii
 flags             ['base_clamp_decades', 'base_clamped', 'near_roche', 'subcritical_sonic']
 bolometric        8.968e+06 kg/s, competes: False
 L1 transfer       6.749e+08 kg/s, competes: False (R_sonic / R_L1 = 0.957)
 ```
 
-The XUV wind now sets the rate, at $4.4 \times 10^{4}\,\mathrm{kg\,s^{-1}}$, two hundred times below the admitted outflow. The suffix PL means the rate is limited by the number of ionising photons arriving (step 6). The wind reaches 0.82 Hill radii. That is past the Roche lobe, at about 0.70 Hill radii, but the Roche-overflow label tests the flow radius against the Hill radius, not against the Roche lobe, so the state keeps its label and only the `near_roche` warning fires.
+The XUV wind now sets the rate, at $4.2 \times 10^{4}\,\mathrm{kg\,s^{-1}}$, two hundred times below the admitted outflow. The suffix PL means the rate is limited by the number of ionising photons arriving (step 6). The wind reaches 0.82 Hill radii. That is past the Roche lobe, at about 0.70 Hill radii, but the Roche-overflow label tests the flow radius against the Hill radius, not against the Roche lobe, so the state keeps its label and only the `near_roche` warning fires.
 
 The last line is a third candidate. L1, the inner Lagrange point, is the point between planet and star where their gravity balances. Gas can flow through it towards the star as through a nozzle. The dispatcher computes that transfer rate on every call, here $6.7 \times 10^{8}\,\mathrm{kg\,s^{-1}}$, but lets it compete only when the wind's sonic point reaches L1. Here the sonic point stops just short of it (`R_sonic / R_L1` = 0.957), so a spherical wind forms first and the transfer rate does not count.
 

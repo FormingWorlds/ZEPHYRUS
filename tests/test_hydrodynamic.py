@@ -328,12 +328,16 @@ def test_front_constants_come_from_one_front():
     for chain in (hydrogen, nitrogen):
         assert 0.0 <= chain['f_plus_base'] <= 1.0
     assert nitrogen['f_plus_base'] > 0.8
-    # Steam lies between the fronts, on the photon energy the thermostat uses.
+    # Steam lies between the fronts, on the constants the thermostat uses. The
+    # neutral base density G M / (sigma c_s^2 R^2) pins the section, in m^2.
     steam = {'H': 2.0 / 3.0, 'O': 1.0 / 3.0}
-    chain = rr_chain(5 * Me, 100.0, 1.5 * Re, 1.0e4, steam)
-    assert chain['hnu0_eV'] * EV_ERG == pytest.approx(
-        front_constants(steam)[0], rel=1e-12, abs=0.0
-    )
+    for elements, sigma_m2 in (({'N': 1.0}, 1.0e-21), (steam, 4.591e-22)):
+        chain = rr_chain(5 * Me, 100.0, 1.5 * Re, 1.0e4, elements)
+        assert chain['hnu0_eV'] * EV_ERG == pytest.approx(
+            front_constants(elements)[0], rel=1e-12, abs=0.0
+        )
+        n_0 = G * 5 * Me / (sigma_m2 * (chain['c_s'] * 1.5 * Re) ** 2)
+        assert chain['n_0_base'] == pytest.approx(n_0, rel=1e-4, abs=0.0)
     assert 20.0 * 1.2 < chain['hnu0_eV'] < 33.6 / 1.1
 
 
