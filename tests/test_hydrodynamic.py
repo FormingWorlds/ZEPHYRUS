@@ -196,7 +196,7 @@ def test_rr_barometric_factor_separates_the_two_rr_regimes():
     """The barometric factor, not the label, says why an RR win is small.
 
     A heavy C-O wind on a massive planet is strongly bound: the factor is
-    ``exp(3/2 - lambda_b)`` and suppresses the sonic-point density by
+    ``exp(3/2 - lambda_b)``, the base speed being negligible, and suppresses the sonic-point density by
     decades, so its rate is small because the isothermal wind cannot carry
     material that far. A loosely bound hydrogen wind keeps a factor of
     order unity, so its rate is the recombination-limited base ionization.
