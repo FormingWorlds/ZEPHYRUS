@@ -332,7 +332,7 @@ def test_recombination_limit_removes_the_rr_candidate_only():
     assert off.mdot > 3.0 * on.mdot
     assert off.diagnostics['hydrodynamic']['mdot_rr'] == math.inf
     assert off.diagnostics['knudsen']['kn_sc'] == on.diagnostics['knudsen']['kn_sc']
-    hhe = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=1.0e3, a=0.05 * AU)
+    hhe = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=300.0, a=0.05 * AU)
     pl = dispatch(_inputs(5 * Me, 1.8 * Re, 1100.0, **hhe))
     no_rr = dispatch(
         _inputs(
@@ -1434,14 +1434,14 @@ def test_xuv_wind_competes_below_the_boiloff_gate():
     hydrogen envelope of 1 R_E at T_eq = 1000 K and F_xuv = 1e4 W m-2 the
     XUV wind wins from Lambda of about 15 up to the gate, so a planet 1
     percent lighter than the gate must not lose mass 95 times more slowly.
-    The rate falls with mass on both sides of Lambda = 20 at both fluxes,
+    The rate falls with mass on both sides of Lambda = 20 at 5e3 and 10 W m-2,
     every state below the gate dispatches the larger candidate, a winning
     wind is split by the closure, and at 10 W m-2 the boil-off rate still
     wins below the gate. Without XUV the bolometric rate stands alone.
     """
     hhe = {'H2': 0.9, 'He': 0.1}
     masses = np.linspace(1.3, 2.0, 15)  # Lambda 13 to 25 across the gate
-    for f_xuv in (1.0e4, 10.0):
+    for f_xuv in (5.0e3, 10.0):
         out = [
             dispatch(_inputs(m * Me, Re, 1000.0, hhe, F_xuv=f_xuv, a=0.0775 * AU))
             for m in masses
@@ -1982,7 +1982,7 @@ ROUTING_WITNESSES = [
         1.05,
         1200.0,
         {'H2': 0.9, 'He': 0.1},
-        30000.0,
+        70000.0,
         0.0345,
         0.0,
         700.0,

@@ -329,9 +329,9 @@ def rr_chain(
     a fixed wind temperature.
 
     When the computed sonic radius falls below the base (a subcritical
-    configuration), the sonic radius is floored at the base and the density
-    there is the base density (the barometric factor is not applied below
-    the base); the ``subcritical`` flag reports it and the caller carries
+    configuration), the sonic radius is floored at the base and the
+    barometric factor keeps the value it has there, e^(-1/2); the
+    ``subcritical`` flag reports it and the caller carries
     it on the result.
 
     The photon energy, the photoionization cross section, and the case B
@@ -370,12 +370,9 @@ def rr_chain(
     n_0_base = G * M_p / (sigma_nu0 * c_s**2 * R_base**2)
     f_plus = n_plus_base / (n_plus_base + n_0_base) if (n_plus_base + n_0_base) > 0 else 0.0
 
-    if subcritical:
-        baro = 1.0
-        rho_s = rho_base
-    else:
-        baro = math.exp(1.5 - lambda_b)
-        rho_s = rho_base * baro
+    # lambda_b = 2 puts the sonic point at the base, where the factor is e^(-1/2).
+    baro = math.exp(1.5 - max(lambda_b, 2.0))
+    rho_s = rho_base * baro
     mdot_rr = 4.0 * math.pi * rho_s * c_s * r_s**2
     return dict(
         c_s=c_s,
