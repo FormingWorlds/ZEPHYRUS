@@ -25,7 +25,7 @@ $$\begin{aligned} (1 - f_+)\, n_\mathrm{base}\, \sigma_{\nu_0}\, \frac{F_\mathrm
 
 **Heating.** The left side is the photoionisation heating rate per unit volume in the monochromatic-front approximation. Each ionisation leaves $h\nu_0 - E_\mathrm{ion}$ in the gas, with $h\nu_0$ the front's photon energy, $E_\mathrm{ion}$ its ionisation potential, and $\sigma_{\nu_0}$ its photoionisation cross section. $f_+$ is the ionisation fraction from local photoionisation-recombination balance, $f_+^2 / (1 - f_+) = \sigma_{\nu_0} (F_\mathrm{XUV}/4) / (h\nu_0\, \alpha_\mathrm{rec}\, n_\mathrm{base})$. Each element $j$ has a front of its own, with a photon energy $h\nu_j$, an ionisation threshold $E_j$, and a photoionisation cross section $\sigma_{\nu,j}$:
 
-| Element | $h\nu_j$ [eV] | $E_j$ [eV] | $\sigma_{\nu,j}$ [cm²] | Source |
+| Element | $h\nu_j$ (eV) | $E_j$ (eV) | $\sigma_{\nu,j}$ (cm²) | Source |
 |---|---|---|---|---|
 | Hydrogen | 20 | 13.6 | $1.89 \times 10^{-18}$ | Murray-Clay et al. (2009)[^cite-murrayclay2009] |
 | Helium | 33.6 | 24.59 | $4.38 \times 10^{-18}$ | Threshold and cross section at 33.6 eV from Verner et al. (1996)[^cite-verner1996] |
