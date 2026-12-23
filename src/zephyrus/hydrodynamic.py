@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 
+from zephyrus.boiloff import parker_mach
 from zephyrus.composition import ELEMENT_AMU
 from zephyrus.constants import G, erg2joule, ergcm2stoWm2, ev2joule, gcm3tokgm3, kb, m_p
 from zephyrus.thermostat import front_constants, recombination_alpha
@@ -25,9 +26,10 @@ from zephyrus.thermostat import front_constants, recombination_alpha
 #   Ovesen from Lopez (2017, MNRAS 472, 245, Eqs. 4-6): ionization
 #   equilibrium at the wind base sets the base ion density proportional to
 #   sqrt(F_XUV), and an isothermal Parker wind carries it to the sonic
-#   point with the barometric factor exp(3/2 - lambda_b), the exact
-#   isothermal value, reported beside the rate because it separates
-#   recombination saturation from barometric suppression.
+#   point with the barometric factor exp(3/2 - lambda_b + M_b^2/2), the
+#   exact isothermal value for a Mach number M_b at the base, reported
+#   beside the rate because it separates recombination saturation from
+#   barometric suppression.
 # - Efficiency: fixed, or the Caldiroli et al. (2022, A&A 663, A122,
 #   Appendix A.1) fit, defined against their R_p^3 geometry and therefore
 #   converted by (R_p/R_XUV)^2 before use in the Erkaev form.
@@ -322,16 +324,17 @@ def rr_chain(
     and sonic radius ``R_s = G M_p / (2 c_s^2)``, the base Jeans parameter
     ``lambda_b``, the base ion density from photoionization-recombination
     balance (proportional to ``sqrt(F_xuv)``), the barometric factor
-    ``exp(3/2 - lambda_b)`` to the sonic point, and the rate
+    ``exp(3/2 - lambda_b + M_b^2 / 2)`` to the sonic point, with ``M_b`` the
+    Mach number of the wind at the base, and the rate
     ``4 pi rho_s c_s R_s^2``. ``F_xuv`` [W m^-2] is the flux that ionizes
     the wind: the dispatcher passes the surface average F_xuv / 4, where
     Murray-Clay et al. use the substellar flux, which doubles the rate at
     a fixed wind temperature.
 
     When the computed sonic radius falls below the base (a subcritical
-    configuration), the sonic radius is floored at the base and the
-    barometric factor keeps the value it has there, e^(-1/2); the
-    ``subcritical`` flag reports it and the caller carries
+    configuration), the sonic radius is floored at the base and the density
+    there is the base density (the barometric factor is not applied below
+    the base); the ``subcritical`` flag reports it and the caller carries
     it on the result.
 
     The photon energy, the photoionization cross section, and the case B
@@ -370,9 +373,12 @@ def rr_chain(
     n_0_base = G * M_p / (sigma_nu0 * c_s**2 * R_base**2)
     f_plus = n_plus_base / (n_plus_base + n_0_base) if (n_plus_base + n_0_base) > 0 else 0.0
 
-    # lambda_b = 2 puts the sonic point at the base, where the factor is e^(-1/2).
-    baro = math.exp(1.5 - max(lambda_b, 2.0))
-    rho_s = rho_base * baro
+    if subcritical:
+        baro = 1.0
+        rho_s = rho_base
+    else:
+        baro = math.exp(1.5 - lambda_b + 0.5 * parker_mach(R_base / r_s) ** 2)
+        rho_s = rho_base * baro
     mdot_rr = 4.0 * math.pi * rho_s * c_s * r_s**2
     return dict(
         c_s=c_s,
@@ -404,7 +410,7 @@ def selection_mechanism(rr: dict, winner: str) -> str:
     than a transonic wind).
 
     Why an RR win came out small is answered by the barometric factor
-    ``exp(3/2 - lambda_b)`` returned beside the rate, not by this string:
+    returned beside the rate, not by this string:
     near 1 the recombination-limited base ionization sets the rate, and
     decades below 1 the wind cannot carry material to the sonic point.
     """

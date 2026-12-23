@@ -12,8 +12,8 @@ the machinery that selects between them. The physical invariants under test:
   Coulomb cross section).
 - Monotonicity / symmetry: the RR rate scales as the square root of the
   XUV flux and the EL rate linearly in it.
-- Boundedness / error contract: the subcritical floor holds the sonic
-  point at the base, and the efficiency fit rejects its complex-valued region
+- Boundedness / error contract: the subcritical floor holds the density at
+  the base value, and the efficiency fit rejects its complex-valued region
   by falling back with a flag.
 
 See ``docs/How-to/run_tests.md`` for the tier and marker conventions.
@@ -175,19 +175,19 @@ def test_wind_mean_masses_against_lopez_pairs():
 
 @pytest.mark.physics_invariant
 def test_rr_subcritical_floor_semantics():
-    """A subcritical sonic point floors at the base, where the factor is e^(-1/2).
+    """A subcritical sonic point floors at the base with the base density.
 
     A cool 1e4 K hydrogen wind on an Earth-mass planet has its formal sonic
     radius inside the base radius; the chain must flag it, floor the sonic
-    radius at the base, and hold the barometric factor at the value it has
-    where the sonic radius meets the base.
+    radius at the base, hold the density at the base value, and apply no
+    barometric suppression (factor exactly 1).
     """
     rr = rr_chain(1.0 * Me, 10.0, 1.0 * Re, 1.0e4, {'H': 1.0})
     assert rr['subcritical'] is True
     assert rr['R_s'] == pytest.approx(1.0 * Re, rel=1e-12, abs=0.0)
     assert rr['R_s_calc'] < 1.0 * Re
-    assert rr['rho_s'] == pytest.approx(rr['rho_base'] * math.exp(-0.5), rel=1e-12, abs=0.0)
-    assert rr['barometric_factor'] == pytest.approx(math.exp(-0.5), rel=1e-12, abs=0.0)
+    assert rr['rho_s'] == pytest.approx(rr['rho_base'], rel=1e-12, abs=0.0)
+    assert rr['barometric_factor'] == pytest.approx(1.0, rel=1e-12, abs=0.0)
     assert selection_mechanism(rr, 'RR') == 'RR-selected:subcritical-floor'
 
 

@@ -128,11 +128,11 @@ F_xuv [W m-2]  regime           mdot [kg/s]     Kn_sc  label at Kn_crit 0.1 | 3
         0.151  hydrostatic       4.992e-123       384  hydrostatic | hydrostatic
         0.587  hydrostatic       4.992e-123      2.55  hydrostatic | hydrodynamic:EL
          2.28  hydrodynamic:EL    5.356e+05     0.347  hydrostatic | hydrodynamic:EL
-         8.87  hydrodynamic:EL    2.082e+06    0.0922  hydrodynamic:EL | hydrodynamic:EL
-         34.5  hydrodynamic:EL    8.090e+06    0.0317  hydrodynamic:EL | hydrodynamic:EL
-          134  hydrodynamic:RR    2.682e+07    0.0127  hydrodynamic:RR | hydrodynamic:RR
-          520  hydrodynamic:RR    5.989e+07   0.00564  hydrodynamic:RR | hydrodynamic:RR
-     2.02e+03  hydrodynamic:RR    1.256e+08   0.00268  hydrodynamic:RR | hydrodynamic:RR
+         8.87  hydrodynamic:EL    2.082e+06     0.092  hydrodynamic:EL | hydrodynamic:EL
+         34.5  hydrodynamic:EL    8.090e+06    0.0315  hydrodynamic:EL | hydrodynamic:EL
+          134  hydrodynamic:RR    2.699e+07    0.0126  hydrodynamic:RR | hydrodynamic:RR
+          520  hydrodynamic:RR    6.038e+07   0.00559  hydrodynamic:RR | hydrodynamic:RR
+     2.02e+03  hydrodynamic:RR    1.267e+08   0.00266  hydrodynamic:RR | hydrodynamic:RR
 ```
 
 The label changes twice. At low flux the planet is `hydrostatic`: there is no wind, and particles escape one at a time from the exobase (Jeans escape). Above about $1\,\mathrm{W\,m^{-2}}$ it is a wind. At the highest fluxes the wind's rate is set by the recombination-limited formula (`hydrodynamic:RR`) instead of the energy-limited one.
@@ -147,17 +147,17 @@ To find where each label changes, `boundary_flux` repeatedly halves a flux inter
 
 ```text
 CO2
-  regime boundaries       1.01, 86.6 W m-2
-  wind onset band         0.542 to 8.07 W m-2, a factor 15
+  regime boundaries       1.01, 87.9 W m-2
+  wind onset band         0.542 to 8.05 W m-2, a factor 15
   rate at 0.01 W m-2      4.99e-123 kg/s, above the floor: False
 N2-O2
   regime boundaries       0.414 W m-2
-  wind onset band         0.204 to 1.97 W m-2, a factor 9.6
+  wind onset band         0.204 to 1.95 W m-2, a factor 9.6
   rate at 0.01 W m-2      1.53e-71 kg/s, above the floor: False
 rate floor (1 proton/yr)  5.30e-35 kg/s
 ```
 
-On the $\mathrm{CO_2}$ planet the wind sets in at $1.01\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $86.6\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 2.5 times lower, at $0.414\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
+On the $\mathrm{CO_2}$ planet the wind sets in at $1.01\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $87.9\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 2.5 times lower, at $0.414\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
 
 The last block draws both sweeps:
 
@@ -169,7 +169,7 @@ The last block draws both sweeps:
 
 Two features of this figure matter.
 
-**The shaded band.** Kinetic simulations place the transition from fluid to free particles at a Knudsen number near 0.1 when the heating is deposited in a thin layer, and near 1 when it is spread out (Johnson et al. 2013[^cite-johnson2013]). So the threshold has a physical range of 0.1 to 3, and the boundary it sets is a band rather than a line. On the $\mathrm{CO_2}$ planet the wind sets in anywhere between $0.542$ and $8.07\,\mathrm{W\,m^{-2}}$, a factor of 15. Quote a regime boundary with this width. Every result already carries the labels at both edges, in `diagnostics['knudsen']['counterfactual_labels']`, so you do not need to rerun anything to find it.
+**The shaded band.** Kinetic simulations place the transition from fluid to free particles at a Knudsen number near 0.1 when the heating is deposited in a thin layer, and near 1 when it is spread out (Johnson et al. 2013[^cite-johnson2013]). So the threshold has a physical range of 0.1 to 3, and the boundary it sets is a band rather than a line. On the $\mathrm{CO_2}$ planet the wind sets in anywhere between $0.542$ and $8.05\,\mathrm{W\,m^{-2}}$, a factor of 15. Quote a regime boundary with this width. Every result already carries the labels at both edges, in `diagnostics['knudsen']['counterfactual_labels']`, so you do not need to rerun anything to find it.
 
 **The open markers.** The hydrostatic rates, $5.0 \times 10^{-123}\,\mathrm{kg\,s^{-1}}$ for $\mathrm{CO_2}$ and $1.5 \times 10^{-71}\,\mathrm{kg\,s^{-1}}$ for $\mathrm{N_2}$ and $\mathrm{O_2}$, are zero for any practical purpose. Two comparisons help you decide whether a rate matters:
 
@@ -251,10 +251,10 @@ The result of step 2 carries 19 groups of diagnostics. The dispatcher never read
 ```text
 === Step 5: read the diagnostics ===
 Which branch, and how close was the switch?
-  Kn_sc 0.0832 against threshold 1
+  Kn_sc 0.083 against threshold 1
   label at the band edges: {0.1: 'hydrodynamic:EL', 3.0: 'hydrodynamic:EL'}
 What set the rate?
-  EL 2.348e+06, RR 4.205e+06, PL 6.137e+06 kg/s
+  EL 2.348e+06, RR 4.215e+06, PL 6.137e+06 kg/s
   EL-selected, T_wind 7903 K, barometric factor 0.0063
 Could the heating drive a transonic flow?
   Q_net / Q_c 9.96
@@ -330,11 +330,11 @@ The energy-limited rate assumes a fraction `efficiency` of the absorbed XUV ener
 ```text
 epsilon   F_xuv  regime                  EL         RR         PL  [kg/s]
     0.1       3  hydrodynamic:EL   7.04e+05   1.39e+06   1.84e+06
-    0.1     300  hydrodynamic:RR   7.04e+07   4.36e+07   1.84e+08
+    0.1     300  hydrodynamic:RR   7.04e+07    4.4e+07   1.84e+08
     0.3       3  hydrodynamic:RR   2.11e+06   1.39e+06   1.84e+06
-    0.3     300  hydrodynamic:RR   2.11e+08   4.36e+07   1.84e+08
+    0.3     300  hydrodynamic:RR   2.11e+08    4.4e+07   1.84e+08
     0.6       3  hydrodynamic:RR   4.23e+06   1.39e+06   1.84e+06
-    0.6     300  hydrodynamic:RR   4.23e+08   4.36e+07   1.84e+08
+    0.6     300  hydrodynamic:RR   4.23e+08    4.4e+07   1.84e+08
 photon-limit efficiency 0.261
 ```
 
@@ -390,7 +390,7 @@ Load a MORS track for a Sun-like star, convert its luminosities to fluxes at $0.
 ```text
 === Step 7: follow a stellar XUV history ===
 age [Myr]   F_xuv  regime           mdot [kg/s]     Kn_sc  consistent
-      1.0    58.4  hydrodynamic:EL    1.274e+07     0.022  True
+      1.0    58.4  hydrodynamic:EL    1.274e+07    0.0219  True
      45.0    1.62  hydrodynamic:EL    3.546e+05     0.546  True
     310.1     1.4  hydrodynamic:EL    3.048e+05      0.67  False
    1138.9   0.852  hydrodynamic:EL    1.860e+05      1.44  False
