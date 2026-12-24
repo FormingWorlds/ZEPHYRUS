@@ -554,7 +554,13 @@ def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
     w = 1.0 - e * np.cos((np.arange(64) + 0.5) * 2.0 * math.pi / 64)
     circles = [_at_distance(inp, a * x) for x in w]
     assert np.average([c.F_bol for c in circles], weights=w) == pytest.approx(inp.F_bol)
-    gas = np.array([dispatch(dataclasses.replace(c, settings=OFF)).mdot for c in circles])
+    free = [
+        dispatch(dataclasses.replace(c, settings=OFF)).diagnostics['nozzle'] for c in circles
+    ]
+    gas = np.array([noz['rate_kg_s'] for noz in free])
+    lift = np.array(
+        [(0.5 - noz['exponent_applied']) * noz['v_th'] ** 2 for noz in free]
+    )  # J/kg
     laws, needs = np.array([_first_law(c, inp.profile.T[-1]) for c in circles]).T
     res = dispatch(inp)
     assert res.rate_branch == 'roche_overflow'
@@ -565,6 +571,9 @@ def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
     noz = res.diagnostics['nozzle']
     assert 0.0 < noz['energy_limited_orbit_fraction'] <= 1.0
     assert noz['rate_full_orbit_kg_s'] == pytest.approx(np.average(gas, weights=w), rel=1e-6)
+    for power, rate in (('lift', np.minimum(gas, laws)), ('lift_full_orbit', gas)):
+        mean = np.average(rate * lift, weights=w)
+        assert noz[f'power_{power}_W'] == pytest.approx(mean, rel=1e-6)
 
 
 @pytest.mark.physics_invariant
@@ -695,8 +704,9 @@ def test_the_surface_temperature_defaults_to_the_lowest_level():
 @pytest.mark.parametrize('value', [0.0, -5.0, math.nan, math.inf])
 def test_a_surface_temperature_that_is_no_temperature_is_refused(value):
     """A NaN would turn the limit into NaN and compare false, so the input is refused."""
-    with pytest.raises(ValueError, match='T_surf must be positive and finite'):
-        dispatch(_state(T_surf=value))
+    for check in (EscapeInputs.validate, dispatch):
+        with pytest.raises(ValueError, match='T_surf must be positive and finite'):
+            check(_state(T_surf=value))
     assert dispatch(_state(T_surf=3000.0)).mdot > 0.0
 
 
