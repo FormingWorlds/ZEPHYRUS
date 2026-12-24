@@ -1,0 +1,193 @@
+"""Property-based tests for ``src/zephyrus/energy.py``.
+
+Companion to ``tests/test_energy.py`` with the Hypothesis sweeps, in a separate
+module so the ``importorskip`` skips only them. The physical invariants swept here:
+
+- Bounds: a dispatched rate is finite, not negative, at most the rate that the gas
+  alone sets, and at most the rate that star and interior pay for.
+- The starlight disc lies between the surface and its upper bound.
+- Monotonicity: more light, more interior heat or a hotter surface never lowers
+  the limit.
+- Inputs: a heat capacity or surface temperature that is no positive finite number
+  is refused.
+
+See ``docs/How-to/run_tests.md`` for the tier and marker conventions.
+"""
+
+import math
+
+import numpy as np
+import pytest
+
+from zephyrus import energy as en
+from zephyrus.constants import G, amu, kb
+from zephyrus.dispatcher import DispatchSettings, EscapeInputs, dispatch
+from zephyrus.planets_parameters import Me, Ms, Re
+from zephyrus.profiles import Profile, isothermal_profile
+
+hyp = pytest.importorskip('hypothesis')
+given = hyp.given
+settings = hyp.settings
+st = hyp.strategies
+
+pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
+
+AU = 1.496e11  # m
+FLUX = st.floats(-10.0, 8.0).map(lambda x: 10.0**x)  # W/m2, from the PROTEUS floor up
+NOT_POSITIVE = st.one_of(st.floats(max_value=0.0), st.sampled_from([math.nan, math.inf]))
+
+
+def _budget(mass, radius, hill, photo, F_bol, F_int, T_surf, T_out, cp, tidal=True):
+    """Energy budget of a hydrogen stream from a column with constant cp [J/kg/K]."""
+    m = 2.016 * amu
+    column = Profile(
+        p=np.logspace(7, 3, 5),
+        r=radius * np.linspace(1.0, 2.0, 5),
+        T=np.linspace(T_surf, 0.5 * (T_surf + T_out), 5),
+        vmr={},
+        mmw=np.full(5, m),
+        cp=np.full(5, cp),
+    )
+    return en.outflow_limit(
+        M_p=mass,
+        R_p=radius,
+        r_hill=hill * radius,
+        r_photo=photo * radius,
+        F_bol=F_bol,
+        F_int=F_int,
+        profile=column,
+        T_surf=T_surf,
+        T_out=T_out,
+        c_s=math.sqrt(kb * T_out / m),
+        tidal=tidal,
+    )
+
+
+STATE = dict(
+    mass=st.floats(1e23, 1e27),
+    radius=st.floats(1e6, 1e8),
+    hill=st.floats(0.5, 1e4),
+    photo=st.floats(1.0, 1e4),
+    F_bol=st.one_of(st.just(0.0), FLUX),
+    F_int=st.one_of(st.just(0.0), FLUX),
+    T_surf=st.floats(100.0, 8000.0),
+    T_out=st.floats(30.0, 4000.0),
+    cp=st.floats(1.0, 1e5),
+    tidal=st.booleans(),
+)
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=300, deadline=None, derandomize=True)
+@given(**STATE)
+def test_the_budget_is_bounded_and_closes(**state):
+    """Disc, need and both limits stay in bounds, down to zero light and zero heat."""
+    budget = _budget(**state)
+    R_p = state['radius']
+    top = max(R_p, R_p * min(state['hill'], state['photo']))
+    assert R_p <= budget['R_starlight'] <= top * (1.0 + 1e-12)
+    limit, interior = budget['rate_limit_kg_s'], budget['rate_interior_kg_s']
+    assert 0.0 <= interior <= limit
+    if budget['need_J_kg'] > 0.0:
+        power = budget['L_star_W'] + budget['L_int_W']
+        assert limit * budget['need_J_kg'] == pytest.approx(power, rel=1e-12, abs=1e-300)
+    else:
+        assert limit == interior == math.inf
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=150, deadline=None, derandomize=True)
+@given(more=st.sampled_from(['F_bol', 'F_int', 'T_surf']), factor=st.floats(1.0, 10.0), **STATE)
+def test_more_power_never_lowers_the_limit(more, factor, **state):
+    """More light, more interior heat, or a hotter surface let at least as much gas go."""
+    before = _budget(**state)['rate_limit_kg_s']
+    after = _budget(**state | {more: factor * state[more]})['rate_limit_kg_s']
+    assert after >= before * (1.0 - 1e-9)
+    assert not math.isnan(after)
+
+
+def _planet(mass, radius, T_eq, gas, F_xuv, F_bol, F_int, a, **settings_):
+    """Dispatcher inputs of a planet with an isothermal column of one gas mixture."""
+    M_p, R_p = mass * Me, radius * Re
+    return EscapeInputs(
+        M_p=M_p,
+        R_p=R_p,
+        M_star=Ms,
+        a=a * AU,
+        e=0.0,
+        T_eq=T_eq,
+        F_xuv=F_xuv,
+        F_bol=F_bol,
+        F_int=F_int,
+        kappa_photo=0.01,
+        T_surf=1500.0,
+        profile=isothermal_profile(M_p, R_p, T_eq, gas, 1e7, 1e-3, n_levels=80),
+        settings=DispatchSettings(**settings_),
+    )
+
+
+GASES = [{'H2': 0.9, 'He': 0.1}, {'H2O': 1.0}, {'CO2': 0.9, 'N2': 0.1}, {'He': 1.0}]
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=120, deadline=None, derandomize=True)
+@given(
+    mass=st.floats(0.3, 5.0),
+    radius=st.floats(1.0, 4.0),
+    T_eq=st.floats(600.0, 2500.0),
+    gas=st.sampled_from([*GASES, GASES[0], GASES[0]]),
+    F_xuv=FLUX,
+    F_bol=FLUX,
+    F_int=FLUX,
+    a=st.floats(0.004, 0.1),
+)
+def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
+    """The limit only lowers a rate, also for gases without hydrogen.
+
+    With the limit off the same planet loses at least as much. A rate of boil-off or
+    of the nozzle needs no more power than its budget holds. The switch changes no
+    other candidate rate.
+    """
+    G_M = G * planet['mass'] * Me
+    m = {'H2': 2.2, 'H2O': 18.0, 'CO2': 42.0, 'He': 4.0}[next(iter(planet['gas']))] * amu
+    hyp.assume(G_M * m / (kb * planet['T_eq'] * planet['radius'] * Re) > 6.0)
+    on, off = dispatch(_planet(**planet)), dispatch(_planet(**planet, bolometric_limit=False))
+    assert math.isfinite(on.mdot) and 0.0 <= on.mdot <= off.mdot * (1.0 + 1e-12)
+    assert sum(on.per_species.values()) == pytest.approx(on.mdot, rel=1e-9, abs=1e-300)
+    assert on.diagnostics['hydrodynamic'] == off.diagnostics['hydrodynamic']
+    held = {'boiloff': 'boiloff', 'roche_overflow': 'nozzle'}.get(on.rate_branch)
+    if held:
+        assert on.mdot <= on.diagnostics['energy'][held]['rate_limit_kg_s'] * (1.0 + 1e-9)
+    if not on.flags.get('energy_limited'):
+        assert 'energy_limited' not in off.flags
+
+
+@settings(max_examples=60, deadline=None, derandomize=True)
+@given(bad=NOT_POSITIVE, level=st.integers(0, 4))
+def test_a_heat_capacity_that_is_no_positive_number_is_refused(bad, level):
+    """One bad level is enough, and a column of another length is refused too."""
+    column = dict(
+        p=np.logspace(7, 3, 5),
+        r=Re * np.linspace(1.0, 2.0, 5),
+        T=np.full(5, 1000.0),
+        vmr={'H2': np.ones(5)},
+        mmw=np.full(5, 2.016 * amu),
+    )
+    cp = np.full(5, 1.4e4)
+    Profile(**column, cp=cp).validate()
+    cp[level] = bad
+    with pytest.raises(ValueError, match='cp must be positive and finite'):
+        Profile(**column, cp=cp).validate()
+    with pytest.raises(ValueError, match='cp must share the level count'):
+        Profile(**column, cp=np.full(level + 6, 1.4e4)).validate()
+
+
+@settings(max_examples=40, deadline=None, derandomize=True)
+@given(bad=NOT_POSITIVE)
+def test_a_surface_temperature_that_is_no_positive_number_is_refused(bad):
+    """A NaN would compare false and switch the limit off, so the state is refused."""
+    planet = _planet(5.0, 1.5, 800.0, GASES[0], 1.0, 1e5, 1e3, 0.05)
+    planet.validate()
+    planet.T_surf = bad
+    with pytest.raises(ValueError, match='T_surf must be positive and finite'):
+        dispatch(planet)

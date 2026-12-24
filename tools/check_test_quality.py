@@ -86,6 +86,7 @@ PHYSICS_SOURCES = {
     'diagnostics.py',
     'diffusion.py',
     'dispatcher.py',
+    'energy.py',
     'fractionation.py',
     'hydrodynamic.py',
     'hydrostatic.py',

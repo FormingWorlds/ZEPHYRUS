@@ -47,6 +47,8 @@ develop = [
   "fwl-mors >= 26.10.6",
   "hypothesis >= 6.0",
   "pre-commit",
+  # Ships the validation_plot fixture of the reference_pinned tests.
+  "proteus-mpl >= 1.5.0",
   "pytest",
   "pytest-cov",
   "pytest-timeout",

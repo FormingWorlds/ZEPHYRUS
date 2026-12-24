@@ -54,7 +54,7 @@ The timeout is a defensive ceiling, not a target. A unit test that takes 25 s of
 
 ## Physics-invariant tiering
 
-Every physics source (the thirteen modules listed in `PHYSICS_SOURCES` of `tools/check_test_quality.py`, from `atomic_data.py` to `thermostat.py`) needs at least one test that asserts one of four invariant families. Stated for the energy-limited rate, they read:
+Every physics source (the fourteen modules listed in `PHYSICS_SOURCES` of `tools/check_test_quality.py`, from `atomic_data.py` to `thermostat.py`) needs at least one test that asserts one of four invariant families. Stated for the energy-limited rate, they read:
 
 - **Conservation**: the mass-loss rate equals the deposited XUV power divided by the gravitational binding energy per unit mass, up to the geometric and efficiency factors of the formula; in a coupled step the removed mass never exceeds the available atmospheric mass.
 - **Positivity or boundedness**: the escape rate is non-negative for valid inputs. The tidal factor `K_tide` lies in `(0, 1)` when $\xi = R_\mathrm{Hill} / R > 1$, with $R = R_\mathrm{p}$ under `scaling=2` and $R_\mathrm{XUV}$ under `scaling=3`, rising toward 1 as the orbit widens, and the tidal branch raises `ValueError` for $\xi \le 1$. Radii, masses, and semi-major axis are strictly positive, and the XUV flux and efficiency are non-negative.
@@ -65,7 +65,7 @@ For the collision law the same families read: for Kegerreis et al. (2020)[^cite-
 
 Tests that meet one or more of these are tagged `@pytest.mark.physics_invariant`. The marker is per-function, not module-level: an error-contract test (an unsupported `scaling` raising `ValueError`) does not carry it.
 
-The physics sources in ZEPHYRUS are `atomic_data.py`, `boiloff.py`, `collision.py`, `diagnostics.py`, `diffusion.py`, `dispatcher.py`, `fractionation.py`, `hydrodynamic.py`, `hydrostatic.py`, `knudsen.py`, `nozzle.py`, `profiles.py`, and `thermostat.py`. The utility sources (`__init__.py`, `composition.py`, `constants.py`, `escape.py`, which re-exports `EL_escape` from `hydrodynamic.py`, and `planets_parameters.py`) are exempt from the invariant requirement but remain subject to the anti-happy-path rules.
+The physics sources in ZEPHYRUS are `atomic_data.py`, `boiloff.py`, `collision.py`, `diagnostics.py`, `diffusion.py`, `dispatcher.py`, `energy.py`, `fractionation.py`, `hydrodynamic.py`, `hydrostatic.py`, `knudsen.py`, `nozzle.py`, `profiles.py`, and `thermostat.py`. The utility sources (`__init__.py`, `composition.py`, `constants.py`, `escape.py`, which re-exports `EL_escape` from `hydrodynamic.py`, and `planets_parameters.py`) are exempt from the invariant requirement but remain subject to the anti-happy-path rules.
 
 ## Reference-pinned validation
 
