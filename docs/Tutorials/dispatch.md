@@ -97,7 +97,7 @@ mdot         2.3477e+06 kg/s
   O          1.6864e+06 kg/s
 closure      True
 flags        {}
-diagnostics  19 groups
+diagnostics  20 groups
 ```
 
 The result has five fields:
@@ -193,15 +193,17 @@ Two labels did not appear in the sweep, because neither depends on the XUV flux.
 ```text
 === Step 4: boil-off and Roche overflow ===
 regime     boiloff
-mdot       1.348e+14 kg/s
+mdot       2.006e+12 kg/s
 Lambda     2.89
 threshold  20, band (15.0, 35.0)
-flags      []
+flags      ['energy_limited']
 ```
 
-At $1\,M_\oplus$ and $1.5\,R_\oplus$, this hydrogen and helium envelope has $\Lambda = 2.89$, far below 20, and loses $1.3 \times 10^{14}\,\mathrm{kg\,s^{-1}}$. Boil-off is the regime of the first few million years, while young planets are still hot and inflated. The threshold itself has a literature range of 15 to 35, printed beside it.
+At $1\,M_\oplus$ and $1.5\,R_\oplus$, this hydrogen and helium envelope has $\Lambda = 2.89$, far below 20, and loses $2.0 \times 10^{12}\,\mathrm{kg\,s^{-1}}$. Boil-off is the regime of the first few million years, while young planets are still hot and inflated. The threshold itself has a literature range of 15 to 35, printed beside it.
 
-No flag fires, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
+The flag `energy_limited` says what sets this rate. The gas itself would flow out 67 times faster, at $1.3 \times 10^{14}\,\mathrm{kg\,s^{-1}}$, but star and interior do not give enough power to lift that much gas out of the planet's gravity. The dispatcher therefore returns the largest rate that they can pay for ([the energy limit](../Explanations/regimes/energy_limit.md)).
+
+No other flag fires, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
 
 **Roche overflow.** A planet's gravity dominates the star's only out to the Hill radius. Gas that reaches beyond the Roche lobe, a smaller surface at about 0.70 Hill radii, is no longer bound to the planet. Take a puffier envelope, with $3\,M_\oplus$ and $1.7\,R_\oplus$, at $0.1\,\mathrm{W\,m^{-2}}$. It has contracted just past the boil-off threshold. A boil-off outflow is still computed for it, with an upper limit set by the heat escaping from the planet's interior (the interior heat flux of step 1). An outflow sustained by that heat is core-powered mass loss (CPML). Whether CPML continues once the envelope has contracted, with $\Lambda$ above 20, is disputed. Gupta & Schlichting (2019)[^cite-gupta2019] find that it persists for billions of years, while Tang et al. (2024)[^cite-tang2024] find that it removes at most 0.1% of the envelope once boil-off is modelled self-consistently. By default the dispatcher therefore reports this outflow but does not let it compete for the rate. The `residual_mode` setting lets it compete:
 
@@ -242,7 +244,7 @@ The last line is a third candidate. L1, the inner Lagrange point, is the point b
 
 ## Step 5: read the diagnostics
 
-The result of step 2 carries 19 groups of diagnostics. The dispatcher never reads them back when it decides, so they cannot change a verdict. They are there so you can judge how firm the verdict is. The [results reference](../Reference/results.md#diagnostics) documents every key. This block reads the most useful ones for the $\mathrm{CO_2}$ planet of step 2, in the order the questions usually come up:
+The result of step 2 carries 20 groups of diagnostics. The dispatcher never reads them back when it decides, so they cannot change a verdict. They are there so you can judge how firm the verdict is. The [results reference](../Reference/results.md#diagnostics) documents every key. This block reads the most useful ones for the $\mathrm{CO_2}$ planet of step 2, in the order the questions usually come up:
 
 ```python
 --8<-- "examples/demo_dispatcher/demo_dispatcher.py:step5"

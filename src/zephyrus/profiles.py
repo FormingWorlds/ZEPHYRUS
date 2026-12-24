@@ -44,6 +44,8 @@ class Profile:
         Mean molecular mass per level [kg per particle].
     kzz : ndarray or None
         Eddy diffusion coefficient per level [m^2 s^-1], optional.
+    cp : ndarray or None
+        Specific heat capacity per level [J kg^-1 K^-1], optional.
     """
 
     p: np.ndarray
@@ -52,6 +54,7 @@ class Profile:
     vmr: dict
     mmw: np.ndarray
     kzz: np.ndarray | None = None
+    cp: np.ndarray | None = None
 
     def validate(self) -> None:
         """Raise ``ValueError`` on a malformed profile.
@@ -59,7 +62,8 @@ class Profile:
         Pressure must decrease and radius increase strictly with index;
         temperature is unconstrained beyond positivity. Every mixing-ratio
         array must share the level count, be finite, and be non-negative, and
-        so must the eddy diffusion column when one is supplied.
+        so must the eddy diffusion column when one is supplied. A heat capacity
+        column must be positive.
 
         Finiteness is checked before the sign comparisons, since a NaN passes
         every comparison. Mixing ratios below zero by less than
@@ -93,6 +97,12 @@ class Profile:
                 raise ValueError('kzz carries a non-finite value')
             if np.any(kzz < 0.0):
                 raise ValueError('kzz must be non-negative')
+        if self.cp is not None:
+            cp = np.asarray(self.cp, dtype=float)
+            if cp.shape != p.shape:
+                raise ValueError('cp must share the level count of p')
+            if not (np.all(np.isfinite(cp)) and np.all(cp > 0.0)):
+                raise ValueError('cp must be positive and finite')
         if self.vmr:
             total = sum(
                 np.clip(np.asarray(x, dtype=float), 0.0, None) for x in self.vmr.values()

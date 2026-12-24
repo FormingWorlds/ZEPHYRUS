@@ -602,8 +602,8 @@ def test_nozzle_saturation_flag_marks_lobe_contact():
     """A launch level at or beyond the lobe wins at the boundary value, flagged.
 
     A loose hydrogen envelope whose photospheric level sits far outside its
-    shrunken lobe dispatches the saturated nozzle rate with
-    ``nozzle_saturated`` raised; the unsaturated nozzle win of the puffy
+    shrunken lobe dispatches the saturated nozzle rate, here without the energy
+    limit, with ``nozzle_saturated`` raised; the unsaturated nozzle win of the puffy
     sub-Neptune family must not raise it.
     """
     saturated = dispatch(
@@ -615,6 +615,7 @@ def test_nozzle_saturation_flag_marks_lobe_contact():
             F_xuv=13.4,
             a=0.015 * AU,
             p_top=1e3,
+            settings=DispatchSettings(bolometric_limit=False),
         )
     )
     assert saturated.regime == 'roche_overflow'
@@ -639,13 +640,16 @@ def test_nozzle_orbit_average_on_eccentric_wins_only():
     conventions, and the flags make them visible on the result they
     produced. A circular win must raise neither, and its average must be
     the instantaneous rate exactly, so the convention costs nothing where
-    it does not apply.
+    it does not apply. The energy limit is off, so the rates are the orbit
+    averages themselves.
     """
-    ecc = dispatch(
-        _inputs(
-            3 * Me, 2.2 * Re, 1000.0, {'H2': 0.9, 'He': 0.1}, F_xuv=13.4, a=0.07 * AU, e=0.3
-        )
+    state = dict(
+        comp={'H2': 0.9, 'He': 0.1},
+        F_xuv=13.4,
+        a=0.07 * AU,
+        settings=DispatchSettings(bolometric_limit=False),
     )
+    ecc = dispatch(_inputs(3 * Me, 2.2 * Re, 1000.0, e=0.3, **state))
     noz = ecc.diagnostics['nozzle']
     assert ecc.diagnostics['roche']['rate_branch'] == 'roche_overflow'
     assert ecc.flags.get('nozzle_orbit_averaged') is True
@@ -664,9 +668,7 @@ def test_nozzle_orbit_average_on_eccentric_wins_only():
     assert noz['rate_kg_s'] < noz['rate_full_orbit_kg_s'] < noz['rate_periapsis_kg_s']
     assert ecc.mdot == pytest.approx(noz['rate_kg_s'], rel=1e-12)
 
-    circ = dispatch(
-        _inputs(3 * Me, 2.2 * Re, 1000.0, {'H2': 0.9, 'He': 0.1}, F_xuv=13.4, a=0.07 * AU)
-    )
+    circ = dispatch(_inputs(3 * Me, 2.2 * Re, 1000.0, **state))
     noz_c = circ.diagnostics['nozzle']
     assert circ.diagnostics['roche']['rate_branch'] == 'roche_overflow'
     assert 'nozzle_orbit_averaged' not in circ.flags
