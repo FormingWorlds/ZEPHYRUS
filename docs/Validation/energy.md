@@ -7,7 +7,7 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
 | Test id | Reference | Scope |
 |---|---|---|
 | `tests/test_energy.py::test_the_rate_is_the_smaller_of_gas_flow_and_first_law` | First law of a steady flow with the potential of Erkaev et al. (2007)[^cite-erkaev2007], Eqs. (14) and (17) | Both rates over 8 decades of starlight, to a relative 1e-6. |
-| `tests/test_energy.py::test_the_starlight_limit_follows_the_run_of_tang_2024` | Tang et al. (2024)[^cite-tang2024], Figs. 5 and 7 | The limit from the starlight alone, for 7 gas fractions of a sub-Neptune, to 12%. |
+| `tests/test_energy.py::test_the_starlight_limit_follows_the_run_of_tang_2024` | Tang et al. (2024)[^cite-tang2024], Figs. 5 and 7 | The limit from the starlight alone, for 7 gas fractions of a sub-Neptune without a tide, to 5%. |
 
 ## The rate is the smaller of the gas flow and the first law
 
@@ -28,7 +28,7 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
 
 ??? info "Test details"
     - Reference: first law of a steady flow, with the potential of Erkaev et al. (2007), Eqs. (14) and (17).
-    - Tolerance: relative 1e-6. Where the star pays, 4 wrong rules must miss by more than 5%: a disc of the Hill radius, a disc of the planet radius, a quarter of the flux, and a gas that keeps its heat.
+    - Tolerance: relative 1e-6. Where the star pays, 5 wrong rules must miss by more than 5%: a disc of the Hill radius, a disc of the planet radius, a quarter of the flux, a gas that keeps its heat, and a gas that leaves at rest.
     - Test id: `tests/test_energy.py::test_the_rate_is_the_smaller_of_gas_flow_and_first_law`
     - Command: `pytest -m reference_pinned tests/test_energy.py --validation-plots`
     - Last compared: 24 December 2026.
@@ -37,22 +37,22 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
 
 **Why this check exists.** The closed form uses our own choice for the disc of the starlight. A disc that is too large gives the gas too much power.
 
-**What it tests.** Tang et al. (2024) follow a planet with a thick hydrogen and helium envelope at 100 times the flux of the Earth. We take their 3.6 Earth masses as the mass below the envelope. In one of their runs the starlight alone limits the loss. The test gives the code the same planet at 7 gas fractions, from 1.3 to 4.7%, without interior heat. It compares the limit with the rate of their run at the same gas fraction.
+**What it tests.** Tang et al. (2024) follow a planet with a thick hydrogen and helium envelope at 100 times the flux of the Earth. We take their 3.6 Earth masses as the mass below the envelope. In one of their runs the starlight alone limits the loss. The test gives the code the same planet at 7 gas fractions, from 1.3 to 4.7%, without interior heat. It compares the limit with the rate of their run at the same gas fraction. The test switches the tide of the star off (`tidal=False`) and puts the Hill radius far out, at 10$^{12}$ m. The paper has no tide: there, 1 kg of gas climbs to infinity (p. 11 of the arXiv version) and needs $G M_\mathrm{p} / R$ (Eq. 19, p. 12).
 
-**How we know the right answer.** The numbers come from Figs. 5 and 7 of the paper. We read the curves 2 times, each time with a separate calibration of the axes, and the reads agree within 0.3%. The energy that 1 kg needs is the ratio of 2 curves of their run without a limit, the power for the loss and the loss rate. It is $G M_\mathrm{p} / R$ at the top $R$ of the convective part, which 2 more curves of the figure confirm to 2%. It also sets the height that the gas reaches with its own heat.
+**How we know the right answer.** The numbers come from Figs. 5 and 7 of the paper. We read the curves 2 times, each time with a separate calibration of the axes, and the reads agree within 0.3%. The energy that 1 kg needs is the ratio of 2 curves of their run without a limit, the power for the loss and the loss rate. By their Eq. (19) it is $G M_\mathrm{p} / R$ at the top $R$ of the convective part. The test gives the gas the heat that lifts it to this $R$. The rate comes from another run, the one with the starlight limit.
 
 **Why it matters.** The case ties the choice of the disc to a model that follows the whole envelope over time.
 
 ![Starlight-limited mass-loss rate against the gas fraction](../assets/validation/energy_limit_tang2024.svg#only-light){ width="80%" }
 ![Starlight-limited mass-loss rate against the gas fraction](../assets/validation/energy_limit_tang2024_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the mass of gas in percent of the planet mass, and the y-axis the mass-loss rate in kg s$^{-1}$. The solid line is the run of Tang et al. with the starlight limit, and the points are the code. The points lie between 3% below and 4% above the line. The dashed line is a larger disc, where the starlight reaches an optical depth of 10. The dotted line is their run without a limit. A pass means that each point lies within 12% of the solid line.
+**How to read the plot.** The x-axis is the mass of gas in percent of the planet mass, and the y-axis the mass-loss rate in kg s$^{-1}$. The solid line is the run of Tang et al. with the starlight limit, and the points are the code. The code divided by the paper gives 0.980, 0.978, 0.988, 0.990, 0.971, 1.035 and 0.990, from the largest to the smallest gas fraction. The dashed line is a larger disc, where the starlight reaches an optical depth of 10. The dotted line is their run without a limit. A pass means that each point lies within 5% of the solid line.
 
-**Known limit.** The case checks the starlight part only. In the same planet the interior limit of Tang et al. is 28 to 186 times lower, and they apply the smaller one. The code adds both powers, so it is an [upper bound](../Explanations/regimes/energy_limit.md#what-the-limit-gets-wrong) for such a planet. The paper does not say for these 2 figures if the 3.6 Earth masses contain the envelope.
+**Known limit.** The energy per kg and the rate come from 2 runs, and the test sets the heat of the gas from the first one. So the case does not test if the code finds the right disc from the temperatures of 1 planet. It checks the starlight part only. Tang et al. also have a limit from the interior and apply the smaller one, while the code adds both powers, which can be [much too high](../Explanations/regimes/energy_limit.md#what-the-limit-gets-wrong) for such a planet. Eq. (19) leaves out the speed of the gas, which the code counts; this puts the code 2 to 4% lower. With the tide of a star of 1 solar mass at 0.1 au the code gives 16 to 29% more than the paper, because the tide makes the climb shorter. The paper does not say for these 2 figures if the 3.6 Earth masses contain the envelope.
 
 ??? info "Test details"
     - Reference: Tang et al. (2024), Figs. 5 and 7, in `tests/validation/data/tang2024_fig5_fig7.csv`.
-    - Tolerance: relative 12%. The disc at an optical depth of 10 must miss by more than 15%, and the rate without a limit by more than 50%.
+    - Tolerance: relative 5%. The disc at an optical depth of 10 and the tide at 0.1 au must miss by more than 15%, and the rate without a limit by more than 50%.
     - Test id: `tests/test_energy.py::test_the_starlight_limit_follows_the_run_of_tang_2024`
     - Command: `pytest -m reference_pinned tests/test_energy.py --validation-plots`
     - Last compared: 24 December 2026.

@@ -123,10 +123,10 @@ def outflow_limit(
 
     Tang et al. (2024, ApJ 976, 221) build the same balance in their Eq. (18),
     p. 12, with the starlight on a disc in Eq. (22), p. 13. The interior power is
-    that of Gupta & Schlichting (2019, MNRAS 487, 24, Eq. 8). This is an upper
-    limit: it takes both powers as fully used, while Tang et al. let the interior
-    alone pay for the depths that no starlight reaches (Eq. 27, p. 14). A stream
-    that passes the Hill radius above the sound speed needs more than ``need``.
+    that of Gupta & Schlichting (2019, MNRAS 487, 24, Eq. 8). This takes both
+    powers as fully used, while Tang et al. let the interior alone pay for the depths
+    that no starlight reaches (Eq. 27, p. 14). A stream that passes the Hill radius
+    above the sound speed needs more than ``need``.
 
     Parameters
     ----------

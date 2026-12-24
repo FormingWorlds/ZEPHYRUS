@@ -216,7 +216,7 @@ energy per kg       3.601e+07 J/kg
 starlight disc      1.053 planet radii
 ```
 
-Without the limit the loss would be 67 times faster. The setting `bolometric_limit = False` gives that rate. The line `interior alone` tells you how far to trust the limited rate. Here the interior could pay for only $3.2 \times 10^{7}\,\mathrm{kg\,s^{-1}}$, so the rate rests on the starlight. Read it as an upper bound, because starlight does not reach the deepest layers of a thick envelope.
+Without the limit the loss would be 67 times faster. The setting `bolometric_limit = False` gives that rate. The line `interior alone` tells you how far to trust the limited rate. Here the interior could pay for only $3.2 \times 10^{7}\,\mathrm{kg\,s^{-1}}$, over 4 orders of magnitude less, so the rate rests on the starlight. In a thick envelope starlight does not reach the deepest layers, and the true rate can then be much lower. The limit can also be too low. The atmosphere of this example is isothermal, so the gas has little heat of its own to give. The hot, deep envelope of a real young planet gives more, and star and interior then have less to pay.
 
 No other flag fires, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
 

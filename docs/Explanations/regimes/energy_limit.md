@@ -41,7 +41,7 @@ $$
 
 $\Phi$ is the potential of planet and star on the line between them. In an envelope that convects, this radius is the top of the convective part. Tang et al. (2025)[^cite-tang2025] take the same disc in their Eq. (13). The disc ends at the photosphere (`P_photo`, 20 mbar by default) or at the Hill radius if one of them is lower. It is never smaller than the planet. `zephyrus.energy.starlight_radius` holds this choice.
 
-**An eccentric orbit.** The transfer through L1 is limited at each of its [orbital phases](roche.md#the-orbit-average), with the starlight and the Hill radius at that distance from the star. Boil-off goes on along the whole orbit. Its limit uses the mean starlight and the Hill radius at periapsis, where the lift is lowest, so it stays an upper bound. `diagnostics['energy']` holds this second form for both rates.
+**An eccentric orbit.** The transfer through L1 is limited at each of its [orbital phases](roche.md#the-orbit-average), with the starlight and the Hill radius at that distance from the star. `diagnostics['energy']['nozzle']` holds the mean of each entry over the orbit in time, so a rate that is limited along the whole orbit equals the reported limit. If the heat of the gas pays for the lift at 1 phase or more, for example near periapsis, the mean limit is infinite. The other phases keep their own limits. Boil-off takes 1 temperature for the whole orbit, so it has 1 limit too, with the mean starlight and the Hill radius at periapsis.
 
 **Example.** The first loss step of the planet of 0.76 Earth masses and 0.93 Earth radii above, with a surface at 3149 K and an outflow at 635 K:
 
@@ -58,19 +58,24 @@ $\Phi$ is the potential of planet and star on the line between them. In an envel
 
 ## What the limit gets wrong
 
-Read a rate at the limit as an upper bound. 4 simplifications make it too high:
+The limit is an estimate and no strict bound: it can be too high or too low.
 
-- **Slow losers lose their gas too fast, by up to 2 orders of magnitude.** Eq. (2) adds the power of star and interior. But starlight does not reach the deepest layers of a thick envelope, so only the interior can lift the gas there. Tang et al. (2024) take the smaller of 2 separate limits. In the sub-Neptune of their Fig. 7 the limit of the interior is 28 to 186 times below that of the starlight.
+4 simplifications make it too high:
+
+- **Slow losers lose their gas too fast.** Eq. (2) adds the power of star and interior. But starlight does not reach the deepest layers of a thick envelope, so only the interior can lift the gas there. Tang et al. (2024) take the smaller of 2 separate limits. The excess can pass 4 orders of magnitude: in the [tutorial](../../Tutorials/dispatch.md) the interior alone pays for 3.2 × 10$^{7}$ of the 2.0 × 10$^{12}$ kg s$^{-1}$.
 - **All of the power goes into the loss.** In reality a part of it radiates to space.
-- **The gas leaves at the speed of sound.** Where the Hill radius lies outside the sonic point, the gas is faster there and costs more. For the planet above this is 6%.
+- **The gas leaves at the speed of sound.** Where the Hill radius lies outside the sonic point, the gas is faster there and costs more.
 - **The interior does not cool faster.** ZEPHYRUS returns a rate and does not change the interior. A coupled model that radiates $F_\mathrm{int}$ to space counts the same heat a second time for the lift.
 
-`diagnostics['energy']` shows which planets this affects. It holds the rate that the interior alone can pay for, `rate_interior_kg_s`, beside the limit `rate_limit_kg_s`. A dispatched rate far above `rate_interior_kg_s` rests on the starlight, and its loss time is a lower bound.
+`diagnostics['energy']` shows which planets this affects. It holds the rate that the interior alone can pay for, `rate_interior_kg_s`, beside the limit `rate_limit_kg_s`. A dispatched rate far above `rate_interior_kg_s` rests on the starlight, and the gas can then last much longer than this rate says.
 
-2 more points matter for the input:
+Heat that the calculation does not know makes the limit too low:
 
-- **The heat capacity is optional.** `Profile.cp` gives $c_p$ at each level. Without it the gas counts as diatomic, $c_p = \tfrac{7}{2} k_\mathrm{B} / \mu$, with the Boltzmann constant $k_\mathrm{B}$ and the mean particle mass $\mu$ of the lowest level. For 3 hot planets this makes the limit 4 to 24% lower.
+- **The surface temperature is optional.** Without `T_surf` the gas starts at the temperature of the lowest level. If the surface is hotter, its extra heat is missing.
+- **The heat capacity is optional.** `Profile.cp` gives $c_p$ at each level. Without it the gas counts as diatomic, $c_p = \tfrac{7}{2} k_\mathrm{B} / \mu$, with the Boltzmann constant $k_\mathrm{B}$ and the mean particle mass $\mu$ of the lowest level. Hot molecules also vibrate and hold more heat than this.
 - **Heat of condensation is not counted.** Neither is the heat of chemical reactions, such as hydrogen atoms that form H$_2$.
+
+**A temperature inversion is a known limitation.** If the gas cools, warms and cools again on its way up, only the first cooling down to $T_\mathrm{out}$ counts, and the second one does not move the disc of the starlight.
 
 ## Settings
 
