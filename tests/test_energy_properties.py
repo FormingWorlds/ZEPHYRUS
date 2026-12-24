@@ -33,7 +33,8 @@ st = hyp.strategies
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
-FLUX = st.floats(-10.0, 8.0).map(lambda x: 10.0**x)  # W/m2, from the PROTEUS floor up
+# W/m2, half of the draws down to the smallest float
+FLUX = st.one_of(st.floats(-10.0, 8.0), st.floats(-323.0, 8.0)).map(lambda x: 10.0**x)
 NOT_POSITIVE = st.one_of(st.floats(max_value=0.0), st.sampled_from([math.nan, math.inf]))
 
 

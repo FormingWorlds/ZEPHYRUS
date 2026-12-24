@@ -487,8 +487,9 @@ def test_a_planet_without_light_and_heat_loses_no_gas_by_these_branches():
     assert budget['rate_limit_kg_s'] == budget['rate_interior_kg_s'] == 0.0
     assert res.diagnostics['tang_timescale']['t_cool_s'] == math.inf
     assert res.rate_branch.startswith('hydrodynamic') and 0.0 < res.mdot < 1e10
-    still = dispatch(_state(F_bol=0.0, F_int=0.0, F_xuv=0.0))
-    assert math.isfinite(still.mdot) and 0.0 <= still.mdot < 1.0
+    for F_int in (0.0, 5e-324):  # the second one is the smallest float
+        still = dispatch(_state(F_bol=0.0, F_int=F_int, F_xuv=0.0))
+        assert math.isfinite(still.mdot) and 0.0 <= still.mdot < 1.0
 
 
 @pytest.mark.parametrize('name', ['F_bol', 'F_int'])
@@ -581,8 +582,9 @@ def test_the_fluid_test_at_l1_uses_the_limited_flow():
     dim = dispatch(_state(**LOBE | dict(F_bol=5e-6, F_int=1e-7))).diagnostics['nozzle']
     assert dim['kn_L1'] == pytest.approx(1e10 * noz['kn_L1'], rel=1e-6)
     assert dim['kn_L1'] > 1.0 and dim['applicable'] is False
-    dark = dispatch(_state(**LOBE | dict(F_bol=0.0, F_int=0.0))).diagnostics['nozzle']
-    assert (dark['kn_L1'], dark['rate_kg_s'], dark['applicable']) == (math.inf, 0.0, False)
+    for planet, F_bol in ((LOBE, 0.0), ({}, 1e-320)):  # the second one overflows
+        dark = dispatch(_state(**planet | dict(F_bol=F_bol, F_int=0.0))).diagnostics['nozzle']
+        assert (dark['kn_L1'], dark['rate_kg_s'], dark['applicable']) == (math.inf, 0.0, False)
     open_ = dispatch(_state(settings=OFF, **LOBE | dict(F_bol=0.0, F_int=0.0)))
     assert open_.rate_branch == 'roche_overflow' and open_.diagnostics['nozzle']['kn_L1'] < 1.0
 
