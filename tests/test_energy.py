@@ -47,19 +47,18 @@ def _column(M_p, R_p, T_surf, T_top, p_surf=1e8, p_top=1.0, n=160):
     )
 
 
-def _state(F_bol=5e4, F_int=1e3, a=0.05 * AU, T_surf=3000.0, **kw):
-    """A light, hot hydrogen planet that boils off, or overflows close in."""
-    M_p, R_p, T_eq = 0.8 * Me, Re, 700.0
+def _state(M_p=0.8 * Me, R_p=Re, T_eq=700.0, T_surf=3000.0, **kw):
+    """A hot hydrogen planet; the defaults boil off, a heavy one close in overflows."""
     defaults = dict(
         M_p=M_p,
         R_p=R_p,
         M_star=0.5 * Ms,
-        a=a,
+        a=0.05 * AU,
         e=0.0,
         T_eq=T_eq,
         F_xuv=1.0,
-        F_bol=F_bol,
-        F_int=F_int,
+        F_bol=5e4,
+        F_int=1e3,
         kappa_photo=0.01,
         profile=_column(M_p, R_p, T_surf, T_eq),
     )
@@ -105,10 +104,11 @@ def test_boiloff_stops_at_the_power_of_star_and_interior():
 def test_nozzle_stops_at_the_power_of_star_and_interior():
     """Transfer through L1 that asks for more power than there is runs at the limit.
 
-    On this close orbit the atmosphere overflows its lobe; the unlimited rate
-    is over 10 times the first-law limit at the launch temperature.
+    This planet is too heavy to boil off (its restricted Jeans parameter is 29),
+    but on its close orbit the gas crosses L1 at over 10 times the first-law
+    limit at the launch temperature.
     """
-    inp = _state(a=0.03 * AU)
+    inp = _state(3.0 * Me, 1.4 * Re, a=0.008 * AU)
     res = dispatch(inp)
     assert res.rate_branch == 'roche_overflow'
     noz = res.diagnostics['nozzle']
