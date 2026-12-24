@@ -86,7 +86,7 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None):
     """Limit on the rate [kg/s] and need [J/kg] from the first law, built from scratch.
 
     One kg rests at the surface and leaves the Hill radius at the sound speed.
-    Its heat pays the lift to the radius y R_p, the root of the cubic
+    Its heat pays the lift to the radius y R_p, at most the Hill radius, the root of the cubic
     ``h y^3 / 2 + (H R_p / G M - 1 - h / 2) y + 1`` with ``h = (R_p / r_H)^3``.
     ``heat`` [J/kg], ``disc`` [m] and ``F_bol`` [W/m2] replace the right values.
     """
@@ -97,7 +97,8 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None):
     need = well * (1.0 - 1.5 * x + 0.5 * x**3) + 0.5 * kb * T_out / MU_H2 - heat
     if disc is None:
         roots = np.roots([0.5 * x**3, 0.0, heat / well - 1.0 - 0.5 * x**3, 1.0])
-        reach = min(z.real for z in roots if abs(z.imag) < 1e-9 and z.real > 1.0 - 1e-6)
+        real = [z.real for z in roots if abs(z.imag) < 1e-9 and z.real > 1.0 - 1e-6]
+        reach = min(real, default=math.inf)  # no root: the heat pays past the Hill radius
         disc = min(reach * inp.R_p, r_hill)
     F_bol = inp.F_bol if F_bol is None else F_bol
     power = math.pi * disc**2 * F_bol + 4.0 * math.pi * inp.R_p**2 * inp.F_int
@@ -575,6 +576,82 @@ def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
     for power, rate in (('lift', np.minimum(gas, laws)), ('lift_full_orbit', gas)):
         mean = np.average(rate * lift, weights=w)
         assert noz[f'power_{power}_W'] == pytest.approx(mean, rel=1e-6)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('e', [0.0, 0.002, 0.0099, 0.02, 0.05])
+def test_a_limited_nozzle_runs_at_the_orbit_mean_of_its_limits(e):
+    """A nozzle at the limit on the whole orbit loses exactly the reported limit.
+
+    This planet almost fills its Hill sphere. The Hill radius bounds the disc of the
+    starlight, so the starlight on it does not fall with the distance, and a budget from
+    the mean flux and the periapsis lies below the mean of the limits. Reference:
+    circular orbits at 64 separations, weighted with 1 - e cos E.
+    """
+    M_p, R_p = 0.77545977 * Me, 2.93022266 * Re
+    state = dict(T_eq=970.2, T_base=1083.7, a=0.0109512577 * au2m, F_bol=1e5, F_int=0.482)
+    inp = _state(M_p, R_p, e=e, **state)
+    res = dispatch(inp)
+    noz, budget = res.diagnostics['nozzle'], res.diagnostics['energy']['nozzle']
+    assert res.rate_branch == 'roche_overflow'
+    assert noz['energy_limited_orbit_fraction'] == pytest.approx(1.0, rel=1e-12)
+    assert res.mdot == pytest.approx(budget['rate_limit_kg_s'], rel=1e-12)
+    w = 1.0 - e * np.cos((np.arange(64) + 0.5) * 2.0 * math.pi / 64)
+    laws = [_first_law(_at_distance(inp, inp.a * x), noz['T_K'])[0] for x in w]
+    assert res.mdot == pytest.approx(np.average(laws, weights=w), rel=1e-6)
+
+
+@pytest.mark.physics_invariant
+def test_no_eccentric_planet_near_its_hill_radius_is_stopped():
+    """Each random planet with r_H / R_p of 1.001 to 1.05 at periapsis gets a rate.
+
+    No rate passes the reported limit, and none stops at the final check of the power.
+    """
+    rng, overflow = np.random.default_rng(1), 0
+    for _ in range(400):
+        M_p = Me * 10.0 ** rng.uniform(-0.3, 1.0)
+        R_p = Re * (M_p / Me) ** 0.27 * rng.uniform(1.0, 3.0)
+        M_star, e = Ms * rng.uniform(0.1, 1.0), 10.0 ** rng.uniform(-3.0, -1.0)
+        a = (
+            (1.0 + 10.0 ** rng.uniform(-3.0, -1.3))
+            * R_p
+            * (3.0 * M_star / M_p) ** (1.0 / 3.0)
+            / (1.0 - e)
+        )
+        T_eq = rng.uniform(500.0, 2200.0)
+        state = dict(M_star=M_star, a=a, e=e, T_eq=T_eq, T_base=T_eq * rng.uniform(1.02, 1.3))
+        state |= dict(F_bol=4.0 * Stefan_Boltzmann * T_eq**4, F_int=10.0 ** rng.uniform(-2, 5))
+        res = dispatch(_state(M_p, R_p, F_xuv=0.0, **state))
+        if res.rate_branch == 'roche_overflow':
+            overflow += 1
+            limit = res.diagnostics['energy']['nozzle']['rate_limit_kg_s']
+            assert 0.0 < res.mdot <= limit * (1.0 + 1e-12)
+    assert overflow > 250
+
+
+@pytest.mark.physics_invariant
+def test_the_power_check_stays_active_where_a_part_of_the_orbit_has_no_limit(monkeypatch):
+    """Heat that lifts the gas at periapsis only leaves the other phases under the limit.
+
+    The mean limit is then infinite, and the rate still has a ceiling: the gas flow of
+    the free phases plus the limits of the others. A rate of 1.01 times it raises.
+    """
+    state = LOBE | dict(e=0.1, a=0.0065 * au2m / 0.9, T_base=4000.0, F_bol=2e4, F_int=1.0)
+    res, off = dispatch(_state(**state)), dispatch(_state(settings=OFF, **state))
+    budget = res.diagnostics['energy']['nozzle']
+    assert budget['rate_limit_kg_s'] == budget['rate_interior_kg_s'] == math.inf
+    held = res.diagnostics['nozzle']['energy_limited_orbit_fraction']
+    assert 0.5 < held < 0.7 and res.mdot < 0.5 * off.mdot
+    real = dispatcher.select
+
+    def faulty(names, rates):
+        winner = real(names, rates)
+        rates[winner] *= 1.01
+        return winner
+
+    monkeypatch.setattr(dispatcher, 'select', faulty)
+    with pytest.raises(RuntimeError, match='star and interior'):
+        dispatch(_state(**state))
 
 
 @pytest.mark.physics_invariant
