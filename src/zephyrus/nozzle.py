@@ -310,14 +310,14 @@ def nozzle_candidate(
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
         over the arc where the overflow description applies and held below
-        ``rate_limit``; ``detail['rate_unlimited_kg_s']`` is the part of it from
-        phases without a finite ``rate_limit``. The detail dict holds the
-        phase-independent sound speed, sonic radius, mass ratio, and curvature; the geometry (lobe radius, both potentials,
-        the applied exponent, the nozzle area, ``saturated``) at periapsis;
-        the applicable and saturated orbit fractions, and the fraction on
-        which ``rate_limit`` lowers the applicable flow; the periapsis and
-        apoapsis rates of the closed form; the L1 density, Gaussian width, and
-        Knudsen number of the flow at periapsis (``n_L1_m3``, ``H_L1_m``,
+        ``rate_limit``; ``detail['rate_unlimited_kg_s']`` is the part of it from phases
+        without a finite ``rate_limit``. The detail dict holds the phase-independent
+        sound speed, sonic radius, mass ratio, and curvature; the geometry (lobe radius,
+        both potentials, the applied exponent, the nozzle area, ``saturated``) at
+        periapsis; the applicable and saturated orbit fractions, and the fraction on
+        which ``rate_limit`` lowers the applicable flow; the periapsis and apoapsis
+        rates of the closed form; the L1 density, Gaussian width, and Knudsen number of
+        the flow at periapsis (``n_L1_m3``, ``H_L1_m``,
         ``kn_L1``); and the lift power, of the applicable flow
         (``power_lift_W``) and of the closed form over the full orbit
         (``power_lift_full_orbit_W``).
