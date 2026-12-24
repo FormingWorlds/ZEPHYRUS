@@ -86,7 +86,7 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None):
     """Limit on the rate [kg/s] and need [J/kg] from the first law, built from scratch.
 
     One kg rests at the surface and leaves the Hill radius at the sound speed.
-    Its heat pays the lift to the radius y R_p, at most the Hill radius, the root of the cubic
+    Its heat pays the lift to the radius y R_p, at most the Hill radius, with y the root of
     ``h y^3 / 2 + (H R_p / G M - 1 - h / 2) y + 1`` with ``h = (R_p / r_H)^3``.
     ``heat`` [J/kg], ``disc`` [m] and ``F_bol`` [W/m2] replace the right values.
     """
@@ -152,8 +152,8 @@ def test_the_rate_is_the_smaller_of_gas_flow_and_first_law(validation_plot):
     flux the gas alone sets the rate. Reference: the first law of a steady stream
     with the potential of Erkaev et al. (2007, Eqs. 14 and 17), to 1e-6.
     Discrimination, where the star pays: a disc of the Hill radius or of the
-    surface, a quarter of the flux, and a gas that keeps its heat all miss by over
-    5 percent.
+    surface, a quarter of the flux, a gas that keeps its heat, and a gas that leaves at
+    rest all miss by over 5 percent.
     """
     flux, lines = np.logspace(0.0, 8.0, 17), []
     for branch, state in OUTFLOWS:
@@ -185,6 +185,8 @@ def test_the_rate_is_the_smaller_of_gas_flow_and_first_law(validation_plot):
             {'F_bol': inp.F_bol / 4},
         ):
             assert abs(_first_law(inp, T_out, **wrong)[0] / right - 1.0) > 0.05, wrong
+        need = _first_law(inp, T_out)[1]
+        assert need / (need - 0.5 * kb * T_out / MU_H2) > 1.05  # a gas that leaves at rest
         lines.append((rates, laws, free))
 
     def figure():
@@ -230,8 +232,11 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     The energy per kg of gas is the ratio of 2 curves of their run without a limit.
     It is G M / R at the top R of the convective part (the last form of their
     Eq. 19, p. 12), the radius of the disc. Reference: the mass-loss rate of their bolometric-limited run at the same
-    gas fraction, within 12 percent. Discrimination: the larger disc at an optical
-    depth of 10 of their Fig. 5 and the rate without a limit both miss.
+    gas fraction, within 5 percent. The paper has no tide: its gas climbs to infinity
+    (p. 11), so the code runs with ``tidal=False`` and a far Hill radius. Their need has
+    no speed term either, which puts the code 2 to 4 percent low. Discrimination: the
+    larger disc at an optical depth of 10 of their Fig. 5, the rate without a limit, and
+    the tide of a star of 1 solar mass at 0.1 au all miss.
     """
     fig = _tang_figures()
     F_bol, R_p, mu, cp = 100.0 * 1361.0, 1.5 * Re, 2.35 * amu, 1.0e4
@@ -245,7 +250,7 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
         np.log(fig['fraction_bol'][order]),
         np.log(fig['mdot_bol'][order] * 1e-3),
     )
-    tang, limits = np.exp(log_rate), []
+    tang, limits, speed, with_tide = np.exp(log_rate), [], [], []
     for f_gas, e in zip(fig['fraction_free'], need):
         M_p = 3.6 * Me / (1.0 - f_gas)
         heat = G * M_p / R_p - e
@@ -258,22 +263,18 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
             mmw=np.full(5, mu),
             cp=np.full(5, cp),
         )
-        budget = en.outflow_limit(
-            M_p,
-            R_p,
-            r_hill=1e12,
-            r_photo=1e12,
-            F_bol=F_bol,
-            F_int=0.0,
-            profile=column,
-            T_surf=T_surf,
-            T_out=T_out,
-            c_s=math.sqrt(kb * T_out / mu),
-            tidal=False,
-        )
+        args = dict(r_photo=1e12, F_bol=F_bol, F_int=0.0, profile=column)
+        args |= dict(T_surf=T_surf, T_out=T_out, c_s=math.sqrt(kb * T_out / mu))
+        budget = en.outflow_limit(M_p, R_p, r_hill=1e12, tidal=False, **args)
         assert budget['R_starlight'] == pytest.approx(G * M_p / e, rel=1e-9)
         limits.append(budget['rate_limit_kg_s'])
-    np.testing.assert_allclose(limits, tang, rtol=0.12)
+        speed.append(budget['kinetic_J_kg'] / e)
+        r_hill = 0.1 * au2m * (M_p / (3.0 * Ms)) ** (1.0 / 3.0)
+        near = en.outflow_limit(M_p, R_p, r_hill, **args)
+        with_tide.append(near['rate_limit_kg_s'])
+    np.testing.assert_allclose(limits, tang, rtol=0.05)
+    assert 0.02 < min(speed) and max(speed) < 0.04
+    assert np.all(with_tide / tang > 1.15) and np.all(with_tide / tang < 1.3)
     depth_10 = fig['L_bol'] * ergpersecondtowatt / need
     assert np.all(depth_10 / tang > 1.15) and np.all(free / tang > 1.5)
 
@@ -339,8 +340,10 @@ def test_gas_heat_integrates_the_heat_capacity_along_the_column():
     assert skin - heat == pytest.approx(5.0 * 3000.0 * 100.0, rel=1e-12)
     warmed = en.gas_heat(column, 3000.0, 3010.0)
     assert warmed == pytest.approx(-5.0 * 3000.0 * 10.0, rel=1e-12)
-    diatomic = en.gas_heat(_gas(T), 3000.0, 1000.0)
-    assert diatomic == pytest.approx(3.5 * kb / MU_H2 * 2000.0, rel=1e-12)
+    diatomic = _gas(T)
+    diatomic.mmw = MU_H2 * np.linspace(1.0, 3.0, 41)
+    heat = en.gas_heat(diatomic, 3000.0, 1000.0)
+    assert heat == pytest.approx(3.5 * kb / MU_H2 * 2000.0, rel=1e-12)
     assert en.gas_heat(column, 900.0, 900.0) == pytest.approx(0.0, abs=0.0)
 
 
@@ -831,6 +834,31 @@ def test_the_dispatcher_checks_the_power_of_the_rate_it_returns(monkeypatch, bra
     with pytest.raises(RuntimeError, match='star and interior give'):
         dispatch(_state(**state))
     assert dispatch(_state(settings=OFF, **state)).rate_branch == branch
+
+
+@pytest.mark.physics_invariant
+def test_the_dispatcher_checks_the_power_of_an_admitted_residual(monkeypatch):
+    """A residual wind at the energy limit has the same final check as boil-off.
+
+    The gas starts as cold as the outflow and no starlight falls in, so the power of the
+    interior holds the wind. A rate of 1.01 times it raises.
+    """
+    settings = DispatchSettings(residual_mode='luminosity_capped', lambda_crit=0.05)
+    cold = dict(settings=settings, T_surf=700.0 / 2**0.25, F_bol=0.0)
+    wind = dispatch(_state(**cold))
+    assert wind.flags['bolometric_residual'] is True and wind.flags['energy_limited'] is True
+    limit = wind.diagnostics['energy']['boiloff']['rate_limit_kg_s']
+    assert wind.mdot == pytest.approx(limit, rel=1e-12)
+    real = dispatcher.select
+
+    def faulty(names, rates):
+        winner = real(names, rates)
+        rates[winner] *= 1.01
+        return winner
+
+    monkeypatch.setattr(dispatcher, 'select', faulty)
+    with pytest.raises(RuntimeError, match='star and interior give'):
+        dispatch(_state(**cold))
 
 
 @pytest.mark.physics_invariant
