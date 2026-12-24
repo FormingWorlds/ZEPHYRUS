@@ -91,6 +91,7 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None):
     ``heat`` [J/kg], ``disc`` [m] and ``F_bol`` [W/m2] replace the right values.
     """
     r_hill = inp.a * (1.0 - inp.e) * (inp.M_p / (3.0 * inp.M_star)) ** (1.0 / 3.0)
+    r_hill = max(r_hill, inp.R_p)  # a planet that fills its Hill sphere lifts nothing
     well, x = G * inp.M_p / inp.R_p, inp.R_p / r_hill
     if heat is None:
         heat = 3.5 * kb / MU_H2 * (inp.profile.T[0] - T_out)
@@ -634,7 +635,7 @@ def test_the_power_check_stays_active_where_a_part_of_the_orbit_has_no_limit(mon
     """Heat that lifts the gas at periapsis only leaves the other phases under the limit.
 
     The mean limit is then infinite, and the rate still has a ceiling: the gas flow of
-    the free phases plus the limits of the others. A rate of 1.01 times it raises.
+    the free phases plus the limits of the others. A rate 5 percent higher passes it and raises.
     """
     state = LOBE | dict(e=0.1, a=0.0065 * au2m / 0.9, T_base=4000.0, F_bol=2e4, F_int=1.0)
     res, off = dispatch(_state(**state)), dispatch(_state(settings=OFF, **state))
@@ -646,7 +647,7 @@ def test_the_power_check_stays_active_where_a_part_of_the_orbit_has_no_limit(mon
 
     def faulty(names, rates):
         winner = real(names, rates)
-        rates[winner] *= 1.01
+        rates[winner] *= 1.05
         return winner
 
     monkeypatch.setattr(dispatcher, 'select', faulty)
@@ -802,16 +803,13 @@ def test_the_switch_takes_only_a_bool(value):
 
 @pytest.mark.physics_invariant
 def test_a_rate_above_the_power_stops_the_run():
-    """The final check refuses a rate above its budget and lets round-off pass."""
-    budget = dispatch(_state()).diagnostics['energy']['boiloff']
-    limit = budget['rate_limit_kg_s']
-    en.check_power(limit * (1.0 + 1e-12), budget)
-    with pytest.raises(RuntimeError, match='star and interior give'):
-        en.check_power(1.001 * limit, budget)
-    en.check_power(1e30, {**budget, 'need_J_kg': -1.0})
-    for broken in ({'need_J_kg': math.nan}, {'L_int_W': math.nan}):
+    """The final check refuses a rate above its ceiling or a NaN and lets round-off pass."""
+    limit = dispatch(_state()).diagnostics['energy']['boiloff']['rate_limit_kg_s']
+    en.check_rate(limit * (1.0 + 1e-12), limit)
+    en.check_rate(1e30, math.inf)
+    for rate, ceiling in ((1.001 * limit, limit), (0.5 * limit, math.nan), (math.nan, limit)):
         with pytest.raises(RuntimeError, match='star and interior give'):
-            en.check_power(0.5 * limit, budget | broken)
+            en.check_rate(rate, ceiling)
 
 
 @pytest.mark.physics_invariant

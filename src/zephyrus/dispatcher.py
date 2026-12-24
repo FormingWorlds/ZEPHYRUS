@@ -482,10 +482,13 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     c_nozzle = math.sqrt(kb * t_nozzle / mu_nozzle)
 
     @functools.cache
+    def phase_budget(separation):
+        """Power of star and interior for the nozzle at an orbital separation [m]."""
+        return _power_budget(inputs, photo['r'], t_nozzle, c_nozzle, separation)
+
     def nozzle_limit(separation):
         """Rate [kg/s] that star and interior pay for at an orbital separation [m]."""
-        budget = _power_budget(inputs, photo['r'], t_nozzle, c_nozzle, separation)
-        return budget['rate_limit_kg_s']
+        return phase_budget(separation)['rate_limit_kg_s']
 
     nozzle_args = dict(
         rho_ph=rho_nozzle,
@@ -501,7 +504,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # The competed rate is duty-cycled over the arc where overflow applies;
     # the unguarded average is kept so the closed form stays comparable with
     # the primary's published rates.
-    nozzle_budget = _power_budget(inputs, photo['r'], t_nozzle, c_nozzle)
+    nodes = nz.orbit_nodes(inputs.a, inputs.e, noz['n_phase'])
+    nozzle_budget, nozzle_ceiling = en.orbit_mean([(w, phase_budget(d)) for w, d in nodes])
+    nozzle_ceiling += noz['rate_unlimited_kg_s']
     nozzle_rate = noz['rate_applicable_kg_s']
     nozzle_applicable = noz['applicable']
     noz['rate_kg_s'] = nozzle_rate
@@ -756,8 +761,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     if tot > 0.0 and rate > 0.0 and abs(tot - rate) / rate > 1e-9:
         per_species = {el: v * rate / tot for el, v in per_species.items()}
     if st.bolometric_limit and winner in ('boiloff', 'residual', 'nozzle'):
-        budget = nozzle_budget if winner == 'nozzle' else bolo_budget
-        en.check_power(max(rate, sum(per_species.values())), budget)
+        ceiling = nozzle_ceiling if winner == 'nozzle' else bolo_budget['rate_limit_kg_s']
+        en.check_rate(max(rate, sum(per_species.values())), ceiling)
     return EscapeResult(
         regime=label,
         rate_branch=branch,
@@ -778,8 +783,8 @@ def _power_budget(
     """Power that star and interior give to an outflow, from :func:`~zephyrus.energy.outflow_limit`.
 
     At an orbital ``separation`` [m] the starlight and the Hill radius are those at
-    that distance. Without it they are the orbit mean and the one at periapsis, which
-    bounds the mean of the limit over the orbit from above.
+    that distance. Without it they are the orbit mean and the one at periapsis: the
+    single budget of boil-off, whose rate also takes 1 temperature for the whole orbit.
     """
     a, e, F_bol = inputs.a, inputs.e, inputs.F_bol
     if separation is not None:

@@ -9,5 +9,6 @@
         - starlight_radius
         - gas_heat
         - lift
-        - check_power
+        - orbit_mean
+        - check_rate
       show_source: true

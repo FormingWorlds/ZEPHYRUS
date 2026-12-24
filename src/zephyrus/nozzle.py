@@ -240,6 +240,17 @@ def _collisional(
     return _kn_l1(*_l1_density_and_width(st, v_th, mu_kg), sigma_m2) <= kn_crit
 
 
+def orbit_nodes(a: float, e: float, n_phase: int = 64) -> list[tuple[float, float]]:
+    """Time weight and separation [m] of each node of an average over the orbit.
+
+    The nodes are midpoints in the eccentric anomaly E. The separation is
+    ``a (1 - e cos E)``, and by Kepler ``dt`` is proportional to ``(1 - e cos E) dE``.
+    """
+    anomaly = ((i + 0.5) * 2.0 * math.pi / n_phase for i in range(n_phase))
+    weights = [1.0 - e * math.cos(E) for E in anomaly]
+    return [(w, a * w) for w in weights]
+
+
 def nozzle_candidate(
     M_p: float,
     M_star: float,
@@ -299,8 +310,9 @@ def nozzle_candidate(
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
         over the arc where the overflow description applies and held below
-        ``rate_limit``. The detail dict holds the phase-independent sound speed, sonic radius, mass
-        ratio, and curvature; the geometry (lobe radius, both potentials,
+        ``rate_limit``; ``detail['rate_unlimited_kg_s']`` is the part of it from
+        phases without a finite ``rate_limit``. The detail dict holds the
+        phase-independent sound speed, sonic radius, mass ratio, and curvature; the geometry (lobe radius, both potentials,
         the applied exponent, the nozzle area, ``saturated``) at periapsis;
         the applicable and saturated orbit fractions, and the fraction on
         which ``rate_limit`` lowers the applicable flow; the periapsis and
@@ -336,16 +348,13 @@ def nozzle_candidate(
     r_sonic = G * M_p / (2.0 * v_th**2)
 
     # A secular caller needs mass per unit time, so each phase takes the
-    # circular formula at its separation a (1 - e cos E), time-weighted by
-    # Kepler's dt proportional to (1 - e cos E) dE.
+    # circular formula at its separation, weighted with its time.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
-    applicable_sum = saturated_sum = limited_sum = 0.0
+    applicable_sum = saturated_sum = limited_sum = unlimited_rate_sum = 0.0
     limit = rate_limit or (lambda separation: math.inf)
-    for i in range(n_phase):
-        ecc_anomaly = (i + 0.5) * 2.0 * math.pi / n_phase
-        w = 1.0 - e * math.cos(ecc_anomaly)
-        sep = a * w
-        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, v_th, q, a_curv, limit(sep))
+    for w, sep in orbit_nodes(a, e, n_phase):
+        cap = limit(sep)
+        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, v_th, q, a_curv, cap)
         w_sum += w
         rate_sum += w * st['rate']
         power_sum += w * (st['rate'] * st['heat'])
@@ -357,6 +366,7 @@ def nozzle_candidate(
             duty_power_sum += w * (st['flow'] * st['heat'])
             applicable_sum += w
             limited_sum += w * (st['flow'] < st['rate'])
+            unlimited_rate_sum += w * st['flow'] * (cap == math.inf)
         if st['saturated']:
             saturated_sum += w
 
@@ -386,6 +396,7 @@ def nozzle_candidate(
         rate_periapsis_kg_s=peri['rate'],
         rate_apoapsis_kg_s=apo['rate'],
         rate_applicable_kg_s=duty_rate_sum / w_sum,
+        rate_unlimited_kg_s=unlimited_rate_sum / w_sum,
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
         kn_L1=_kn_l1(n_l1, h_l1, sigma_m2),

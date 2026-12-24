@@ -191,16 +191,37 @@ def outflow_limit(
     )
 
 
-def check_power(rate: float, budget: dict) -> None:
-    """Raise ``RuntimeError`` when a rate [kg s^-1] needs more power than ``budget`` holds.
+def orbit_mean(phases: list[tuple[float, dict]]) -> tuple[dict, float]:
+    """Mean over an orbit of the budgets of :func:`outflow_limit` at its phases.
 
-    ``budget`` is the result of :func:`outflow_limit`. The margins of 1e-9 and 1e-300 W
-    cover round-off in the split of the rate over the elements. A NaN raises too.
+    Parameters
+    ----------
+    phases : list of tuple
+        Time weight and budget of each phase.
+
+    Returns
+    -------
+    (budget, limited)
+        The weighted mean of each entry. ``rate_limit_kg_s`` is thus the mean of the
+        limits, not the mean power over the mean need, and it is ``inf`` as soon as
+        1 phase has no limit. ``limited`` is the part of this mean [kg s^-1] from the
+        phases that have a limit.
     """
-    required = rate * budget['need_J_kg']
-    available = budget['L_star_W'] + budget['L_int_W']
-    if not required <= available * (1.0 + 1e-9) + 1e-300:
+    total = math.fsum(w for w, _ in phases)
+    shares = [(w / total, budget) for w, budget in phases]
+    mean = {key: math.fsum(x * b[key] for x, b in shares) for key in phases[0][1]}
+    limits = ((x, b['rate_limit_kg_s']) for x, b in shares)
+    return mean, math.fsum(x * limit for x, limit in limits if limit < math.inf)
+
+
+def check_rate(rate: float, ceiling: float) -> None:
+    """Raise ``RuntimeError`` when a rate passes the one that star and interior pay for.
+
+    Both are in kg s^-1. The margins of 1e-9 and 1e-300 kg s^-1 cover round-off in the
+    split of the rate over the elements. A NaN raises too.
+    """
+    if not rate <= ceiling * (1.0 + 1e-9) + 1e-300:
         raise RuntimeError(
-            f'the loss of {rate:.6g} kg/s needs {required:.6g} W, but star and interior give '
-            f'{available:.6g} W'
+            f'the loss of {rate:.6g} kg/s needs more power than star and interior give, '
+            f'which pay for {ceiling:.6g} kg/s'
         )
