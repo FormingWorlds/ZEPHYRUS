@@ -201,7 +201,21 @@ flags      ['energy_limited']
 
 At $1\,M_\oplus$ and $1.5\,R_\oplus$, this hydrogen and helium envelope has $\Lambda = 2.89$, far below 20, and loses $2.0 \times 10^{12}\,\mathrm{kg\,s^{-1}}$. Boil-off is the regime of the first few million years, while young planets are still hot and inflated. The threshold itself has a literature range of 15 to 35, printed beside it.
 
-The flag `energy_limited` says what sets this rate. The gas itself would flow out 67 times faster, at $1.3 \times 10^{14}\,\mathrm{kg\,s^{-1}}$, but star and interior do not give enough power to lift that much gas out of the planet's gravity. The dispatcher therefore returns the largest rate that they can pay for ([the energy limit](../Explanations/regimes/energy_limit.md)).
+The flag `energy_limited` says what sets this rate. The gas alone would flow out faster, but it needs energy to climb out of the planet's gravity, and star and interior give only so much power. The dispatcher returns the largest rate that they can pay for, the [energy limit](../Explanations/regimes/energy_limit.md). This block compares the rates:
+
+```python
+--8<-- "examples/demo_dispatcher/demo_dispatcher.py:step4_power"
+```
+
+```text
+gas alone           1.348e+14 kg/s
+star and interior   2.006e+12 kg/s
+interior alone      3.194e+07 kg/s
+energy per kg       3.601e+07 J/kg
+starlight disc      1.053 planet radii
+```
+
+Without the limit the loss would be 67 times faster. The setting `bolometric_limit = False` gives that rate. The line `interior alone` tells you how far to trust the limited rate. Here the interior could pay for only $3.2 \times 10^{7}\,\mathrm{kg\,s^{-1}}$, so the rate rests on the starlight. Read it as an upper bound, because starlight does not reach the deepest layers of a thick envelope.
 
 No other flag fires, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
 

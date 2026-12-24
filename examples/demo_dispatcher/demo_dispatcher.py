@@ -187,6 +187,18 @@ print(f'threshold  20, band {inflated.diagnostics["documentation"]["lambda_crit_
 print(f'flags      {sorted(inflated.flags)}')
 # --8<-- [end:step4_boiloff]
 
+# --8<-- [start:step4_power]
+no_limit = DispatchSettings(bolometric_limit=False)
+free = dispatch(build_state('H/He', 1.0, 1.5, 10.0, settings=no_limit))
+budget = inflated.diagnostics['energy']['boiloff']
+
+print(f'gas alone           {free.mdot:.3e} kg/s')
+print(f'star and interior   {budget["rate_limit_kg_s"]:.3e} kg/s')
+print(f'interior alone      {budget["rate_interior_kg_s"]:.3e} kg/s')
+print(f'energy per kg       {budget["need_J_kg"]:.3e} J/kg')
+print(f'starlight disc      {budget["R_starlight"] / (1.5 * Re):.3f} planet radii')
+# --8<-- [end:step4_power]
+
 # --8<-- [start:step4_overflow]
 admitted = DispatchSettings(residual_mode='luminosity_capped')
 puffy = dispatch(build_state('H/He', 3.0, 1.7, 0.1, settings=admitted))

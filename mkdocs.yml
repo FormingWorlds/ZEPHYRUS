@@ -29,6 +29,7 @@ nav:
         - Collisionality switch: Explanations/regimes/collisionality.md
         - Hydrostatic escape: Explanations/regimes/hydrostatic.md
         - Roche overflow: Explanations/regimes/roche.md
+        - Energy limit: Explanations/regimes/energy_limit.md
       - Fractionation: Explanations/fractionation.md
       - Energy-limited escape: Explanations/energy_limited.md
       - Giant impacts: Explanations/impacts.md
@@ -45,6 +46,7 @@ nav:
         - Dispatcher: Reference/api/dispatcher.md
         - Boil-off: Reference/api/boiloff.md
         - Nozzle: Reference/api/nozzle.md
+        - Energy limit: Reference/api/energy.md
         - Hydrodynamic: Reference/api/hydrodynamic.md
         - Hydrostatic: Reference/api/hydrostatic.md
         - Collision: Reference/api/collision.md
@@ -64,6 +66,7 @@ nav:
         - Dispatcher: Validation/dispatcher.md
         - Boil-off: Validation/boiloff.md
         - Nozzle: Validation/nozzle.md
+        - Energy limit: Validation/energy.md
         - Hydrodynamic: Validation/hydrodynamic.md
         - Hydrostatic: Validation/hydrostatic.md
         - Collision: Validation/collision.md
@@ -161,6 +164,7 @@ markdown_extensions:
   - attr_list
   - markdown_include.include:
       base_path: docs
+  - pymdownx.details
   - pymdownx.extra
   - pymdownx.arithmatex:
       generic: true

@@ -62,7 +62,7 @@ The sums run over 64 orbital phases, numbered $k = 0$ to 63 and spaced evenly in
 
 ### Energy
 
-The transfer rate has no energy limit. Like the source, it assumes the gas keeps one temperature all the way to L1, and it does not model the heating that would keep it there. To show where that assumption is strained, the diagnostics report the power the flow would need, to lift the gas over the barrier and to accelerate it to the sound speed, beside the two sources that could supply it: the planet's interior luminosity and the starlight the planet intercepts. Where the required power exceeds both, the gas cannot stay at that temperature, and the transfer rate is likely an overestimate. The required power is computed for the transfer rate whether or not it won, so a state where it lost still shows what it would have cost. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
+The rate of Eq. (7) follows from the gas alone. Like the source, it assumes the gas keeps one temperature all the way to L1, and it does not model the heating that would keep it there. The dispatcher therefore compares it with the [energy limit](energy_limit.md), the largest rate that star and interior can pay for, and takes the smaller one. A nozzle win at the limit carries the flag `energy_limited`. The diagnostics keep the rate before the limit (`rate_applicable_kg_s`) and the power it would need, to lift the gas over the barrier and to accelerate it to the sound speed. That power is computed whether or not the transfer won, so a state where it lost still shows what it would have cost. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
 
 ## The Roche screen
 

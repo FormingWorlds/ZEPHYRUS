@@ -1,0 +1,86 @@
+# The energy limit of the fast outflows
+
+How fast can a planet lose its gas before star and interior run out of power to lift it?
+
+Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1). They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. The dispatcher therefore returns the smaller of 2 rates: the one that the gas sets, and the largest one that star and interior can pay for. The flag `energy_limited` marks a result at the limit.
+
+**The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.76 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.5 years. Star and interior pay for 6.1 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 60 years.
+
+## What 1 kg of gas costs
+
+The gas starts at rest at the surface and leaves the planet at the Hill radius with the speed of sound. In a steady flow the energy for this follows from the first law, as in Eq. (14) of Erkaev et al. (2007)[^cite-erkaev2007] and Eq. (18) of Tang et al. (2024)[^cite-tang2024]:
+
+$$
+q \;=\; \underbrace{\frac{G M_\mathrm{p}}{R_\mathrm{p}}\, K}_\text{lift} \;+\; \underbrace{\frac{c_\mathrm{s}^2}{2}}_\text{speed} \;-\; \underbrace{\int_{T_\mathrm{out}}^{T_\mathrm{surf}} c_p \, \mathrm{d}T}_\text{heat of the gas}
+\tag{1}
+$$
+
+- **Lift.** $G M_\mathrm{p} / R_\mathrm{p}$ is the depth of the gravity well at the surface radius $R_\mathrm{p}$ (m), for a planet of mass $M_\mathrm{p}$ (kg) and the gravitational constant $G$. $K$ is the [tidal factor](../regimes.md#tidal-geometry): the pull of the star makes the climb shorter. With `tidal = False` the gas climbs out of the whole well, so $K = 1$.
+- **Speed.** $c_\mathrm{s}$ is the isothermal sound speed of the outflow (m s$^{-1}$).
+- **Heat.** The gas cools from the surface temperature $T_\mathrm{surf}$ to the outflow temperature $T_\mathrm{out}$ (K) and gives off heat. $c_p$ is its heat capacity (J kg$^{-1}$ K$^{-1}$). The integral follows the column up to the point where the gas first reaches $T_\mathrm{out}$. If the outflow is hotter than the surface, the gas takes up heat and $q$ grows.
+
+$T_\mathrm{out}$ and $c_\mathrm{s}$ are those of the rate that is limited: the wind temperature $T_\mathrm{eq} / 2^{1/4}$ for boil-off, and the temperature of the launch level for the transfer through L1.
+
+If the heat pays for everything, $q$ is 0 or negative and there is no limit.
+
+## The power at hand
+
+$$
+\dot{M}_\mathrm{max} \;=\; \frac{\pi R_\mathrm{disc}^2 F_\mathrm{bol} + 4 \pi R_\mathrm{p}^2 F_\mathrm{int}}{q}
+\tag{2}
+$$
+
+The star gives its flux $F_\mathrm{bol}$ on a disc of radius $R_\mathrm{disc}$. The interior gives its heat flux $F_\mathrm{int}$ through the whole surface, as in Eq. (8) of Gupta & Schlichting (2019)[^cite-gupta2019]. Both fluxes are in W m$^{-2}$.
+
+**The disc ends where the gas needs help.** Near the surface the gas pays for its lift with its own heat. $R_\mathrm{disc}$ is the height where this heat is used up:
+
+$$
+\Phi(R_\mathrm{disc}) - \Phi(R_\mathrm{p}) \;=\; \int_{T_\mathrm{out}}^{T_\mathrm{surf}} c_p \, \mathrm{d}T, \qquad \Phi(r) = -\frac{G M_\mathrm{p}}{r} \left( 1 + \frac{r^3}{2 R_\mathrm{Hill}^3} \right)
+\tag{3}
+$$
+
+$\Phi$ is the potential of planet and star on the line between them. In an envelope that convects, this height is the top of the convective part. Tang et al. (2025)[^cite-tang2025] take the same disc in their Eq. (13). The disc is never smaller than the planet, and never larger than the 20 mbar photosphere or the Hill radius. `zephyrus.energy.starlight_radius` holds this choice.
+
+**Example.** The first loss step of the planet of 0.76 Earth masses and 0.93 Earth radii above, with a surface at 3149 K and an outflow at 635 K:
+
+| Term | Value |
+|---|---|
+| Lift | 46.8 MJ kg$^{-1}$ |
+| Speed | 1.1 MJ kg$^{-1}$ |
+| Heat of the gas | 32.7 MJ kg$^{-1}$ |
+| Energy to supply, $q$ | 15.2 MJ kg$^{-1}$ |
+| Disc of the starlight | 2.76 planet radii |
+| Power of the star | 4.1 × 10$^{19}$ W |
+| Power of the interior | 5.1 × 10$^{19}$ W |
+| Largest rate, $\dot{M}_\mathrm{max}$ | 6.1 × 10$^{12}$ kg s$^{-1}$ |
+
+## What the limit gets wrong
+
+Read a rate at the limit as an upper bound. 3 simplifications make it too high:
+
+- **Slow losers lose their gas too fast, by up to 2 orders of magnitude.** Eq. (2) adds the power of star and interior. But starlight does not reach the deepest layers of a thick envelope, so only the interior can lift the gas there. Tang et al. (2024) take the smaller of 2 separate limits. In the sub-Neptune of their Fig. 7 the limit of the interior is 28 to 186 times below that of the starlight.
+- **All of the power goes into the loss.** In reality a part of it radiates to space.
+- **The interior does not cool faster.** ZEPHYRUS returns a rate and does not change the interior. A coupled model that radiates $F_\mathrm{int}$ to space counts the same heat a second time for the lift.
+
+`diagnostics['energy']` shows which planets this affects. It holds the rate that the interior alone can pay for, `rate_interior_kg_s`, beside the limit `rate_limit_kg_s`. A dispatched rate far above `rate_interior_kg_s` rests on the starlight, and its loss time is a lower bound.
+
+2 more points matter for the input:
+
+- **The heat capacity is optional.** `Profile.cp` gives $c_p$ at each level. Without it the gas counts as diatomic, $c_p = \tfrac{7}{2} k_\mathrm{B} / \mu$, with the Boltzmann constant $k_\mathrm{B}$ and the mean particle mass $\mu$ of the lowest level. For 3 hot planets this makes the limit 4 to 24% lower.
+- **Heat of condensation is not counted.** Neither is the heat of chemical reactions, such as hydrogen atoms that form H$_2$.
+
+## Settings
+
+`bolometric_limit = False` switches the limit off for both rates. The rates are then those of the gas alone, and `diagnostics['energy']` still holds the budget. No other rate of the dispatcher changes with this setting. The [settings table](../../Reference/parameters.md) lists it with the inputs `T_surf` and `Profile.cp`.
+
+If a rate still needs more power than its budget holds, `dispatch` raises a `RuntimeError`.
+
+**Where this is checked.** [The rate is the smaller of the gas flow and the first law](../../Validation/energy.md#the-rate-is-the-smaller-of-the-gas-flow-and-the-first-law) and [The starlight limit follows a published run](../../Validation/energy.md#the-starlight-limit-follows-a-published-run).
+
+[^cite-erkaev2007]: N. V. Erkaev, Yu. N. Kulikov, H. Lammer, F. Selsis, D. Langmayr, G. F. Jaritz, H. K. Biernat, *[Roche lobe effects on the atmospheric loss from “Hot Jupiters”](https://doi.org/10.1051/0004-6361:20066929)*, Astronomy & Astrophysics, 472, 329-334, 2007. [SciX](https://scixplorer.org/abs/2007A%26A...472..329E/abstract).
+
+[^cite-tang2024]: Y. Tang, J. J. Fortney, R. Murray-Clay, *[Assessing Core-powered Mass Loss in the Context of Early Boil-off: Minimal Long-lived Mass Loss for the Sub-Neptune Population](https://doi.org/10.3847/1538-4357/ad8567)*, The Astrophysical Journal, 976, 221, 2024. [SciX](https://scixplorer.org/abs/2024ApJ...976..221T/abstract).
+
+[^cite-gupta2019]: A. Gupta, H. E. Schlichting, *[Sculpting the valley in the radius distribution of small exoplanets as a by-product of planet formation: the core-powered mass-loss mechanism](https://doi.org/10.1093/mnras/stz1230)*, Monthly Notices of the Royal Astronomical Society, 487, 24-33, 2019. [SciX](https://scixplorer.org/abs/2019MNRAS.487...24G/abstract).
+
+[^cite-tang2025]: Y. Tang, J. J. Fortney, F. Nimmo, D. Thorngren, K. Ohno, R. Murray-Clay, *[Reassessing Sub-Neptune Structure, Radii, and Thermal Evolution](https://doi.org/10.3847/1538-4357/ade7ff)*, The Astrophysical Journal, 989, 28, 2025. [SciX](https://scixplorer.org/abs/2025ApJ...989...28T/abstract).

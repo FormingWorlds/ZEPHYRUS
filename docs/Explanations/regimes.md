@@ -8,6 +8,7 @@ One call to `zephyrus.dispatch` takes one planetary state and returns one verdic
 This page gives the shared ground: where each rate is computed in the atmosphere, the notation and terms of the section, and how the dispatcher chooses one rate among several. The rate physics is on one page per regime:
 
 - [Boil-off](regimes/boiloff.md): the bolometrically driven outflow of a loosely bound atmosphere.
+- [The energy limit](regimes/energy_limit.md): the largest boil-off or L1 transfer rate that star and interior can pay for.
 - [The hydrodynamic wind](regimes/wind.md): the XUV-driven wind and its three limits, energy-limited (EL), recombination-limited (RR), and photon-limited (PL).
 - [The collisionality switch](regimes/collisionality.md): whether the gas is dense enough at the wind's sonic point for a wind to exist.
 - [Hydrostatic escape](regimes/hydrostatic.md): Jeans escape from the exobase, capped by diffusive resupply.
@@ -181,7 +182,7 @@ The [model overview](model.md) keeps a simpler chart that leaves out the exosphe
 
 **Continuity.** Taking the maximum makes each comparison a rate crossing: the dispatched rate is continuous where one candidate overtakes another. It jumps only where a condition admits or excludes a candidate, at the boil-off criterion, the collisionality switch, the exosphere stability test, and the two conditions on the L1 transfer. Each jump is a result to measure, not an artefact to hide.
 
-**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. `tidal = False` sets $K = 1$ in every rate.
+**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `bolometric_limit` removes the [energy limit](regimes/energy_limit.md) from the bolometric candidate and from the L1 transfer. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. `tidal = False` sets $K = 1$ in every rate.
 
 ### The rate floor
 
