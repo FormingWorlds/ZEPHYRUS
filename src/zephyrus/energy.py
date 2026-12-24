@@ -40,12 +40,12 @@ def lift(M_p: float, R_p: float, r: float, r_hill: float) -> float:
 def gas_heat(profile: Profile, T_surf: float, T_out: float) -> float:
     """Heat that the gas gives off between the surface and the outflow [J kg^-1].
 
-    Minus the integral of ``cp dT`` from the surface up the column, to the point
-    where the gas first reaches the outflow temperature. It is negative where the
-    outflow is hotter than the surface. ``cp`` is linear in T between 2 levels,
-    and the lowest level holds it down to the surface. When no level reaches the
-    outflow, the integral goes on from the point nearest in T, a level or the
-    surface, with the ``cp`` of that point.
+    Minus the integral of ``cp dT`` from the surface up the column to the outflow
+    temperature. Each temperature counts once, with the ``cp`` where the gas first
+    reaches it, so an inversion adds nothing. The result is negative where the
+    outflow is hotter than the surface. ``cp`` is linear in T between 2 levels, and
+    the lowest level holds it down to the surface. Beyond the coldest level (the
+    hottest one for a warm outflow) the ``cp`` of that level holds.
 
     Parameters
     ----------
@@ -58,27 +58,26 @@ def gas_heat(profile: Profile, T_surf: float, T_out: float) -> float:
     """
     if profile.cp is None:
         return 3.5 * kb / float(profile.mmw[0]) * (T_surf - T_out)
-    if T_surf == T_out:
-        return 0.0
-    T = np.concatenate(([T_surf], profile.T))
-    cp = np.concatenate((profile.cp[:1], profile.cp))
-    reached = (T - T_out) * (T_surf - T_out) <= 0.0
-    if reached.any():
-        end = int(np.argmax(reached))
-        w = (T_out - T[end - 1]) / (T[end] - T[end - 1])
-        cp_out = (1.0 - w) * cp[end - 1] + w * cp[end]
-    else:
-        end = int(np.argmin(np.abs(T - T_out))) + 1
-        cp_out = cp[end - 1]
-    return -float(np.trapezoid(np.append(cp[:end], cp_out), np.append(T[:end], T_out)))
+    T = np.concatenate(([T_surf], np.asarray(profile.T, dtype=float)))
+    cp = np.asarray(profile.cp, dtype=float)
+    cp = np.concatenate((cp[:1], cp))
+    # y is the way from T_surf towards T_out [K]; a level adds the part beyond all lower ones.
+    sign, goal = math.copysign(1.0, T_out - T_surf), abs(T_out - T_surf)
+    y = sign * (T - T_surf)
+    reached = np.minimum(np.maximum.accumulate(y), goal)
+    step = np.diff(reached)
+    slope = np.divide(np.diff(cp), np.diff(y), out=np.zeros_like(step), where=step > 0.0)
+    middle = 0.5 * (reached[1:] + reached[:-1])
+    heat = np.sum(step * (cp[:-1] + slope * (middle - y[:-1])))
+    return -sign * float(heat + (goal - reached[-1]) * cp[np.argmax(y)])
 
 
 def starlight_radius(M_p: float, R_p: float, heat: float, r_max: float, r_hill: float) -> float:
     """Radius of the disc that takes up the starlight [m].
 
     The height that the gas reaches with its own heat, where ``lift`` equals
-    ``heat``. Below it the gas pays for its lift itself; above it, it needs power
-    from outside. In an adiabatic envelope this is the radiative-convective
+    ``heat``; above it the gas needs power from outside. In an adiabatic envelope
+    this is the radiative-convective
     boundary, the disc radius of Tang et al. (2025, ApJ 989, 28, Eq. 13).
     Tang et al. (2024, p. 13) take the larger radius where the starlight reaches
     an optical depth of about 10.
@@ -125,21 +124,21 @@ def outflow_limit(
     Tang et al. (2024, ApJ 976, 221) build the same balance in their Eq. (18),
     p. 12, with the starlight on a disc in Eq. (22), p. 13. The interior power is
     that of Gupta & Schlichting (2019, MNRAS 487, 24, Eq. 8). This is an upper
-    limit: it adds both powers and takes them as fully used, while Tang et al.
-    let the interior alone pay for the depths that no starlight reaches (Eq. 27,
-    p. 14). The rate that the interior alone can pay comes with it.
+    limit: it takes both powers as fully used, while Tang et al. let the interior
+    alone pay for the depths that no starlight reaches (Eq. 27, p. 14). A stream
+    that passes the Hill radius above the sound speed needs more than ``need``.
 
     Parameters
     ----------
     M_p, R_p : float
         Planet mass [kg] and surface radius [m].
     r_hill : float
-        Hill radius at periapsis [m].
+        Hill radius [m].
     r_photo : float
         Photospheric radius [m]. The disc of the starlight stays inside it.
     F_bol, F_int : float
-        Stellar flux at the planet, averaged over the orbit, and interior heat
-        flux at the surface [W m^-2], both at or above 0.
+        Stellar flux at the planet and interior heat flux at the surface [W m^-2],
+        both at or above 0.
     profile : Profile
         Atmosphere column, for the heat of the gas.
     T_surf : float
@@ -156,7 +155,20 @@ def outflow_limit(
         heat of the gas pays for everything; the 3 parts ``lift_J_kg``,
         ``kinetic_J_kg`` and ``heat_J_kg`` of ``need_J_kg``; the disc radius
         ``R_starlight``; and the powers ``L_star_W`` and ``L_int_W``.
+
+    Raises
+    ------
+    ValueError
+        For a flux that is negative or not finite, and for any other number that is
+        not positive and finite.
     """
+    positive = dict(M_p=M_p, R_p=R_p, r_hill=r_hill, r_photo=r_photo)
+    positive |= dict(T_surf=T_surf, T_out=T_out, c_s=c_s)
+    for name, value in (positive | dict(F_bol=F_bol, F_int=F_int)).items():
+        if not (0.0 <= value < math.inf) or (name in positive and value == 0.0):
+            bound = 'positive and finite' if name in positive else 'finite and >= 0'
+            raise ValueError(f'{name} must be {bound}, got {value!r}')
+    M_p, R_p, r_hill, r_photo, T_surf, T_out, c_s = map(float, positive.values())
     heat = gas_heat(profile, T_surf, T_out)
     climb = lift(M_p, R_p, max(r_hill, R_p), r_hill) if tidal else G * M_p / R_p
     kinetic = 0.5 * c_s**2
@@ -167,8 +179,8 @@ def outflow_limit(
     L_star = math.pi * r_disc**2 * F_bol
     L_int = 4.0 * math.pi * R_p**2 * F_int
     return dict(
-        rate_limit_kg_s=(L_star + L_int) / need if need > 0.0 else math.inf,
-        rate_interior_kg_s=L_int / need if need > 0.0 else math.inf,
+        rate_limit_kg_s=math.inf if need <= 0.0 else (L_star + L_int) / need,
+        rate_interior_kg_s=math.inf if need <= 0.0 else L_int / need,
         need_J_kg=need,
         lift_J_kg=climb,
         kinetic_J_kg=kinetic,
@@ -183,11 +195,12 @@ def check_power(rate: float, budget: dict) -> None:
     """Raise ``RuntimeError`` when a rate [kg s^-1] needs more power than ``budget`` holds.
 
     ``budget`` is the result of :func:`outflow_limit`. The margin of 1e-9 covers
-    round-off in the split of the rate over the elements.
+    round-off in the split of the rate over the elements. A NaN raises too.
     """
-    power = budget['L_star_W'] + budget['L_int_W']
-    if rate * budget['need_J_kg'] > power * (1.0 + 1e-9):
+    required = rate * budget['need_J_kg']
+    available = budget['L_star_W'] + budget['L_int_W']
+    if not required <= available * (1.0 + 1e-9):
         raise RuntimeError(
-            f'the loss of {rate:.6g} kg/s needs {rate * budget["need_J_kg"]:.6g} W, but star '
-            f'and interior give {power:.6g} W'
+            f'the loss of {rate:.6g} kg/s needs {required:.6g} W, but star and interior give '
+            f'{available:.6g} W'
         )

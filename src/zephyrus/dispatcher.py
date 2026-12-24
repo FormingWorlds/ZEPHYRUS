@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass, field
 
@@ -163,7 +164,6 @@ class DispatchSettings:
     tidal: bool = True
     photon_limit: bool = True  # cap the XUV wind at one particle per photon
     recombination_limit: bool = True  # admit the recombination-limited rate
-    bolometric_limit: bool = True  # cap boil-off and nozzle at the power of star and interior
     nozzle_temperature: str = 'photospheric'  # 'photospheric' | 'wind'
     residual_mode: str = 'off'  # 'off' | 'luminosity_capped'
     lambda_crit: float = 20.0  # boil-off activation threshold (band 15 to 35)
@@ -174,6 +174,7 @@ class DispatchSettings:
     hydrostatic_levels_min: int = 200  # first quadrature grid of the supply integrals
     hydrostatic_levels_max: int = 3200  # refinement ceiling
     hydrostatic_rtol: float = 1.0e-2  # target relative change in the bulk rate
+    bolometric_limit: bool = True  # cap boil-off and nozzle at the power of star and interior
 
     def validate(self) -> None:
         """Raise ``ValueError`` on an unsupported option combination."""
@@ -275,12 +276,14 @@ class EscapeInputs:
 
     def validate(self) -> None:
         """Raise ``ValueError`` on a malformed physical state."""
-        for name in ('M_p', 'R_p', 'M_star', 'a', 'T_eq', 'F_bol', 'F_int', 'kappa_photo'):
+        for name in ('M_p', 'R_p', 'M_star', 'a', 'T_eq', 'kappa_photo'):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite, got {value!r}')
-        if not math.isfinite(self.F_xuv) or self.F_xuv < 0:
-            raise ValueError(f'F_xuv must be finite and >= 0, got {self.F_xuv!r}')
+        for name in ('F_xuv', 'F_bol', 'F_int'):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f'{name} must be finite and >= 0, got {value!r}')
         if not (0.0 <= self.e < 1.0):
             raise ValueError('e must be in [0, 1)')
         if self.T_surf is not None and not (math.isfinite(self.T_surf) and self.T_surf > 0.0):
@@ -364,7 +367,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         k_tide=k_factor,
         residual_mode=st.residual_mode,
     )
-    bolo_budget = _power_budget(inputs, r_hill, photo['r'], bolo['T_wind'], bolo['c_s'])
+    bolo_budget = _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'])
     if st.bolometric_limit and bolo_budget['rate_limit_kg_s'] < bolo_rate:
         bolo_rate = bolo_budget['rate_limit_kg_s']
         bolo.update(rate_kg_s=bolo_rate, binding_cap='energy')
@@ -476,30 +479,38 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         r_nozzle, rho_nozzle = photo['r'], photo['rho']
         vmr_nozzle = photo['vmr']
     sigma_nozzle, _ = kn.sigma_mixture(vmr_nozzle, t_nozzle)
+    c_nozzle = math.sqrt(kb * t_nozzle / mu_nozzle)
+
+    @functools.cache
+    def nozzle_limit(separation):
+        """Rate [kg/s] that star and interior pay for at an orbital separation [m]."""
+        budget = _power_budget(inputs, photo['r'], t_nozzle, c_nozzle, separation)
+        return budget['rate_limit_kg_s']
+
     nozzle_args = dict(
         rho_ph=rho_nozzle,
         r_ph=r_nozzle,
         T=t_nozzle,
         mu_kg=mu_nozzle,
         sigma_m2=sigma_nozzle,
+        rate_limit=nozzle_limit if st.bolometric_limit else None,
     )
     nozzle_full, noz = nz.nozzle_candidate(
         inputs.M_p, inputs.M_star, inputs.a, inputs.e, kn_crit=st.kn_crit, **nozzle_args
     )
-    # The competed rate is duty-cycled over the arc where overflow applies and
-    # capped at the power at hand; the unguarded average is kept so the closed
-    # form stays comparable with the primary's published rates.
-    nozzle_budget = _power_budget(inputs, r_hill, photo['r'], t_nozzle, noz['v_th'])
-    nozzle_limit = nozzle_budget['rate_limit_kg_s'] if st.bolometric_limit else math.inf
-    nozzle_rate = min(noz['rate_applicable_kg_s'], nozzle_limit)
+    # The competed rate is duty-cycled over the arc where overflow applies;
+    # the unguarded average is kept so the closed form stays comparable with
+    # the primary's published rates.
+    nozzle_budget = _power_budget(inputs, photo['r'], t_nozzle, c_nozzle)
+    nozzle_rate = noz['rate_applicable_kg_s']
     nozzle_applicable = noz['applicable']
     noz['rate_kg_s'] = nozzle_rate
     noz['rate_full_orbit_kg_s'] = nozzle_full
     noz['temperature_mode'] = st.nozzle_temperature
     noz['r_launch'] = r_nozzle
     noz['rho_launch'] = rho_nozzle
-    # The lift power of the flow before the energy limit is reported against
-    # what the planet has, to show where the isothermal assumption is strained.
+    # The lift power is reported against what the planet has, to show where the
+    # isothermal assumption is strained.
     noz['L_int_W'] = 4.0 * math.pi * inputs.R_p**2 * inputs.F_int
     noz['L_bol_intercepted_W'] = math.pi * inputs.R_p**2 * inputs.F_bol
     diag['nozzle'] = dict(noz)
@@ -667,7 +678,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         _, noz_e = nz.nozzle_candidate(
             inputs.M_p, inputs.M_star, inputs.a, inputs.e, kn_crit=edge, **nozzle_args
         )
-        rates_e = dict(rates, nozzle=min(noz_e['rate_applicable_kg_s'], nozzle_limit))
+        rates_e = dict(rates, nozzle=noz_e['rate_applicable_kg_s'])
         adm = admitted(
             gate_open, kn_sc <= edge, unstable, bolo['competes'], noz_e['applicable']
         )
@@ -758,15 +769,29 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
 
 
 def _power_budget(
-    inputs: EscapeInputs, r_hill: float, r_photo: float, T_out: float, c_s: float
+    inputs: EscapeInputs,
+    r_photo: float,
+    T_out: float,
+    c_s: float,
+    separation: float | None = None,
 ) -> dict:
-    """Power that star and interior give to an outflow, from :func:`~zephyrus.energy.outflow_limit`."""
+    """Power that star and interior give to an outflow, from :func:`~zephyrus.energy.outflow_limit`.
+
+    At an orbital ``separation`` [m] the starlight and the Hill radius are those at
+    that distance. Without it they are the orbit mean and the one at periapsis, which
+    bounds the mean of the limit over the orbit from above.
+    """
+    a, e, F_bol = inputs.a, inputs.e, inputs.F_bol
+    if separation is not None:
+        # The mean of (a / d)^2 over the orbit in time is 1 / sqrt(1 - e^2).
+        F_bol *= (a / separation) ** 2 * math.sqrt(1.0 - e**2)
+        a, e = separation, 0.0
     return en.outflow_limit(
         M_p=inputs.M_p,
         R_p=inputs.R_p,
-        r_hill=r_hill,
+        r_hill=hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, a, e),
         r_photo=r_photo,
-        F_bol=inputs.F_bol,
+        F_bol=F_bol,
         F_int=inputs.F_int,
         profile=inputs.profile,
         T_surf=float(inputs.profile.T[0]) if inputs.T_surf is None else inputs.T_surf,
@@ -791,7 +816,7 @@ def _nozzle_flags(noz: dict, e: float) -> dict:
         # The description holds only on an arc around periapsis, so the
         # duty-cycled rate omits the wind driven on the rest of the orbit.
         out['nozzle_partial_orbit'] = True
-    if noz['rate_kg_s'] < noz['rate_applicable_kg_s']:
+    if noz['energy_limited_orbit_fraction'] > 0.0:
         out['energy_limited'] = True
     return out
 

@@ -2,13 +2,13 @@
 
 How fast can a planet lose its gas before star and interior run out of power to lift it?
 
-Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1). They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. The dispatcher therefore returns the smaller of 2 rates: the one that the gas sets, and the largest one that star and interior can pay for. The flag `energy_limited` marks a result at the limit.
+Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. The dispatcher therefore returns the smaller of 2 rates: the one that the gas sets, and the largest one that star and interior can pay for. The flag `energy_limited` marks a result at the limit.
 
 **The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.76 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.5 years. Star and interior pay for 6.1 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 60 years.
 
 ## What 1 kg of gas costs
 
-The gas starts at rest at the surface and leaves the planet at the Hill radius with the speed of sound. In a steady flow the energy for this follows from the first law, as in Eq. (14) of Erkaev et al. (2007)[^cite-erkaev2007] and Eq. (18) of Tang et al. (2024)[^cite-tang2024]:
+The gas starts at rest at the surface and leaves the planet at the Hill radius with the speed of sound. In a steady flow the energy $q$ (J kg$^{-1}$) that star and interior must supply follows from the first law, as in Eq. (14) of Erkaev et al. (2007)[^cite-erkaev2007] and Eq. (18) of Tang et al. (2024)[^cite-tang2024]:
 
 $$
 q \;=\; \underbrace{\frac{G M_\mathrm{p}}{R_\mathrm{p}}\, K}_\text{lift} \;+\; \underbrace{\frac{c_\mathrm{s}^2}{2}}_\text{speed} \;-\; \underbrace{\int_{T_\mathrm{out}}^{T_\mathrm{surf}} c_p \, \mathrm{d}T}_\text{heat of the gas}
@@ -17,9 +17,9 @@ $$
 
 - **Lift.** $G M_\mathrm{p} / R_\mathrm{p}$ is the depth of the gravity well at the surface radius $R_\mathrm{p}$ (m), for a planet of mass $M_\mathrm{p}$ (kg) and the gravitational constant $G$. $K$ is the [tidal factor](../regimes.md#tidal-geometry): the pull of the star makes the climb shorter. With `tidal = False` the gas climbs out of the whole well, so $K = 1$.
 - **Speed.** $c_\mathrm{s}$ is the isothermal sound speed of the outflow (m s$^{-1}$).
-- **Heat.** The gas cools from the surface temperature $T_\mathrm{surf}$ to the outflow temperature $T_\mathrm{out}$ (K) and gives off heat. $c_p$ is its heat capacity (J kg$^{-1}$ K$^{-1}$). The integral follows the column up to the point where the gas first reaches $T_\mathrm{out}$. If the outflow is hotter than the surface, the gas takes up heat and $q$ grows.
+- **Heat.** The gas cools from the surface temperature $T_\mathrm{surf}$ to the outflow temperature $T_\mathrm{out}$ (K) and gives off heat. $c_p$ is its heat capacity (J kg$^{-1}$ K$^{-1}$). The integral goes up the column until the gas reaches $T_\mathrm{out}$, and each temperature counts once, so an inversion adds nothing. If no level is as cold as $T_\mathrm{out}$, the heat capacity of the coldest level holds for the rest. If the outflow is hotter than the surface, the gas takes up heat and $q$ grows.
 
-$T_\mathrm{out}$ and $c_\mathrm{s}$ are those of the rate that is limited: the wind temperature $T_\mathrm{eq} / 2^{1/4}$ for boil-off, and the temperature of the launch level for the transfer through L1.
+$T_\mathrm{out}$ and $c_\mathrm{s}$ are those of the rate that is limited: the wind temperature $T_\mathrm{eq} / 2^{1/4}$ for boil-off, with the equilibrium temperature $T_\mathrm{eq}$ (K), and the temperature of the launch level for the transfer through L1.
 
 If the heat pays for everything, $q$ is 0 or negative and there is no limit.
 
@@ -32,14 +32,16 @@ $$
 
 The star gives its flux $F_\mathrm{bol}$ on a disc of radius $R_\mathrm{disc}$. The interior gives its heat flux $F_\mathrm{int}$ through the whole surface, as in Eq. (8) of Gupta & Schlichting (2019)[^cite-gupta2019]. Both fluxes are in W m$^{-2}$.
 
-**The disc ends where the gas needs help.** Near the surface the gas pays for its lift with its own heat. $R_\mathrm{disc}$ is the height where this heat is used up:
+**The disc ends where the gas needs help.** Near the surface the gas pays for its lift with its own heat. $R_\mathrm{disc}$ is the radius where this heat is used up:
 
 $$
 \Phi(R_\mathrm{disc}) - \Phi(R_\mathrm{p}) \;=\; \int_{T_\mathrm{out}}^{T_\mathrm{surf}} c_p \, \mathrm{d}T, \qquad \Phi(r) = -\frac{G M_\mathrm{p}}{r} \left( 1 + \frac{r^3}{2 R_\mathrm{Hill}^3} \right)
 \tag{3}
 $$
 
-$\Phi$ is the potential of planet and star on the line between them. In an envelope that convects, this height is the top of the convective part. Tang et al. (2025)[^cite-tang2025] take the same disc in their Eq. (13). The disc is never smaller than the planet, and never larger than the 20 mbar photosphere or the Hill radius. `zephyrus.energy.starlight_radius` holds this choice.
+$\Phi$ is the potential of planet and star on the line between them. In an envelope that convects, this radius is the top of the convective part. Tang et al. (2025)[^cite-tang2025] take the same disc in their Eq. (13). The disc ends at the photosphere (`P_photo`, 20 mbar by default) or at the Hill radius if one of them is lower. It is never smaller than the planet. `zephyrus.energy.starlight_radius` holds this choice.
+
+**An eccentric orbit.** The transfer through L1 is limited at each of its [orbital phases](roche.md#the-orbit-average), with the starlight and the Hill radius at that distance from the star. Boil-off goes on along the whole orbit. Its limit uses the mean starlight and the Hill radius at periapsis, where the lift is lowest, so it stays an upper bound. `diagnostics['energy']` holds this second form for both rates.
 
 **Example.** The first loss step of the planet of 0.76 Earth masses and 0.93 Earth radii above, with a surface at 3149 K and an outflow at 635 K:
 
@@ -56,10 +58,11 @@ $\Phi$ is the potential of planet and star on the line between them. In an envel
 
 ## What the limit gets wrong
 
-Read a rate at the limit as an upper bound. 3 simplifications make it too high:
+Read a rate at the limit as an upper bound. 4 simplifications make it too high:
 
 - **Slow losers lose their gas too fast, by up to 2 orders of magnitude.** Eq. (2) adds the power of star and interior. But starlight does not reach the deepest layers of a thick envelope, so only the interior can lift the gas there. Tang et al. (2024) take the smaller of 2 separate limits. In the sub-Neptune of their Fig. 7 the limit of the interior is 28 to 186 times below that of the starlight.
 - **All of the power goes into the loss.** In reality a part of it radiates to space.
+- **The gas leaves at the speed of sound.** Where the Hill radius lies outside the sonic point, the gas is faster there and costs more. For the planet above this is 6%.
 - **The interior does not cool faster.** ZEPHYRUS returns a rate and does not change the interior. A coupled model that radiates $F_\mathrm{int}$ to space counts the same heat a second time for the lift.
 
 `diagnostics['energy']` shows which planets this affects. It holds the rate that the interior alone can pay for, `rate_interior_kg_s`, beside the limit `rate_limit_kg_s`. A dispatched rate far above `rate_interior_kg_s` rests on the starlight, and its loss time is a lower bound.

@@ -644,12 +644,15 @@ def test_nozzle_orbit_average_on_eccentric_wins_only():
     averages themselves.
     """
     state = dict(
+        M_p=3 * Me,
+        R_p=2.2 * Re,
+        T_eq=1000.0,
         comp={'H2': 0.9, 'He': 0.1},
         F_xuv=13.4,
         a=0.07 * AU,
         settings=DispatchSettings(bolometric_limit=False),
     )
-    ecc = dispatch(_inputs(3 * Me, 2.2 * Re, 1000.0, e=0.3, **state))
+    ecc = dispatch(_inputs(e=0.3, **state))
     noz = ecc.diagnostics['nozzle']
     assert ecc.diagnostics['roche']['rate_branch'] == 'roche_overflow'
     assert ecc.flags.get('nozzle_orbit_averaged') is True
@@ -668,7 +671,7 @@ def test_nozzle_orbit_average_on_eccentric_wins_only():
     assert noz['rate_kg_s'] < noz['rate_full_orbit_kg_s'] < noz['rate_periapsis_kg_s']
     assert ecc.mdot == pytest.approx(noz['rate_kg_s'], rel=1e-12)
 
-    circ = dispatch(_inputs(3 * Me, 2.2 * Re, 1000.0, **state))
+    circ = dispatch(_inputs(**state))
     noz_c = circ.diagnostics['nozzle']
     assert circ.diagnostics['roche']['rate_branch'] == 'roche_overflow'
     assert 'nozzle_orbit_averaged' not in circ.flags

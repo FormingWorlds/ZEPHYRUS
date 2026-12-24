@@ -226,8 +226,8 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     Physical scenario: a core of 3.6 Earth masses with a H/He envelope of 1.3 to 4.7
     percent, at 100 times the flux of the Earth (Tang et al. 2024, Figs. 5 and 7).
     The energy per kg of gas is the ratio of 2 curves of their run without a limit.
-    It fixes the height that the gas reaches with its own heat, the radius of the
-    disc. Reference: the mass-loss rate of their bolometric-limited run at the same
+    It is G M / R at the top R of the convective part (the last form of their
+    Eq. 19, p. 12), the radius of the disc. Reference: the mass-loss rate of their bolometric-limited run at the same
     gas fraction, within 12 percent. Discrimination: the larger disc at an optical
     depth of 10 of their Fig. 5 and the rate without a limit both miss.
     """
@@ -539,17 +539,17 @@ def _at_distance(inp, d):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('e, F_int', [(0.3, 1.0), (0.5, 1e3)])
-def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_int):
+@pytest.mark.parametrize('e, F_bol, F_int', [(0.1, 2e4, 1.0), (0.3, 2e5, 1.0), (0.5, 2e4, 1e3)])
+def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
     """Over an orbit the rate is the mean of the smaller of gas flow and first law.
 
     Away from periapsis the barrier is higher and the light weaker. Reference: circular
     orbits at 64 separations, spaced in eccentric anomaly E and weighted with 1 - e cos E
     (Kepler), each with its own first-law limit. One budget with the barrier at
-    periapsis for the whole orbit gives over 5 percent more.
+    periapsis for the whole orbit gives over 20 percent more.
     """
     a = 0.008 * au2m / (1.0 - e)
-    inp = _state(**LOBE | dict(a=a, e=e, F_int=F_int, F_bol=2e5))
+    inp = _state(**LOBE | dict(a=a, e=e, F_int=F_int, F_bol=F_bol))
     w = 1.0 - e * np.cos((np.arange(64) + 0.5) * 2.0 * math.pi / 64)
     circles = [_at_distance(inp, a * x) for x in w]
     assert np.average([c.F_bol for c in circles], weights=w) == pytest.approx(inp.F_bol)
@@ -560,7 +560,7 @@ def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_int):
     assert res.mdot == pytest.approx(np.average(np.minimum(gas, laws), weights=w), rel=1e-6)
     assert res.flags['energy_limited'] is True
     whole = min(np.average(gas, weights=w), _first_law(inp, inp.profile.T[-1])[0])
-    assert whole > 1.05 * res.mdot
+    assert whole > 1.2 * res.mdot
     noz = res.diagnostics['nozzle']
     assert 0.0 < noz['energy_limited_orbit_fraction'] <= 1.0
     assert noz['rate_full_orbit_kg_s'] == pytest.approx(np.average(gas, weights=w), rel=1e-6)
@@ -571,15 +571,15 @@ def test_the_fluid_test_at_l1_uses_the_limited_flow():
     """A nozzle with little power has thin gas at L1, so it is no fluid there.
 
     The density at L1 is the dispatched rate over speed, area and particle mass. With
-    1e9 times less power the mean free path passes the width of the nozzle, and the
+    1e10 times less power the mean free path passes the width of the nozzle, and the
     nozzle closes.
     """
     lit = dispatch(_state(**LOBE))
     noz = lit.diagnostics['nozzle']
     n_l1 = lit.mdot / (noz['v_th'] * noz['area_m2'] * noz['mu_kg'])
     assert noz['n_L1_m3'] == pytest.approx(n_l1, rel=1e-9)
-    dim = dispatch(_state(**LOBE | dict(F_bol=5e-5, F_int=1e-6))).diagnostics['nozzle']
-    assert dim['kn_L1'] == pytest.approx(1e9 * noz['kn_L1'], rel=1e-6)
+    dim = dispatch(_state(**LOBE | dict(F_bol=5e-6, F_int=1e-7))).diagnostics['nozzle']
+    assert dim['kn_L1'] == pytest.approx(1e10 * noz['kn_L1'], rel=1e-6)
     assert dim['kn_L1'] > 1.0 and dim['applicable'] is False
     dark = dispatch(_state(**LOBE | dict(F_bol=0.0, F_int=0.0))).diagnostics['nozzle']
     assert (dark['kn_L1'], dark['rate_kg_s'], dark['applicable']) == (math.inf, 0.0, False)

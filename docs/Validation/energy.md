@@ -15,14 +15,14 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
 
 **What it tests.** 2 hydrogen planets lose gas, one by boil-off and one through L1. The heat capacity is the same at each level. The test changes only the flux of the star, from 1 to 10$^8$ W m$^{-2}$, and compares the dispatched rate with the smaller of 2 values: the rate of the gas alone and the closed form.
 
-**How we know the right answer.** With a constant heat capacity $c_p$ the heat of the gas is $c_p (T_\mathrm{surf} - T_\mathrm{out})$, with the temperatures of surface and outflow. The energy that 1 kg needs can then be written down by hand. The radius of the starlight disc is the root of a cubic equation, which the test solves with a polynomial solver. The code uses a bracketing search instead.
+**How we know the right answer.** With a constant heat capacity $c_p$ the heat of the gas is $c_p (T_\mathrm{surf} - T_\mathrm{out})$, with $c_p$ in J kg$^{-1}$ K$^{-1}$ and the temperatures of surface and outflow in K. The energy that 1 kg needs can then be written down by hand. The radius of the starlight disc is the root of a cubic equation, which the test solves with a polynomial solver. The code uses a bracketing search instead.
 
 **Why it matters.** This limit sets the loss rate of each young planet whose gas could flow out faster than star and interior can lift it.
 
 ![Mass-loss rate of 2 hydrogen planets against the flux of the star](../assets/validation/energy_limit_closed_form.svg#only-light){ width="80%" }
 ![Mass-loss rate of 2 hydrogen planets against the flux of the star](../assets/validation/energy_limit_closed_form_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the flux of the star, and the y-axis the mass-loss rate. Solid lines are the first law. Dashed lines are the rate of the gas alone. Points are the dispatcher. At low flux the interior pays, so the solid lines are flat. At higher flux the star pays, and they rise with the flux. A pass means that each point lies on the lower one of its 2 lines.
+**How to read the plot.** The x-axis is the flux of the star in W m$^{-2}$, and the y-axis the mass-loss rate in kg s$^{-1}$. Solid lines are the first law. Dashed lines are the rate of the gas alone. Points are the dispatcher. At low flux the interior pays, so the solid lines are flat. At higher flux the star pays, and they rise with the flux. A pass means that each point lies on the lower one of its 2 lines, to 1 part in a million.
 
 **Known limit.** Both sides take the same outflow temperature and the same lowest level. A wrong outflow temperature moves both, so this case does not find it.
 
@@ -37,18 +37,18 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
 
 **Why this check exists.** The closed form uses our own choice for the disc of the starlight. A disc that is too large gives the gas too much power.
 
-**What it tests.** Tang et al. (2024) follow a planet of 3.6 Earth masses with a thick hydrogen and helium envelope at 100 times the flux of the Earth. In one of their runs the starlight alone limits the loss. The test gives the code the same planet at 7 gas fractions, from 1.3 to 4.7%, without interior heat. It compares the limit with the rate of their run at the same gas fraction.
+**What it tests.** Tang et al. (2024) follow a planet with a thick hydrogen and helium envelope at 100 times the flux of the Earth. We take their 3.6 Earth masses as the mass below the envelope. In one of their runs the starlight alone limits the loss. The test gives the code the same planet at 7 gas fractions, from 1.3 to 4.7%, without interior heat. It compares the limit with the rate of their run at the same gas fraction.
 
-**How we know the right answer.** The numbers come from Figs. 5 and 7 of the paper. We read the curves 2 times, each time with a separate calibration of the axes, and the reads agree within 0.3%. The energy that 1 kg needs is the ratio of 2 curves of their run without a limit. It also sets the height that the gas reaches with its own heat.
+**How we know the right answer.** The numbers come from Figs. 5 and 7 of the paper. We read the curves 2 times, each time with a separate calibration of the axes, and the reads agree within 0.3%. The energy that 1 kg needs is the ratio of 2 curves of their run without a limit, the power for the loss and the loss rate. It is $G M_\mathrm{p} / R$ at the top $R$ of the convective part, which 2 more curves of the figure confirm to 2%. It also sets the height that the gas reaches with its own heat.
 
 **Why it matters.** The case ties the choice of the disc to a model that follows the whole envelope over time.
 
 ![Starlight-limited mass-loss rate against the gas fraction](../assets/validation/energy_limit_tang2024.svg#only-light){ width="80%" }
 ![Starlight-limited mass-loss rate against the gas fraction](../assets/validation/energy_limit_tang2024_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the mass of gas in percent of the planet mass, and the y-axis the mass-loss rate. The solid line is the run of Tang et al. with the starlight limit, and the points are the code. The points lie between 3% below and 4% above the line. The dashed line is a larger disc, where the starlight reaches an optical depth of 10. The dotted line is their run without a limit. A pass means that the points lie on the solid line.
+**How to read the plot.** The x-axis is the mass of gas in percent of the planet mass, and the y-axis the mass-loss rate in kg s$^{-1}$. The solid line is the run of Tang et al. with the starlight limit, and the points are the code. The points lie between 3% below and 4% above the line. The dashed line is a larger disc, where the starlight reaches an optical depth of 10. The dotted line is their run without a limit. A pass means that each point lies within 12% of the solid line.
 
-**Known limit.** The case checks the starlight part only. In the same planet the interior limit of Tang et al. is 28 to 186 times lower, and they apply the smaller one. The code adds both powers, so it is an [upper bound](../Explanations/regimes/energy_limit.md#what-the-limit-gets-wrong) for such a planet. We take 3.6 Earth masses as the mass below the envelope. The paper does not say this for these 2 figures.
+**Known limit.** The case checks the starlight part only. In the same planet the interior limit of Tang et al. is 28 to 186 times lower, and they apply the smaller one. The code adds both powers, so it is an [upper bound](../Explanations/regimes/energy_limit.md#what-the-limit-gets-wrong) for such a planet. The paper does not say for these 2 figures if the 3.6 Earth masses contain the envelope.
 
 ??? info "Test details"
     - Reference: Tang et al. (2024), Figs. 5 and 7, in `tests/validation/data/tang2024_fig5_fig7.csv`.

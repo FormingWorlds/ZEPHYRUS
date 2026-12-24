@@ -62,7 +62,9 @@ The sums run over 64 orbital phases, numbered $k = 0$ to 63 and spaced evenly in
 
 ### Energy
 
-The rate of Eq. (7) follows from the gas alone. Like the source, it assumes the gas keeps one temperature all the way to L1, and it does not model the heating that would keep it there. The dispatcher therefore compares it with the [energy limit](energy_limit.md), the largest rate that star and interior can pay for, and takes the smaller one. A nozzle win at the limit carries the flag `energy_limited`. The diagnostics keep the rate before the limit (`rate_applicable_kg_s`) and the power it would need, to lift the gas over the barrier and to accelerate it to the sound speed. That power is computed whether or not the transfer won, so a state where it lost still shows what it would have cost. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
+The closed form of the source follows from the gas alone. It assumes the gas keeps one temperature all the way to L1, and it does not model the heating that would keep it there. At each phase $\dot{M}_\mathrm{L1}(d)$ is therefore the closed form or the [energy limit](energy_limit.md) at that separation, whichever is smaller. The limit is the largest rate that star and interior can pay for. The density at L1 in Eq. (6) belongs to this smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
+
+The diagnostics keep the average of the closed form (`rate_full_orbit_kg_s`) and 2 powers: `power_lift_W` lifts the dispatched flow over the barrier and accelerates it to the sound speed, and `power_lift_full_orbit_W` does the same for the closed form. Both are computed whether or not the transfer won, so a state where it lost still shows what it would have cost. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
 
 ## The Roche screen
 

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 from zephyrus.constants import G, kb
 
@@ -174,8 +175,13 @@ def _phase_state(
     v_th: float,
     q: float,
     a_curv: float,
+    rate_limit: float = math.inf,
 ) -> dict:
-    """Rate, geometry, and heat demand at one orbital separation."""
+    """Rate, geometry, and heat demand at one orbital separation.
+
+    ``rate`` is the closed form and ``flow`` the part of it up to ``rate_limit``,
+    all in kg/s.
+    """
     omega2 = G * (M_p + M_star) / sep**3
     r_lobe = eggleton_lobe_radius(q, sep)
     phi_l1 = volume_averaged_potential(r_lobe, M_p, M_star, sep)
@@ -204,14 +210,15 @@ def _phase_state(
         area_m2=area,
         saturated=saturated,
         rate=rate,
-        power=rate * heat,
+        flow=min(rate, rate_limit),
+        heat=heat,
         R_L1=l1_distance(q, sep),
     )
 
 
 def _l1_density_and_width(st: dict, v_th: float, mu_kg: float) -> tuple[float, float]:
-    """Number density at L1 [m^-3] implied by the rate, and the nozzle's width [m]."""
-    return st['rate'] / (v_th * st['area_m2'] * mu_kg), math.sqrt(
+    """Number density at L1 [m^-3] implied by the flow, and the nozzle's width [m]."""
+    return st['flow'] / (v_th * st['area_m2'] * mu_kg), math.sqrt(
         st['area_m2'] / (2.0 * math.pi)
     )
 
@@ -246,6 +253,7 @@ def nozzle_candidate(
     n_phase: int = 64,
     sigma_m2: float | None = None,
     kn_crit: float = 1.0,
+    rate_limit: Callable[[float], float] | None = None,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -279,6 +287,10 @@ def nozzle_candidate(
         with the primary's published rates.
     kn_crit : float
         Knudsen threshold at L1, used only with ``sigma_m2``.
+    rate_limit : callable or None
+        Largest rate [kg s^-1] that star and interior pay for at an orbital
+        separation [m]. It caps the flow at each phase, before the L1 density
+        and the fluid condition are taken from it. ``None`` sets no limit.
 
     Returns
     -------
@@ -287,15 +299,16 @@ def nozzle_candidate(
         comparable with the primary's published rates, and a detail dict.
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
-        over the arc where the overflow description applies. The detail
-        dict holds the phase-independent sound speed, sonic radius, mass
+        over the arc where the overflow description applies and held below
+        ``rate_limit``. The detail dict holds the phase-independent sound speed, sonic radius, mass
         ratio, and curvature; the geometry (lobe radius, both potentials,
         the applied exponent, the nozzle area, ``saturated``) at periapsis;
-        the applicable and saturated orbit fractions; the periapsis and
-        apoapsis rates; the L1 density, Gaussian width, and Knudsen number at
-        periapsis (``n_L1_m3``, ``H_L1_m``, ``kn_L1``); and the lift power,
-        duty-cycled
-        (``power_lift_W``) and over the full orbit
+        the applicable and saturated orbit fractions, and the fraction on
+        which ``rate_limit`` lowers the applicable flow; the periapsis and
+        apoapsis rates of the closed form; the L1 density, Gaussian width, and
+        Knudsen number of the flow at periapsis (``n_L1_m3``, ``H_L1_m``,
+        ``kn_L1``); and the lift power, of the applicable flow
+        (``power_lift_W``) and of the closed form over the full orbit
         (``power_lift_full_orbit_W``).
     """
     if n_phase < 1:
@@ -327,25 +340,29 @@ def nozzle_candidate(
     # circular formula at its separation a (1 - e cos E), time-weighted by
     # Kepler's dt proportional to (1 - e cos E) dE.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
-    applicable_sum = saturated_sum = 0.0
+    applicable_sum = saturated_sum = limited_sum = 0.0
+    limit = rate_limit or (lambda separation: math.inf)
     for i in range(n_phase):
         ecc_anomaly = (i + 0.5) * 2.0 * math.pi / n_phase
         w = 1.0 - e * math.cos(ecc_anomaly)
-        st = _phase_state(M_p, M_star, a * w, rho_ph, r_ph, v_th, q, a_curv)
+        sep = a * w
+        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, v_th, q, a_curv, limit(sep))
         w_sum += w
         rate_sum += w * st['rate']
-        power_sum += w * st['power']
+        power_sum += w * (st['rate'] * st['heat'])
         # Off the applicable arc, which surrounds periapsis because the L1
         # distance grows with separation, the gas chokes at its own sonic
         # surface first and the nozzle carries nothing.
         if r_sonic >= st['R_L1'] and _collisional(st, v_th, mu_kg, sigma_m2, kn_crit):
-            duty_rate_sum += w * st['rate']
-            duty_power_sum += w * st['power']
+            duty_rate_sum += w * st['flow']
+            duty_power_sum += w * (st['flow'] * st['heat'])
             applicable_sum += w
+            limited_sum += w * (st['flow'] < st['rate'])
         if st['saturated']:
             saturated_sum += w
 
-    peri = _phase_state(M_p, M_star, a * (1.0 - e), rho_ph, r_ph, v_th, q, a_curv)
+    near = a * (1.0 - e)
+    peri = _phase_state(M_p, M_star, near, rho_ph, r_ph, v_th, q, a_curv, limit(near))
     apo = _phase_state(M_p, M_star, a * (1.0 + e), rho_ph, r_ph, v_th, q, a_curv)
     n_l1, h_l1 = _l1_density_and_width(peri, v_th, mu_kg)
     return rate_sum / w_sum, dict(
@@ -356,7 +373,7 @@ def nozzle_candidate(
         q=q,
         A=a_curv,
         n_phase=n_phase,
-        a_periapsis=a * (1.0 - e),
+        a_periapsis=near,
         r_lobe=peri['r_lobe'],
         phi_L1=peri['phi_L1'],
         phi_ph=peri['phi_ph'],
@@ -376,6 +393,7 @@ def nozzle_candidate(
         applicable=applicable_sum > 0.0,
         applicable_orbit_fraction=applicable_sum / w_sum,
         saturated_orbit_fraction=saturated_sum / w_sum,
+        energy_limited_orbit_fraction=limited_sum / w_sum,
         power_lift_W=duty_power_sum / w_sum,
         power_lift_full_orbit_W=power_sum / w_sum,
     )
