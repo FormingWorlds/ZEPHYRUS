@@ -569,7 +569,8 @@ def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
     whole = min(np.average(gas, weights=w), _first_law(inp, inp.profile.T[-1])[0])
     assert whole > 1.2 * res.mdot
     noz = res.diagnostics['nozzle']
-    assert 0.0 < noz['energy_limited_orbit_fraction'] <= 1.0
+    held = np.average(laws < gas, weights=w)  # part of the time, not of the phases
+    assert noz['energy_limited_orbit_fraction'] == pytest.approx(held, rel=1e-9) and held > 0.0
     assert noz['rate_full_orbit_kg_s'] == pytest.approx(np.average(gas, weights=w), rel=1e-6)
     for power, rate in (('lift', np.minimum(gas, laws)), ('lift_full_orbit', gas)):
         mean = np.average(rate * lift, weights=w)
@@ -701,12 +702,16 @@ def test_the_surface_temperature_defaults_to_the_lowest_level():
     assert hot.mdot > 1.1 * same.mdot
 
 
-@pytest.mark.parametrize('value', [0.0, -5.0, math.nan, math.inf])
-def test_a_surface_temperature_that_is_no_temperature_is_refused(value):
+@pytest.mark.parametrize(
+    'name, value',
+    [('T_surf', v) for v in (0.0, -5.0, math.nan, math.inf)]
+    + [(flux, v) for flux in ('F_bol', 'F_int') for v in (-1.0, math.nan, math.inf)],
+)
+def test_a_temperature_or_flux_outside_its_range_is_refused(name, value):
     """A NaN would turn the limit into NaN and compare false, so the input is refused."""
     for check in (EscapeInputs.validate, dispatch):
-        with pytest.raises(ValueError, match='T_surf must be positive and finite'):
-            check(_state(T_surf=value))
+        with pytest.raises(ValueError, match=f'{name} must be (positive and|finite)'):
+            check(_state(**{name: value}))
     assert dispatch(_state(T_surf=3000.0)).mdot > 0.0
 
 
