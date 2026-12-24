@@ -227,9 +227,8 @@ def _kn_l1(n_l1: float, h_l1: float, sigma_m2: float | None) -> float:
     """Maxwell mean free path at L1 over the nozzle width; NaN without a cross section."""
     if sigma_m2 is None:
         return math.nan
-    if n_l1 <= 0.0:
-        return math.inf
-    return 1.0 / (math.sqrt(2.0) * sigma_m2 * n_l1 * h_l1)
+    inverse = math.sqrt(2.0) * sigma_m2 * n_l1 * h_l1
+    return math.inf if inverse <= 0.0 else 1.0 / inverse
 
 
 def _collisional(

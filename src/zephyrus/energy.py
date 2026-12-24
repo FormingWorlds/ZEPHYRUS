@@ -194,12 +194,12 @@ def outflow_limit(
 def check_power(rate: float, budget: dict) -> None:
     """Raise ``RuntimeError`` when a rate [kg s^-1] needs more power than ``budget`` holds.
 
-    ``budget`` is the result of :func:`outflow_limit`. The margin of 1e-9 covers
-    round-off in the split of the rate over the elements. A NaN raises too.
+    ``budget`` is the result of :func:`outflow_limit`. The margins of 1e-9 and 1e-300 W
+    cover round-off in the split of the rate over the elements. A NaN raises too.
     """
     required = rate * budget['need_J_kg']
     available = budget['L_star_W'] + budget['L_int_W']
-    if not required <= available * (1.0 + 1e-9):
+    if not required <= available * (1.0 + 1e-9) + 1e-300:
         raise RuntimeError(
             f'the loss of {rate:.6g} kg/s needs {required:.6g} W, but star and interior give '
             f'{available:.6g} W'
