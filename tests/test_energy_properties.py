@@ -5,6 +5,7 @@ module so the ``importorskip`` skips only them. The physical invariants swept he
 
 - Bounds: a dispatched rate is finite, not negative, at most the rate that the gas
   alone sets, and at most the rate that star and interior pay for.
+- The heat of the gas has the sign of its cooling, for every column.
 - The starlight disc lies between the surface and its upper bound.
 - Monotonicity: more light, more interior heat or a hotter surface never lowers
   the limit.
@@ -20,7 +21,7 @@ import numpy as np
 import pytest
 
 from zephyrus import energy as en
-from zephyrus.constants import G, amu, kb
+from zephyrus.constants import G, amu, au2m, kb
 from zephyrus.dispatcher import DispatchSettings, EscapeInputs, dispatch
 from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile, isothermal_profile
@@ -32,12 +33,11 @@ st = hyp.strategies
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
-AU = 1.496e11  # m
 FLUX = st.floats(-10.0, 8.0).map(lambda x: 10.0**x)  # W/m2, from the PROTEUS floor up
 NOT_POSITIVE = st.one_of(st.floats(max_value=0.0), st.sampled_from([math.nan, math.inf]))
 
 
-def _budget(mass, radius, hill, photo, F_bol, F_int, T_surf, T_out, cp, tidal=True):
+def _budget(mass, radius, hill, photo, F_bol, F_int, T_surf, T_out, cp, tidal):
     """Energy budget of a hydrogen stream from a column with constant cp [J/kg/K]."""
     m = 2.016 * amu
     column = Profile(
@@ -106,15 +106,44 @@ def test_more_power_never_lowers_the_limit(more, factor, **state):
     assert not math.isnan(after)
 
 
-def _planet(mass, radius, T_eq, gas, F_xuv, F_bol, F_int, a, **settings_):
+LEVEL = st.tuples(st.integers(100, 8000), st.integers(100, 30000))  # T [K] and cp [J/kg/K]
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=300, deadline=None, derandomize=True)
+@given(
+    levels=st.lists(LEVEL, min_size=3, max_size=8),
+    T_surf=st.integers(100, 8000),
+    T_out=st.integers(100, 8000),
+    dtype=st.sampled_from([np.int16, np.float32, np.float64]),
+)
+def test_the_heat_has_the_sign_of_the_cooling(levels, T_surf, T_out, dtype):
+    """Each temperature between surface and outflow counts once, also past inversions.
+
+    So the heat lies between the smallest and the largest cp times the cooling. It goes
+    to 0 with the cooling, and a colder outflow never gives less heat.
+    """
+    T, cp = np.array(levels, dtype=dtype).T
+    n = len(T)
+    column = Profile(
+        p=np.logspace(7, 3, n), r=Re * np.linspace(1, 2, n), T=T, vmr={}, mmw=np.ones(n), cp=cp
+    )
+    heat = en.gas_heat(column, T_surf, T_out)
+    ends = sorted([(T_surf - T_out) * float(cp.min()), (T_surf - T_out) * float(cp.max())])
+    assert ends[0] - 1e-6 <= heat <= ends[1] + 1e-6
+    colder = en.gas_heat(column, T_surf, 0.9 * T_out)
+    assert colder >= heat - 1e-6
+
+
+def _planet(mass, radius, T_eq, gas, F_xuv, F_bol, F_int, a, e, **settings_):
     """Dispatcher inputs of a planet with an isothermal column of one gas mixture."""
     M_p, R_p = mass * Me, radius * Re
     return EscapeInputs(
         M_p=M_p,
         R_p=R_p,
         M_star=Ms,
-        a=a * AU,
-        e=0.0,
+        a=a * au2m,
+        e=e,
         T_eq=T_eq,
         F_xuv=F_xuv,
         F_bol=F_bol,
@@ -137,9 +166,10 @@ GASES = [{'H2': 0.9, 'He': 0.1}, {'H2O': 1.0}, {'CO2': 0.9, 'N2': 0.1}, {'He': 1
     T_eq=st.floats(600.0, 2500.0),
     gas=st.sampled_from([*GASES, GASES[0], GASES[0]]),
     F_xuv=FLUX,
-    F_bol=FLUX,
-    F_int=FLUX,
+    F_bol=st.one_of(st.just(0.0), FLUX),
+    F_int=st.one_of(st.just(0.0), FLUX),
     a=st.floats(0.004, 0.1),
+    e=st.sampled_from([0.0, 0.0, 0.2, 0.6]),
 )
 def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
     """The limit only lowers a rate, also for gases without hydrogen.
@@ -186,7 +216,7 @@ def test_a_heat_capacity_that_is_no_positive_number_is_refused(bad, level):
 @given(bad=NOT_POSITIVE)
 def test_a_surface_temperature_that_is_no_positive_number_is_refused(bad):
     """A NaN would compare false and switch the limit off, so the state is refused."""
-    planet = _planet(5.0, 1.5, 800.0, GASES[0], 1.0, 1e5, 1e3, 0.05)
+    planet = _planet(5.0, 1.5, 800.0, GASES[0], 1.0, 1e5, 1e3, 0.05, 0.0)
     planet.validate()
     planet.T_surf = bad
     with pytest.raises(ValueError, match='T_surf must be positive and finite'):

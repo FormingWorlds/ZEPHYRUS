@@ -11,20 +11,24 @@ Invariants checked here:
   bolometric-limited run.
 - Bounds: the disc of the starlight lies between the surface, the photosphere and
   the Hill radius; the limit never raises a rate and never changes other branches.
+- An eccentric orbit: the L1 nozzle keeps to the power of each orbital phase.
 - With ``bolometric_limit`` off, both rates are the ones that the gas alone sets.
 
 See ``docs/How-to/run_tests.md`` for the tier and marker conventions.
 """
 
 import csv
+import dataclasses
 import math
 from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.constants import Stefan_Boltzmann
 
+from zephyrus import dispatcher
 from zephyrus import energy as en
-from zephyrus.constants import G, amu, kb
+from zephyrus.constants import G, amu, au2m, ergpersecondtowatt, kb
 from zephyrus.dispatcher import DispatchSettings, EscapeInputs, dispatch
 from zephyrus.hydrodynamic import k_tide
 from zephyrus.planets_parameters import Me, Ms, Re
@@ -32,20 +36,21 @@ from zephyrus.profiles import Profile
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
-AU = 1.496e11  # m
 MU_H2 = 2.016 * amu  # kg
 OFF = DispatchSettings(bolometric_limit=False)
-DARK = 1e-10  # W/m2, the smallest flux that PROTEUS passes on; the dispatcher refuses 0
 # A heavy planet close to its star, whose gas crosses L1; it is too heavy to boil off.
-LOBE = dict(M_p=3.0 * Me, R_p=1.4 * Re, a=0.008 * AU)
+LOBE = dict(M_p=3.0 * Me, R_p=1.4 * Re, a=0.008 * au2m)
+# Rate branch and state of the 2 outflows with a limit.
+OUTFLOWS = [('boiloff', {}), ('roche_overflow', LOBE)]
+HELD = {'boiloff': 'boiloff', 'roche_overflow': 'nozzle'}  # rate branch -> its energy budget
 
 
-def _column(M_p, R_p, T_surf, T_top, p_surf=1e8, p_top=1.0, n=160):
+def _column(M_p, R_p, T_surf, T_top):
     """Hydrogen column: dry adiabat from the surface to ``T_top``, isothermal above.
 
     It stops where the hydrostatic radius would pass 200 surface radii.
     """
-    lnp = np.linspace(math.log(p_surf), math.log(p_top), n)
+    lnp = np.linspace(math.log(1e8), 0.0, 160)
     T = np.maximum(T_surf * np.exp((lnp - lnp[0]) / 3.5), T_top)
     step = kb * 0.5 * (T[1:] + T[:-1]) / (G * M_p * MU_H2) * np.diff(lnp)
     inverse = 1.0 / R_p + np.concatenate(([0.0], np.cumsum(step)))
@@ -65,7 +70,7 @@ def _state(M_p=0.8 * Me, R_p=Re, T_eq=700.0, T_base=3000.0, **kw):
         M_p=M_p,
         R_p=R_p,
         M_star=0.5 * Ms,
-        a=0.05 * AU,
+        a=0.05 * au2m,
         e=0.0,
         T_eq=T_eq,
         F_xuv=1.0,
@@ -77,7 +82,7 @@ def _state(M_p=0.8 * Me, R_p=Re, T_eq=700.0, T_base=3000.0, **kw):
     return EscapeInputs(**(defaults | kw))
 
 
-def _first_law(inp, T_out, m, heat=None, disc=None, F_bol=None):
+def _first_law(inp, T_out, heat=None, disc=None, F_bol=None):
     """Limit on the rate [kg/s] and need [J/kg] from the first law, built from scratch.
 
     One kg rests at the surface and leaves the Hill radius at the sound speed.
@@ -88,8 +93,8 @@ def _first_law(inp, T_out, m, heat=None, disc=None, F_bol=None):
     r_hill = inp.a * (1.0 - inp.e) * (inp.M_p / (3.0 * inp.M_star)) ** (1.0 / 3.0)
     well, x = G * inp.M_p / inp.R_p, inp.R_p / r_hill
     if heat is None:
-        heat = 3.5 * kb / m * (inp.profile.T[0] - T_out)
-    need = well * (1.0 - 1.5 * x + 0.5 * x**3) + 0.5 * kb * T_out / m - heat
+        heat = 3.5 * kb / MU_H2 * (inp.profile.T[0] - T_out)
+    need = well * (1.0 - 1.5 * x + 0.5 * x**3) + 0.5 * kb * T_out / MU_H2 - heat
     if disc is None:
         roots = np.roots([0.5 * x**3, 0.0, heat / well - 1.0 - 0.5 * x**3, 1.0])
         reach = min(z.real for z in roots if abs(z.imag) < 1e-9 and z.real > 1.0 - 1e-6)
@@ -110,7 +115,7 @@ def test_boiloff_stops_at_the_power_of_star_and_interior():
     res = dispatch(inp)
     assert res.rate_branch == 'boiloff'
     wind = res.diagnostics['bolometric']
-    limit, need = _first_law(inp, wind['T_wind'], MU_H2)
+    limit, need = _first_law(inp, wind['T_wind'])
     assert need > 0.0
     assert min(wind['mdot_parker'], wind['mdot_bondi']) > 10.0 * limit
     assert res.mdot == pytest.approx(limit, rel=1e-6, abs=0.0)
@@ -128,9 +133,9 @@ def test_nozzle_stops_at_the_power_of_star_and_interior():
     res = dispatch(inp)
     assert res.rate_branch == 'roche_overflow'
     noz = res.diagnostics['nozzle']
-    limit, need = _first_law(inp, noz['T_K'], MU_H2)
+    limit, need = _first_law(inp, noz['T_K'])
     assert need > 0.0
-    assert noz['rate_applicable_kg_s'] > 10.0 * limit
+    assert noz['rate_full_orbit_kg_s'] > 10.0 * limit
     assert res.mdot == pytest.approx(limit, rel=1e-6, abs=0.0)
 
 
@@ -149,29 +154,26 @@ def test_the_rate_is_the_smaller_of_gas_flow_and_first_law(validation_plot):
     5 percent.
     """
     flux, lines = np.logspace(0.0, 8.0, 17), []
-    for state in ({}, LOBE):
-        rates, laws, free = [], [], None
+    for branch, state in OUTFLOWS:
+        rates, laws = [], []
         for F_bol in flux:
             inp = _state(F_bol=F_bol, **state)
             res, off = dispatch(inp), dispatch(_state(F_bol=F_bol, settings=OFF, **state))
-            assert (
-                res.rate_branch == off.rate_branch == ('roche_overflow' if state else 'boiloff')
-            )
+            assert res.rate_branch == off.rate_branch == branch
             wind, noz = res.diagnostics['bolometric'], res.diagnostics['nozzle']
-            T_out = noz['T_K'] if state else wind['T_wind']
-            law, _ = _first_law(inp, T_out, MU_H2)
-            free = noz['rate_applicable_kg_s'] if state else off.mdot
-            assert off.mdot == pytest.approx(free, rel=1e-12)
+            T_out = noz['T_K'] if branch == 'roche_overflow' else wind['T_wind']
+            law, _ = _first_law(inp, T_out)
+            free = off.mdot
             assert res.mdot == pytest.approx(min(law, free), rel=1e-6)
             assert res.flags.get('energy_limited', False) == (law < free)
             rates.append(res.mdot)
             laws.append(law)
         # The scan meets all 3 cases: interior alone, star, no limit.
-        assert laws[0] == pytest.approx(_first_law(inp, T_out, MU_H2, F_bol=0.0)[0], rel=1e-2)
+        assert laws[0] == pytest.approx(_first_law(inp, T_out, F_bol=0.0)[0], rel=1e-2)
         assert laws[-1] > 10.0 * free
         # Where the star gives 10 times the interior, each wrong rule misses.
         inp = _state(F_bol=flux[np.searchsorted(laws, 11.0 * laws[0])], **state)
-        right = _first_law(inp, T_out, MU_H2)[0]
+        right = _first_law(inp, T_out)[0]
         assert right < free
         r_hill = inp.a * (inp.M_p / (3.0 * inp.M_star)) ** (1.0 / 3.0)
         for wrong in (
@@ -180,7 +182,7 @@ def test_the_rate_is_the_smaller_of_gas_flow_and_first_law(validation_plot):
             {'heat': 0.0},
             {'F_bol': inp.F_bol / 4},
         ):
-            assert abs(_first_law(inp, T_out, MU_H2, **wrong)[0] / right - 1.0) > 0.05, wrong
+            assert abs(_first_law(inp, T_out, **wrong)[0] / right - 1.0) > 0.05, wrong
         lines.append((rates, laws, free))
 
     def figure():
@@ -230,9 +232,11 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     depth of 10 of their Fig. 5 and the rate without a limit both miss.
     """
     fig = _tang_figures()
-    F_bol, R_p, T_out = 100.0 * 1361.0, 1.5 * Re, (100.0 * 1361.0 / 4 / 5.670374e-8) ** 0.25
-    mu, cp = 2.35 * amu, 1.0e4
-    need = fig['need_total'] * 1e-7 / (fig['mdot_free'] * 1e-3)  # J/kg
+    F_bol, R_p, mu, cp = 100.0 * 1361.0, 1.5 * Re, 2.35 * amu, 1.0e4
+    T_out = (F_bol / 4.0 / Stefan_Boltzmann) ** 0.25
+    free = fig['mdot_free'] * 1e-3
+    need = fig['need_total'] * ergpersecondtowatt / free  # J/kg
+    levels = np.linspace(1.0, 0.5, 5)
     order = np.argsort(fig['fraction_bol'])
     log_rate = np.interp(
         np.log(fig['fraction_free']),
@@ -243,11 +247,11 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     for f_gas, e in zip(fig['fraction_free'], need):
         M_p = 3.6 * Me / (1.0 - f_gas)
         heat = G * M_p / R_p - e
-        levels = np.linspace(1.0, 0.5, 5)
+        T_surf = T_out + heat / cp
         column = Profile(
             p=1e8 * levels,
             r=R_p / levels,
-            T=np.linspace(T_out + heat / cp, T_out, 5),
+            T=np.linspace(T_surf, T_out, 5),
             vmr={},
             mmw=np.full(5, mu),
             cp=np.full(5, cp),
@@ -260,7 +264,7 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
             F_bol=F_bol,
             F_int=0.0,
             profile=column,
-            T_surf=T_out + heat / cp,
+            T_surf=T_surf,
             T_out=T_out,
             c_s=math.sqrt(kb * T_out / mu),
             tidal=False,
@@ -268,8 +272,7 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
         assert budget['R_starlight'] == pytest.approx(G * M_p / e, rel=1e-9)
         limits.append(budget['rate_limit_kg_s'])
     np.testing.assert_allclose(limits, tang, rtol=0.12)
-    depth_10 = fig['L_bol'] * 1e-7 / need
-    free = fig['mdot_free'] * 1e-3
+    depth_10 = fig['L_bol'] * ergpersecondtowatt / need
     assert np.all(depth_10 / tang > 1.15) and np.all(free / tang > 1.5)
 
     def figure():
@@ -309,11 +312,11 @@ def test_the_lift_ends_at_the_tidal_barrier_of_erkaev():
     assert thin == pytest.approx(1.5 * delta**2 * well, rel=1e-5)
 
 
-def _gas(T, cp=None, mmw=MU_H2):
+def _gas(T, cp=None):
     """Column of the levels T [K] with heat capacity cp [J/kg/K], for the heat of the gas."""
     n = len(T)
     p, r = np.logspace(7, 3, n), Re * np.linspace(1.0, 2.0, n)
-    return Profile(p=p, r=r, T=np.array(T), vmr={}, mmw=np.full(n, mmw), cp=cp)
+    return Profile(p=p, r=r, T=np.array(T), vmr={}, mmw=np.full(n, MU_H2), cp=cp)
 
 
 @pytest.mark.physics_invariant
@@ -388,15 +391,15 @@ def test_the_photosphere_bounds_the_disc_in_the_dispatcher():
     The gas of this planet of 3 Earth masses, very close to its star, reaches the Hill
     radius with its own heat, while its 20 mbar level lies lower.
     """
-    inp = _state(3.0 * Me, 1.5 * Re, a=0.0065 * AU)
+    inp = _state(3.0 * Me, 1.5 * Re, a=0.0065 * au2m)
     res = dispatch(inp)
     budget = res.diagnostics['energy']['nozzle']
     r_photo = res.diagnostics['nozzle']['r_launch']
     assert budget['R_starlight'] == pytest.approx(r_photo, rel=1e-12)
     T_out = res.diagnostics['nozzle']['T_K']
-    limit, _ = _first_law(inp, T_out, MU_H2, disc=r_photo)
+    limit, _ = _first_law(inp, T_out, disc=r_photo)
     assert budget['rate_limit_kg_s'] == pytest.approx(limit, rel=1e-9)
-    assert _first_law(inp, T_out, MU_H2)[0] > 1.01 * limit
+    assert _first_law(inp, T_out)[0] > 1.01 * limit
 
 
 @pytest.mark.physics_invariant
@@ -429,11 +432,12 @@ def test_without_the_tide_the_gas_climbs_out_of_the_whole_well():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('state', [{}, LOBE], ids=['boil-off', 'L1'])
-def test_the_rate_is_continuous_where_the_limit_begins(state):
+@pytest.mark.parametrize('branch, state', OUTFLOWS, ids=['boil-off', 'L1'])
+def test_the_rate_is_continuous_where_the_limit_begins(branch, state):
     """At the flux where the star pays for exactly the gas flow, the rate has no jump."""
     off = dispatch(_state(settings=OFF, **state))
-    energy = off.diagnostics['energy']['nozzle' if state else 'boiloff']
+    assert off.rate_branch == branch
+    energy = off.diagnostics['energy'][HELD[branch]]
     F_edge = (off.mdot * energy['need_J_kg'] - energy['L_int_W']) / (
         math.pi * energy['R_starlight'] ** 2
     )
@@ -444,18 +448,22 @@ def test_the_rate_is_continuous_where_the_limit_begins(state):
     assert free.mdot == off.mdot
 
 
-@pytest.mark.parametrize('state', [{}, LOBE], ids=['boil-off', 'L1'])
-def test_the_switch_turns_the_limit_off_and_keeps_the_budget(state):
+@pytest.mark.parametrize('branch, state', OUTFLOWS, ids=['boil-off', 'L1'])
+def test_the_switch_turns_the_limit_off_and_keeps_the_budget(branch, state):
     """Off, the rate is the one that the gas sets, bit for bit; the budget is still reported."""
     off, on = dispatch(_state(settings=OFF, **state)), dispatch(_state(**state))
     wind, noz = off.diagnostics['bolometric'], off.diagnostics['nozzle']
-    gas = noz['rate_applicable_kg_s'] if state else min(wind['mdot_parker'], wind['mdot_bondi'])
-    assert off.mdot == gas and off.mdot > 10.0 * on.mdot
+    gas = {
+        'boiloff': min(wind['mdot_parker'], wind['mdot_bondi']),
+        'roche_overflow': noz['rate_full_orbit_kg_s'],
+    }[branch]
+    assert off.rate_branch == branch and off.mdot == gas and off.mdot > 10.0 * on.mdot
     assert 'energy_limited' not in off.flags and on.flags['energy_limited'] is True
     for name in ('boiloff', 'nozzle'):
         assert off.diagnostics['energy'][name] == on.diagnostics['energy'][name]
     held = on.diagnostics['bolometric']['binding_cap']
-    assert (held, wind['binding_cap']) == (('parker' if state else 'energy'), 'parker')
+    capped = 'energy' if branch == 'boiloff' else 'parker'
+    assert (held, wind['binding_cap']) == (capped, 'parker')
     share = {el: rate / on.mdot for el, rate in on.per_species.items()}
     assert share == pytest.approx({el: rate / off.mdot for el, rate in off.per_species.items()})
 
@@ -463,7 +471,7 @@ def test_the_switch_turns_the_limit_off_and_keeps_the_budget(state):
 @pytest.mark.physics_invariant
 def test_the_interior_rate_leaves_the_starlight_out():
     """The rate of the interior alone is the limit at zero starlight and scales with F_int."""
-    lit, dark = dispatch(_state()), dispatch(_state(F_bol=DARK))
+    lit, dark = dispatch(_state()), dispatch(_state(F_bol=0.0))
     interior = lit.diagnostics['energy']['boiloff']['rate_interior_kg_s']
     assert 0.0 < interior < 0.1 * lit.mdot
     assert dark.mdot == pytest.approx(interior, rel=1e-12)
@@ -474,11 +482,22 @@ def test_the_interior_rate_leaves_the_starlight_out():
 @pytest.mark.physics_invariant
 def test_a_planet_without_light_and_heat_loses_no_gas_by_these_branches():
     """At zero starlight and zero interior heat the power is 0, and only the XUV wind is left."""
-    res = dispatch(_state(F_bol=DARK, F_int=DARK))
-    assert res.diagnostics['energy']['boiloff']['rate_limit_kg_s'] < 1.0
+    res = dispatch(_state(F_bol=0.0, F_int=0.0, reservoirs={'H': 1e20}))
+    budget = res.diagnostics['energy']['boiloff']
+    assert budget['rate_limit_kg_s'] == budget['rate_interior_kg_s'] == 0.0
+    assert res.diagnostics['tang_timescale']['t_cool_s'] == math.inf
     assert res.rate_branch.startswith('hydrodynamic') and 0.0 < res.mdot < 1e10
-    still = dispatch(_state(F_bol=DARK, F_int=DARK, F_xuv=0.0))
+    still = dispatch(_state(F_bol=0.0, F_int=0.0, F_xuv=0.0))
     assert math.isfinite(still.mdot) and 0.0 <= still.mdot < 1.0
+
+
+@pytest.mark.parametrize('name', ['F_bol', 'F_int'])
+@pytest.mark.parametrize('value', [-1.0, math.nan, math.inf])
+def test_a_flux_that_is_negative_or_no_number_is_refused(name, value):
+    """Zero is a physical flux; a negative or NaN one would corrupt the power at hand."""
+    with pytest.raises(ValueError, match=f'{name} must be finite and >= 0'):
+        dispatch(_state(**{name: value}))
+    assert dispatch(_state(**{name: 0.0})).mdot > 0.0
 
 
 @pytest.mark.physics_invariant
@@ -486,20 +505,162 @@ def test_a_warm_nozzle_needs_the_heat_that_the_gas_takes_up():
     """With the nozzle at the wind temperature the gas warms, so the limit falls.
 
     The starlight then falls on the disc of the surface, because the gas gives off no
-    heat on its way.
+    heat on its way. The nozzle of this planet of 10 Earth masses wins with and without
+    the limit, which lowers its rate by over a factor of 10.
     """
-    inp = _state(settings=DispatchSettings(nozzle_temperature='wind'), **LOBE)
+    warm = dict(M_p=10.0 * Me, R_p=1.4 * Re, a=0.004 * au2m, F_bol=1e3, F_int=1.0)
+    inp = _state(settings=DispatchSettings(nozzle_temperature='wind'), **warm)
     res = dispatch(inp)
+    off = dispatch(
+        _state(
+            settings=DispatchSettings(nozzle_temperature='wind', bolometric_limit=False), **warm
+        )
+    )
+    assert res.rate_branch == off.rate_branch == 'roche_overflow'
     T_out = res.diagnostics['nozzle']['T_K']
     assert T_out > 3000.0
-    limit, _ = _first_law(inp, T_out, MU_H2, disc=inp.R_p)
-    m = kb * T_out / res.diagnostics['nozzle']['v_th'] ** 2
-    kinetic = 0.5 * kb * T_out * (1.0 / m - 1.0 / MU_H2)
-    need = _first_law(inp, T_out, MU_H2, disc=inp.R_p)[1] + kinetic
-    budget = res.diagnostics['energy']['nozzle']
-    assert budget['need_J_kg'] == pytest.approx(need, rel=1e-9)
-    assert budget['R_starlight'] == inp.R_p
-    assert budget['rate_limit_kg_s'] < 0.5 * dispatch(_state(**LOBE)).mdot
+    c_s = res.diagnostics['nozzle']['v_th']
+    _, need_h2 = _first_law(inp, T_out, disc=inp.R_p)
+    need = need_h2 + 0.5 * (c_s**2 - kb * T_out / MU_H2)
+    power = math.pi * inp.R_p**2 * (inp.F_bol + 4.0 * inp.F_int)
+    assert res.diagnostics['energy']['nozzle']['R_starlight'] == inp.R_p
+    assert res.mdot == pytest.approx(power / need, rel=1e-9)
+    assert off.mdot > 10.0 * res.mdot
+
+
+def _at_distance(inp, d):
+    """The planet of ``inp`` on a circular orbit of radius ``d`` [m], with the flux it has there.
+
+    The flux falls with the square of the distance, and its mean over the orbit in time
+    is the given one: the mean of (a / d)^2 is 1 / sqrt(1 - e^2).
+    """
+    flux = inp.F_bol * (inp.a / d) ** 2 * math.sqrt(1.0 - inp.e**2)
+    return dataclasses.replace(inp, a=d, e=0.0, F_bol=flux)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('e, F_int', [(0.3, 1.0), (0.5, 1e3)])
+def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_int):
+    """Over an orbit the rate is the mean of the smaller of gas flow and first law.
+
+    Away from periapsis the barrier is higher and the light weaker. Reference: circular
+    orbits at 64 separations, spaced in eccentric anomaly E and weighted with 1 - e cos E
+    (Kepler), each with its own first-law limit. One budget with the barrier at
+    periapsis for the whole orbit gives over 5 percent more.
+    """
+    a = 0.008 * au2m / (1.0 - e)
+    inp = _state(**LOBE | dict(a=a, e=e, F_int=F_int, F_bol=2e5))
+    w = 1.0 - e * np.cos((np.arange(64) + 0.5) * 2.0 * math.pi / 64)
+    circles = [_at_distance(inp, a * x) for x in w]
+    assert np.average([c.F_bol for c in circles], weights=w) == pytest.approx(inp.F_bol)
+    gas = np.array([dispatch(dataclasses.replace(c, settings=OFF)).mdot for c in circles])
+    laws, needs = np.array([_first_law(c, inp.profile.T[-1]) for c in circles]).T
+    res = dispatch(inp)
+    assert res.rate_branch == 'roche_overflow'
+    assert res.mdot == pytest.approx(np.average(np.minimum(gas, laws), weights=w), rel=1e-6)
+    assert res.flags['energy_limited'] is True
+    whole = min(np.average(gas, weights=w), _first_law(inp, inp.profile.T[-1])[0])
+    assert whole > 1.05 * res.mdot
+    noz = res.diagnostics['nozzle']
+    assert 0.0 < noz['energy_limited_orbit_fraction'] <= 1.0
+    assert noz['rate_full_orbit_kg_s'] == pytest.approx(np.average(gas, weights=w), rel=1e-6)
+
+
+@pytest.mark.physics_invariant
+def test_the_fluid_test_at_l1_uses_the_limited_flow():
+    """A nozzle with little power has thin gas at L1, so it is no fluid there.
+
+    The density at L1 is the dispatched rate over speed, area and particle mass. With
+    1e9 times less power the mean free path passes the width of the nozzle, and the
+    nozzle closes.
+    """
+    lit = dispatch(_state(**LOBE))
+    noz = lit.diagnostics['nozzle']
+    n_l1 = lit.mdot / (noz['v_th'] * noz['area_m2'] * noz['mu_kg'])
+    assert noz['n_L1_m3'] == pytest.approx(n_l1, rel=1e-9)
+    dim = dispatch(_state(**LOBE | dict(F_bol=5e-5, F_int=1e-6))).diagnostics['nozzle']
+    assert dim['kn_L1'] == pytest.approx(1e9 * noz['kn_L1'], rel=1e-6)
+    assert dim['kn_L1'] > 1.0 and dim['applicable'] is False
+    dark = dispatch(_state(**LOBE | dict(F_bol=0.0, F_int=0.0))).diagnostics['nozzle']
+    assert (dark['kn_L1'], dark['rate_kg_s'], dark['applicable']) == (math.inf, 0.0, False)
+    open_ = dispatch(_state(settings=OFF, **LOBE | dict(F_bol=0.0, F_int=0.0)))
+    assert open_.rate_branch == 'roche_overflow' and open_.diagnostics['nozzle']['kn_L1'] < 1.0
+
+
+@pytest.mark.physics_invariant
+def test_a_dispatched_limit_takes_the_heat_capacity_and_the_surface_temperature():
+    """The limit of a column with its own cp and a hotter surface, against its enthalpy.
+
+    With cp = 9000 + 2 T [J/kg/K] the enthalpy is 9000 T + T^2. Without this cp the
+    limit differs by over 5 percent, and without the hotter surface by over 5 too.
+    """
+    inp = _state(T_surf=3300.0)
+    inp.profile.cp = 9000.0 + 2.0 * inp.profile.T
+    res = dispatch(inp)
+    T_out = res.diagnostics['bolometric']['T_wind']
+
+    def enthalpy(T):
+        return 9000.0 * T + T**2
+
+    cp_skin = 9000.0 + 2.0 * 3000.0  # the lowest level holds its cp down to the surface
+    cp_top = 9000.0 + 2.0 * 700.0  # and the top level up to the outflow
+    heat = enthalpy(3000.0) - enthalpy(700.0) + 300.0 * cp_skin + (700.0 - T_out) * cp_top
+    limit, _ = _first_law(inp, T_out, heat=heat)
+    assert res.rate_branch == 'boiloff' and res.mdot == pytest.approx(limit, rel=1e-6)
+    assert abs(dispatch(_state(T_surf=3300.0)).mdot / limit - 1.0) > 0.05
+    inp.T_surf = None
+    assert dispatch(inp).mdot < 0.95 * limit
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('dtype', [np.int16, np.float16, np.float32])
+def test_the_number_type_of_the_input_changes_no_limit(dtype):
+    """Columns and radii in narrow number types give the limit of 64-bit floats.
+
+    With 16-bit integers a difference of temperatures or the cube of a radius would
+    overflow, and with 16-bit floats the heat of the gas is infinite.
+    """
+    T, cp = np.array([3000, 2000, 1000]), np.array([15000, 14000, 13000])
+    args = dict(M_p=Me, R_p=Re, r_photo=3.0 * Re, F_bol=1e5, F_int=50.0, T_surf=3000.0)
+    args |= dict(T_out=1000.0, c_s=2e3)
+    r_hill = 10**8  # m; its cube passes the range of a 64-bit integer
+    wide = en.outflow_limit(profile=_gas(T, cp.astype(float)), r_hill=float(r_hill), **args)
+    column = dataclasses.replace(_gas(T), T=T.astype(dtype), cp=cp.astype(dtype))
+    narrow = en.outflow_limit(profile=column, r_hill=np.int64(r_hill), **args)
+    assert narrow['heat_J_kg'] == pytest.approx(2.8e7, rel=1e-12)
+    assert narrow == pytest.approx(wide, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    'bad',
+    [{'M_p': math.nan}, {'R_p': 0.0}, {'r_hill': -Re}, {'F_bol': -1.0}, {'F_int': math.nan}],
+    ids=lambda bad: next(iter(bad)),
+)
+def test_the_limit_refuses_an_input_outside_its_range(bad):
+    """Used on its own, the limit names the input that is no physical value."""
+    args = dict(M_p=Me, R_p=Re, r_hill=9.0 * Re, r_photo=3.0 * Re, F_bol=1e5, F_int=50.0)
+    args |= dict(profile=_gas([3e3, 2e3, 1e3]), T_surf=3e3, T_out=1e3, c_s=2e3)
+    assert 0.0 < en.outflow_limit(**args)['rate_limit_kg_s'] < math.inf
+    with pytest.raises(ValueError, match=f'{next(iter(bad))} must be'):
+        en.outflow_limit(**args | bad)
+
+
+def test_the_new_options_come_last():
+    """A caller that passes the settings by position keeps its meaning."""
+    names = [f.name for f in dataclasses.fields(DispatchSettings)]
+    assert names[-1] == 'bolometric_limit'
+    assert names[names.index('recombination_limit') + 1] == 'nozzle_temperature'
+    assert [f.name for f in dataclasses.fields(EscapeInputs)][-1] == 'T_surf'
+    assert [f.name for f in dataclasses.fields(Profile)][-1] == 'cp'
+
+
+@pytest.mark.physics_invariant
+def test_the_limit_leaves_a_jeans_rate_alone():
+    """A planet that loses gas molecule by molecule has the same result with the switch off."""
+    state = dict(M_p=Me, R_p=Re, T_eq=300.0, T_base=310.0, a=0.3 * au2m, F_xuv=0.0)
+    on, off = dispatch(_state(**state)), dispatch(_state(settings=OFF, **state))
+    assert on.rate_branch == off.rate_branch == 'hydrostatic'
+    assert (on.mdot, on.per_species, on.flags) == (off.mdot, off.per_species, off.flags)
 
 
 @pytest.mark.physics_invariant
@@ -513,7 +674,7 @@ def test_the_residual_wind_stops_at_the_smaller_of_its_2_caps():
     settings = DispatchSettings(residual_mode='luminosity_capped', lambda_crit=0.05)
     hot = dispatch(_state(settings=settings))
     assert hot.flags['luminosity_capped'] is True and 'energy_limited' not in hot.flags
-    cold = dispatch(_state(settings=settings, T_surf=700.0 / 2**0.25, F_bol=DARK))
+    cold = dispatch(_state(settings=settings, T_surf=700.0 / 2**0.25, F_bol=0.0))
     wind = cold.diagnostics['bolometric']
     assert cold.flags['bolometric_residual'] is True
     assert cold.flags['energy_limited'] is True and 'luminosity_capped' not in cold.flags
@@ -529,14 +690,12 @@ def test_the_surface_temperature_defaults_to_the_lowest_level():
     assert hot.mdot > 1.1 * same.mdot
 
 
-@pytest.mark.parametrize(
-    'name, value', [('T_surf', v) for v in (0.0, -5.0, math.nan, math.inf)]
-)
-def test_a_surface_temperature_that_is_no_temperature_is_refused(name, value):
+@pytest.mark.parametrize('value', [0.0, -5.0, math.nan, math.inf])
+def test_a_surface_temperature_that_is_no_temperature_is_refused(value):
     """A NaN would turn the limit into NaN and compare false, so the input is refused."""
     with pytest.raises(ValueError, match='T_surf must be positive and finite'):
-        dispatch(_state(**{name: value}))
-    assert dispatch(_state(**{name: 3000.0})).mdot > 0.0
+        dispatch(_state(T_surf=value))
+    assert dispatch(_state(T_surf=3000.0)).mdot > 0.0
 
 
 @pytest.mark.parametrize('value', [0, 1, 'on', None, math.nan])
@@ -556,21 +715,30 @@ def test_a_rate_above_the_power_stops_the_run():
     with pytest.raises(RuntimeError, match='star and interior give'):
         en.check_power(1.001 * limit, budget)
     en.check_power(1e30, {**budget, 'need_J_kg': -1.0})
+    for broken in ({'need_J_kg': math.nan}, {'L_int_W': math.nan}):
+        with pytest.raises(RuntimeError, match='star and interior give'):
+            en.check_power(0.5 * limit, budget | broken)
 
 
-def test_the_dispatcher_checks_the_power_of_the_rate_it_returns(monkeypatch):
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('branch, state', OUTFLOWS, ids=['boil-off', 'L1'])
+def test_the_dispatcher_checks_the_power_of_the_rate_it_returns(monkeypatch, branch, state):
     """A fault between the limit and the result raises instead of passing on.
 
-    Here the budget loses its starlight after the limit was taken from it. With the
-    limit off nothing is checked.
+    Here the selection doubles the rate that it hands on. With the limit off nothing is
+    checked.
     """
-    outflow_limit = en.outflow_limit
-    monkeypatch.setattr(
-        en, 'outflow_limit', lambda **kw: outflow_limit(**kw) | {'L_star_W': 0.0}
-    )
+    real = dispatcher.select
+
+    def faulty(names, rates):
+        winner = real(names, rates)
+        rates[winner] *= 2.0
+        return winner
+
+    monkeypatch.setattr(dispatcher, 'select', faulty)
     with pytest.raises(RuntimeError, match='star and interior give'):
-        dispatch(_state())
-    assert dispatch(_state(settings=OFF)).mdot > 0.0
+        dispatch(_state(**state))
+    assert dispatch(_state(settings=OFF, **state)).rate_branch == branch
 
 
 @pytest.mark.physics_invariant
@@ -582,7 +750,7 @@ def test_the_labels_at_the_band_edges_use_the_limited_nozzle_rate():
     """
     label = 'counterfactual_labels'
     paid = dispatch(_state(**LOBE)).diagnostics['knudsen'][label]
-    unpaid = dispatch(_state(F_bol=DARK, F_int=DARK, **LOBE))
+    unpaid = dispatch(_state(F_bol=0.0, F_int=0.0, **LOBE))
     assert set(paid.values()) == {'roche_overflow'}
     assert unpaid.rate_branch.startswith('hydrodynamic')
     assert set(unpaid.diagnostics['knudsen'][label].values()) == {unpaid.regime}
