@@ -762,7 +762,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         per_species = {el: v * rate / tot for el, v in per_species.items()}
     if st.bolometric_limit and winner in ('boiloff', 'residual', 'nozzle'):
         ceiling = nozzle_ceiling if winner == 'nozzle' else bolo_budget['rate_limit_kg_s']
-        en.check_rate(max(rate, sum(per_species.values())), ceiling)
+        en.check_rate(rate, ceiling)
     return EscapeResult(
         regime=label,
         rate_branch=branch,

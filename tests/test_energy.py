@@ -810,6 +810,7 @@ def test_a_rate_above_the_power_stops_the_run():
     limit = dispatch(_state()).diagnostics['energy']['boiloff']['rate_limit_kg_s']
     en.check_rate(limit * (1.0 + 1e-12), limit)
     en.check_rate(1e30, math.inf)
+    en.check_rate(1e-301, 0.0)
     for rate, ceiling in ((1.001 * limit, limit), (0.5 * limit, math.nan), (math.nan, limit)):
         with pytest.raises(RuntimeError, match='star and interior give'):
             en.check_rate(rate, ceiling)

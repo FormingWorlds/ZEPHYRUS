@@ -218,7 +218,7 @@ def check_rate(rate: float, ceiling: float) -> None:
     """Raise ``RuntimeError`` when a rate passes the one that star and interior pay for.
 
     Both are in kg s^-1. The margins of 1e-9 and 1e-300 kg s^-1 cover round-off in the
-    split of the rate over the elements. A NaN raises too.
+    sums, also at a ceiling of 0. A NaN raises too.
     """
     if not rate <= ceiling * (1.0 + 1e-9) + 1e-300:
         raise RuntimeError(
