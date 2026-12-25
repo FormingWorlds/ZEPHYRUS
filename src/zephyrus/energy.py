@@ -217,10 +217,10 @@ def orbit_mean(phases: list[tuple[float, dict]]) -> tuple[dict, float]:
 def check_rate(rate: float, ceiling: float) -> None:
     """Raise ``RuntimeError`` when a rate passes the one that star and interior pay for.
 
-    Both are in kg s^-1. The margins of 1e-9 and 1e-300 kg s^-1 cover round-off in the
-    sums, also at a ceiling of 0. A NaN raises too.
+    Both are in kg s^-1. The margin of 1e-9 covers round-off in the
+    sums over the orbit. A NaN raises too.
     """
-    if not rate <= ceiling * (1.0 + 1e-9) + 1e-300:
+    if not rate <= ceiling * (1.0 + 1e-9):
         raise RuntimeError(
             f'the loss of {rate:.6g} kg/s needs more power than star and interior give, '
             f'which pay for {ceiling:.6g} kg/s'

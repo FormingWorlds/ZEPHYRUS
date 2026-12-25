@@ -231,12 +231,13 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     percent, at 100 times the flux of the Earth (Tang et al. 2024, Figs. 5 and 7).
     The energy per kg of gas is the ratio of 2 curves of their run without a limit.
     It is G M / R at the top R of the convective part (the last form of their
-    Eq. 19, p. 12), the radius of the disc. Reference: the mass-loss rate of their bolometric-limited run at the same
-    gas fraction, within 5 percent. The paper has no tide: its gas climbs to infinity
-    (p. 11), so the code runs with ``tidal=False`` and a far Hill radius. Their need has
-    no speed term either, which puts the code 2 to 4 percent low. Discrimination: the
-    larger disc at an optical depth of 10 of their Fig. 5, the rate without a limit, and
-    the tide of a star of 1 solar mass at 0.1 au all miss.
+    Eq. 19, p. 12), the radius of the disc. Reference: the mass-loss rate of their
+    bolometric-limited run at the same gas fraction, within 5 percent. G M / R is the
+    climb out of the whole well without a tide, so the code runs with ``tidal=False`` and
+    a far Hill radius. This form leaves out the speed, a term that lowers the code by 2
+    to 4 percent. Discrimination: the larger disc at an optical depth of 10 of their
+    Fig. 5, the rate without a limit, and the tide of a star of 1 solar mass at 0.1 au
+    all miss.
     """
     fig = _tang_figures()
     F_bol, R_p, mu, cp = 100.0 * 1361.0, 1.5 * Re, 2.35 * amu, 1.0e4
@@ -603,6 +604,8 @@ def test_a_limited_nozzle_runs_at_the_orbit_mean_of_its_limits(e):
     w = 1.0 - e * np.cos((np.arange(64) + 0.5) * 2.0 * math.pi / 64)
     laws = [_first_law(_at_distance(inp, inp.a * x), noz['T_K'])[0] for x in w]
     assert res.mdot == pytest.approx(np.average(laws, weights=w), rel=1e-6)
+    alone = [_first_law(_at_distance(inp, inp.a * x), noz['T_K'], F_bol=0.0)[0] for x in w]
+    assert budget['rate_interior_kg_s'] == pytest.approx(np.average(alone, weights=w), rel=1e-6)
 
 
 @pytest.mark.physics_invariant
@@ -611,7 +614,7 @@ def test_no_eccentric_planet_near_its_hill_radius_is_stopped():
 
     No rate passes the reported limit, and none stops at the final check of the power.
     """
-    rng, overflow = np.random.default_rng(1), 0
+    rng, overflow, held = np.random.default_rng(1), 0, 0
     for _ in range(400):
         M_p = Me * 10.0 ** rng.uniform(-0.3, 1.0)
         R_p = Re * (M_p / Me) ** 0.27 * rng.uniform(1.0, 3.0)
@@ -629,8 +632,9 @@ def test_no_eccentric_planet_near_its_hill_radius_is_stopped():
         if res.rate_branch == 'roche_overflow':
             overflow += 1
             limit = res.diagnostics['energy']['nozzle']['rate_limit_kg_s']
+            held += 'energy_limited' in res.flags and limit < math.inf
             assert 0.0 < res.mdot <= limit * (1.0 + 1e-12)
-    assert overflow > 250
+    assert overflow > 250 and held > 50
 
 
 @pytest.mark.physics_invariant
@@ -810,7 +814,6 @@ def test_a_rate_above_the_power_stops_the_run():
     limit = dispatch(_state()).diagnostics['energy']['boiloff']['rate_limit_kg_s']
     en.check_rate(limit * (1.0 + 1e-12), limit)
     en.check_rate(1e30, math.inf)
-    en.check_rate(1e-301, 0.0)
     for rate, ceiling in ((1.001 * limit, limit), (0.5 * limit, math.nan), (math.nan, limit)):
         with pytest.raises(RuntimeError, match='star and interior give'):
             en.check_rate(rate, ceiling)

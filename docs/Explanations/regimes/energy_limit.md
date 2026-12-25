@@ -41,7 +41,7 @@ $$
 
 $\Phi$ is the potential of planet and star on the line between them. In an envelope that convects, this radius is the top of the convective part. Tang et al. (2025)[^cite-tang2025] take the same disc in their Eq. (13). The disc ends at the photosphere (`P_photo`, 20 mbar by default) or at the Hill radius if one of them is lower. It is never smaller than the planet. `zephyrus.energy.starlight_radius` holds this choice.
 
-**An eccentric orbit.** The transfer through L1 is limited at each of its [orbital phases](roche.md#the-orbit-average), with the starlight and the Hill radius at that distance from the star. `diagnostics['energy']['nozzle']` holds the mean of each entry over the orbit in time, so a rate that is limited along the whole orbit equals the reported limit. If the heat of the gas pays for the lift at 1 phase or more, for example near periapsis, the mean limit is infinite. The other phases keep their own limits. Boil-off takes 1 temperature for the whole orbit, so it has 1 limit too, with the mean starlight and the Hill radius at periapsis. This limit can lie above or below the mean of the limits along the orbit.
+**An eccentric orbit.** The transfer through L1 is limited at each of its [orbital phases](roche.md#the-orbit-average), with the starlight and the Hill radius at that distance from the star. `diagnostics['energy']['nozzle']` holds the mean of each entry over the orbit in time, so a rate that is limited along the whole orbit equals the reported limit. If the heat of the gas pays for the lift and the speed at 1 phase or more, for example near periapsis, the mean limit is infinite. The other phases keep their own limits. Boil-off takes 1 temperature for the whole orbit, so it has 1 limit too, with the mean starlight and the Hill radius at periapsis. This limit can lie above or below the mean of the limits along the orbit.
 
 **Example.** The first loss step of the planet of 0.76 Earth masses and 0.93 Earth radii above, with a surface at 3149 K and an outflow at 635 K:
 
@@ -62,7 +62,7 @@ The limit is an estimate and no strict bound: it can be too high or too low.
 
 4 simplifications make it too high:
 
-- **Slow losers lose their gas too fast.** Eq. (2) adds the power of star and interior. But starlight does not reach the deepest layers of a thick envelope, so only the interior can lift the gas there. Tang et al. (2024) take the smaller of 2 separate limits. The excess can pass 4 orders of magnitude: in the [tutorial](../../Tutorials/dispatch.md) the interior alone pays for 3.2 × 10$^{7}$ of the 2.0 × 10$^{12}$ kg s$^{-1}$.
+- **Slow losers lose their gas too fast.** Eq. (2) adds the power of star and interior. But starlight does not reach the deepest layers of a thick envelope, so only the interior can lift the gas there. Tang et al. (2024) take the smaller of 2 separate limits. The limit can be more than 10$^4$ times the rate that the interior alone can pay for: in the [tutorial](../../Tutorials/dispatch.md) these are 2.0 × 10$^{12}$ and 3.2 × 10$^{7}$ kg s$^{-1}$.
 - **All of the power goes into the loss.** In reality a part of it radiates to space.
 - **The gas leaves at the speed of sound.** Where the Hill radius lies outside the sonic point, the gas is faster there and costs more.
 - **The interior does not cool faster.** ZEPHYRUS returns a rate and does not change the interior. A coupled model that radiates $F_\mathrm{int}$ to space counts the same heat a second time for the lift.
@@ -75,7 +75,7 @@ Heat that the calculation does not know makes the limit too low:
 - **The heat capacity is optional.** `Profile.cp` gives $c_p$ at each level. Without it the gas counts as diatomic, $c_p = \tfrac{7}{2} k_\mathrm{B} / \mu$, with the Boltzmann constant $k_\mathrm{B}$ and the mean particle mass $\mu$ of the lowest level. Hot molecules also vibrate and hold more heat than this.
 - **Heat of condensation is not counted.** Neither is the heat of chemical reactions, such as hydrogen atoms that form H$_2$.
 
-**A temperature inversion is a known limitation.** If the gas cools, warms and cools again on its way up, only the first cooling down to $T_\mathrm{out}$ counts, and the second one does not move the disc of the starlight.
+**A temperature inversion is a known limitation.** If the gas cools, warms and cools again on its way up, each temperature counts only at the level where the gas first reaches it. The limit then leaves out the heat that the warm layer takes up and gives off again, and the disc of the starlight does not follow it.
 
 ## Settings
 
