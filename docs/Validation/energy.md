@@ -27,7 +27,7 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
 
 **How to read the plot.** The x-axis is the flux of the star in W m$^{-2}$, and the y-axis the mass-loss rate in kg s$^{-1}$. Solid lines are the first law. Dashed lines are the rate of the gas alone. Points are the dispatcher. At low flux the interior pays, so the solid lines are flat. At higher flux the star pays, and they rise with the flux. A pass means that each point lies on the lower one of its 2 lines, to 1 part in a million.
 
-**Known limit.** Both sides take the same outflow temperature and the same lowest level. A wrong outflow temperature moves both, so this case does not find it. Both planets are on a circular orbit. [Another case](#the-loss-on-an-eccentric-orbit-is-the-mean-in-time) checks boil-off on eccentric orbits. `tests/test_energy.py` checks the L1 transfer on eccentric orbits against 64 circular orbits, without a plot.
+**Known limit.** Both sides take the same outflow temperature and the same lowest level. A wrong outflow temperature moves both, so this case does not find it. Both planets are on a circular orbit. [Another case](#the-loss-on-an-eccentric-orbit-is-the-mean-in-time) checks boil-off on eccentric orbits. `tests/test_energy.py` checks the L1 transfer on eccentric orbits against 64 circular orbits, and on columns that cool or warm above the launch level, without a plot.
 
 ??? info "Test details"
     - Reference: first law of a steady flow, with the potential of Erkaev et al. (2007), Eqs. (14) and (17).

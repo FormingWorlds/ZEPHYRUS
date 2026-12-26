@@ -492,16 +492,15 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         vmr_nozzle = photo['vmr']
         column = _column_above(inputs.profile, photo)
     sigma_nozzle, _ = kn.sigma_mixture(vmr_nozzle, t_nozzle)
-    c_nozzle = math.sqrt(kb * t_nozzle / mu_nozzle)
 
     @functools.cache
-    def phase_budget(separation):
-        """Power of star and interior for the nozzle at an orbital separation [m]."""
-        return _power_budget(inputs, photo['r'], t_nozzle, c_nozzle, separation)
+    def phase_budget(separation, T_l1, c_l1):
+        """Power for the nozzle at a separation [m], with the gas at L1 there [K, m/s]."""
+        return _power_budget(inputs, photo['r'], T_l1, c_l1, separation)
 
-    def nozzle_limit(separation):
-        """Rate [kg/s] that star and interior pay for at an orbital separation [m]."""
-        return phase_budget(separation)['rate_limit_kg_s']
+    def nozzle_limit(*phase):
+        """Rate [kg/s] that star and interior pay for, from the input of ``phase_budget``."""
+        return phase_budget(*phase)['rate_limit_kg_s']
 
     nozzle_args = dict(
         rho_ph=rho_nozzle,
@@ -518,10 +517,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # The competed rate is duty-cycled over the arc where overflow applies;
     # the unguarded average is kept so the closed form stays comparable with
     # the primary's published rates.
-    nodes = nz.orbit_nodes(inputs.a, inputs.e, noz['n_phase'])
-    flows = noz.pop('flow_by_phase')
     nozzle_budget, nozzle_ceiling = en.orbit_mean(
-        [(w, phase_budget(d), flow) for (w, d), flow in zip(nodes, flows, strict=True)]
+        [(w, phase_budget(*gas), flow) for w, *gas, flow in noz.pop('phases')]
     )
     nozzle_rate = noz['rate_applicable_kg_s']
     nozzle_applicable = noz['applicable']

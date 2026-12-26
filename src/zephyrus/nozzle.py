@@ -243,7 +243,7 @@ def _phase_state(
     column: GasColumn,
     q: float,
     a_curv: float,
-    rate_limit: float = math.inf,
+    rate_limit: Callable[[float, float, float], float] | None = None,
 ) -> dict:
     """Rate, geometry, gas state at L1, and heat demand at one orbital separation.
 
@@ -280,7 +280,7 @@ def _phase_state(
         area_m2=area,
         saturated=saturated,
         rate=rate,
-        flow=min(rate, rate_limit),
+        flow=min(rate, rate_limit(sep, T, v_th)) if rate_limit else rate,
         heat=heat,
         R_L1=l1_distance(q, sep),
         T=T,
@@ -350,7 +350,7 @@ def nozzle_candidate(
     sigma_m2: float | None = None,
     kn_crit: float = 1.0,
     column: GasColumn | None = None,
-    rate_limit: Callable[[float], float] | None = None,
+    rate_limit: Callable[[float, float, float], float] | None = None,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -390,8 +390,9 @@ def nozzle_candidate(
         temperature, mean particle mass, and cross section at L1 follow it,
         and ``T``, ``mu_kg``, and ``sigma_m2`` are not used.
     rate_limit : callable or None
-        Largest rate [kg s^-1] that star and interior pay for at an orbital
-        separation [m]. It caps the flow at each phase, before the L1 density
+        Largest rate [kg s^-1] that star and interior pay for, from the orbital
+        separation [m] and the temperature [K] and sound speed [m s^-1] of the gas
+        at L1 there. It caps the flow at each phase, before the L1 density
         and the fluid condition are taken from it. ``None`` sets no limit.
 
     Returns
@@ -402,8 +403,9 @@ def nozzle_candidate(
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
         over the arc where the overflow description applies and held below
-        ``rate_limit``; ``detail['flow_by_phase']`` lists its value at each phase, ``None``
-        off the arc. The detail dict holds the mass ratio and curvature; the
+        ``rate_limit``; ``detail['phases']`` lists time weight, separation, temperature
+        and sound speed at L1, and this rate at each phase, ``None`` off the arc.
+        The detail dict holds the mass ratio and curvature; the
         geometry (lobe radius, both potentials, the applied exponent, the
         nozzle area, ``saturated``) at periapsis; the applicable and saturated
         orbit fractions, and the fraction on which ``rate_limit`` lowers the
@@ -445,10 +447,9 @@ def nozzle_candidate(
     # circular formula at its separation, weighted with its time.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
     applicable_sum = saturated_sum = limited_sum = 0.0
-    flow_by_phase: list[float | None] = []
-    limit = rate_limit or (lambda separation: math.inf)
+    phases = []
     for w, sep in orbit_nodes(a, e, n_phase):
-        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, limit(sep))
+        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
         w_sum += w
         rate_sum += w * st['rate']
         power_sum += w * (st['rate'] * st['heat'])
@@ -456,7 +457,7 @@ def nozzle_candidate(
         # distance grows with separation, the gas chokes at its own sonic
         # surface first and the nozzle carries nothing.
         is_open = st['R_sonic'] >= st['R_L1'] and _collisional(st, kn_crit)
-        flow_by_phase.append(st['flow'] if is_open else None)
+        phases.append((w, sep, st['T'], st['v_th'], st['flow'] if is_open else None))
         if is_open:
             duty_rate_sum += w * st['flow']
             duty_power_sum += w * (st['flow'] * st['heat'])
@@ -466,7 +467,7 @@ def nozzle_candidate(
             saturated_sum += w
 
     near = a * (1.0 - e)
-    peri = _phase_state(M_p, M_star, near, rho_ph, r_ph, column, q, a_curv, limit(near))
+    peri = _phase_state(M_p, M_star, near, rho_ph, r_ph, column, q, a_curv, rate_limit)
     apo = _phase_state(M_p, M_star, a * (1.0 + e), rho_ph, r_ph, column, q, a_curv)
     n_l1, h_l1 = _l1_density_and_width(peri)
     return rate_sum / w_sum, dict(
@@ -491,7 +492,7 @@ def nozzle_candidate(
         rate_periapsis_kg_s=peri['rate'],
         rate_apoapsis_kg_s=apo['rate'],
         rate_applicable_kg_s=duty_rate_sum / w_sum,
-        flow_by_phase=flow_by_phase,
+        phases=phases,
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
         kn_L1=_kn_l1(n_l1, h_l1, peri['sigma_m2']),
