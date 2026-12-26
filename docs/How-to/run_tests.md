@@ -121,7 +121,7 @@ Cross-cutting and companion tests are the documented exception, not the rule:
 - `tests/test_mors_coupling.py`: the MORS-to-escape flux hand-off with the stellar lookup mocked, so the coupling recipe runs in the fast unit tier without a download.
 - `tests/test_earth.py`: an Earth-analogue regression that runs the real MORS lookup and the escape formula together. It carries the `integration` tier because it downloads the stellar-evolution tracks.
 - `tests/test_escape_properties.py`: the Hypothesis-driven property sweeps for `escape.py`, kept in their own module so the `pytest.importorskip('hypothesis')` skip applies only to these tests and the closed-form pins in `tests/test_escape.py` still run when the develop-extra dependency is absent.
-- `tests/test_energy_properties.py`: the same pattern for `energy.py`: no loss above the gas flow or above the power of star and interior, a budget that closes, and a limit that rises with the power and falls with the distance.
+- `tests/test_energy_properties.py`: the same pattern for `energy.py`: no loss above the gas flow or above the power of star and interior, a budget that closes, and a limit that more power never lowers and more distance never raises.
 - `tests/test_collision_properties.py`: the same pattern for `collision.py`: boundedness, speed monotonicity, angle monotonicity at equal densities, and the exact reduction of the interacting mass to the interacting volume.
 - `tests/test_fractionation_ensembles.py`: randomised ensembles of the fractionation closure, in the smoke tier because they take seconds rather than milliseconds.
 - `tests/test_examples.py`: the scripts under `examples/` and the numbers the documentation quotes from them, in the smoke tier.
