@@ -2,12 +2,15 @@
 
 ## What this page checks
 
-This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of boil-off and of the transfer through L1, the inner Lagrange point between planet and star. The limit is the largest rate that star and interior can pay for. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If the limit is wrong, a young planet loses its atmosphere at the wrong time. The first case checks the equation against its closed form, the second one checks it against a published model.
+This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of boil-off and of the transfer through L1, the inner Lagrange point between planet and star. The limit is the largest rate that star and interior can pay for. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If the limit is wrong, a young planet loses its atmosphere at the wrong time. The first 2 cases check the limit of 1 state, against its closed form and against a published model. The next 2 check the mean over an eccentric orbit, and the last one checks a planet without the tide of its star. Each case says why it exists, what it tests, how we know the right answer and how to read its plot.
 
 | Test id | Reference | Scope |
 |---|---|---|
 | `tests/test_energy.py::test_the_rate_is_the_smaller_of_gas_flow_and_first_law` | First law of a steady flow with the potential of Erkaev et al. (2007)[^cite-erkaev2007], Eqs. (14) and (17) | Both rates over 8 decades of starlight, to a relative 1e-6. |
 | `tests/test_energy.py::test_the_starlight_limit_follows_the_run_of_tang_2024` | Tang et al. (2024)[^cite-tang2024], Figs. 5 and 7 | The limit from the starlight alone, for 7 gas fractions of a sub-Neptune without a tide, to 5%. |
+| `tests/test_energy.py::test_eccentric_boiloff_follows_a_direct_sum_over_time` | First law at 3600 equal time steps from Kepler's equation | Boil-off of 2 planets at 8 eccentricities up to 0.6, to a relative 1e-9 where the limit holds on the whole orbit and to 2% elsewhere. |
+| `tests/test_energy.py::test_a_small_eccentricity_changes_the_loss_with_its_square` | Series of the orbit mean for a small eccentricity | Boil-off of cold gas at 6 eccentricities from 0.001 to 0.3. |
+| `tests/test_energy.py::test_the_loss_without_a_tide_does_not_change_with_the_distance` | First law with an infinite Hill radius | Boil-off at 12 distances from 0.006 to 1 au under the same light, to a relative 1e-6. |
 
 ## The rate is the smaller of the gas flow and the first law
 
@@ -24,7 +27,7 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
 
 **How to read the plot.** The x-axis is the flux of the star in W m$^{-2}$, and the y-axis the mass-loss rate in kg s$^{-1}$. Solid lines are the first law. Dashed lines are the rate of the gas alone. Points are the dispatcher. At low flux the interior pays, so the solid lines are flat. At higher flux the star pays, and they rise with the flux. A pass means that each point lies on the lower one of its 2 lines, to 1 part in a million.
 
-**Known limit.** Both sides take the same outflow temperature and the same lowest level. A wrong outflow temperature moves both, so this case does not find it. Both planets are on a circular orbit. `tests/test_energy.py` checks the L1 transfer on eccentric orbits against 64 circular orbits, without a plot.
+**Known limit.** Both sides take the same outflow temperature and the same lowest level. A wrong outflow temperature moves both, so this case does not find it. Both planets are on a circular orbit. [Another case](#the-loss-on-an-eccentric-orbit-is-the-mean-in-time) checks boil-off on eccentric orbits. `tests/test_energy.py` checks the L1 transfer on eccentric orbits against 64 circular orbits, without a plot.
 
 ??? info "Test details"
     - Reference: first law of a steady flow, with the potential of Erkaev et al. (2007), Eqs. (14) and (17).
@@ -56,6 +59,84 @@ This page checks the [energy limit](../Explanations/regimes/energy_limit.md) of 
     - Test id: `tests/test_energy.py::test_the_starlight_limit_follows_the_run_of_tang_2024`
     - Command: `pytest -m reference_pinned tests/test_energy.py --validation-plots`
     - Last compared: 24 December 2026.
+
+## The loss on an eccentric orbit is the mean in time
+
+**Why this check exists.** On an eccentric orbit both the starlight and the climb change with the distance to the star. A code that averages them separately, or that gives each phase the same weight, returns a wrong loss for each planet that is not on a circular orbit.
+
+**What it tests.** 2 planets of 0.8 Earth masses boil off. Their Hill radius is 5 planet radii at the semi-major axis. The surface of the cool one is at 1500 K, and star and interior limit its loss on the whole orbit. The surface of the hot one is at 2500 K. If its orbit is eccentric enough, the heat of its gas pays for the whole climb near periapsis, the point closest to the star. The test changes the eccentricity from 0 to 0.6 at the same mean light.
+
+**How we know the right answer.** We follow the planet in time. The test divides the orbit into 3600 equal time steps and finds the position at each one from Kepler's equation. The first law then gives the loss at that distance, and the mean of the 3600 values is the reference. The code takes another way: 64 phases that are not equal in time, each with its weight.
+
+**Why it matters.** The dispatcher returns 1 rate per call, and a model that evolves a planet multiplies it with a time step of many orbits. This rate must be the mean over the orbit.
+
+![Loss along 1 orbit, and mean loss against the eccentricity](../assets/validation/energy_limit_orbit_mean.svg#only-light){ width="100%" }
+![Loss along 1 orbit, and mean loss against the eccentricity](../assets/validation/energy_limit_orbit_mean_dark.svg#only-dark){ width="100%" }
+
+**How to read the plot.** Both y-axes are the mass-loss rate in kg s$^{-1}$. The left panel shows the loss along 1 orbit at an eccentricity of 0.6. The flat parts of the red line are the times when the gas alone sets the rate. The right panel shows the mean over the orbit against the eccentricity. Solid lines are the sum in time, and points are the code. Dashed lines are a wrong rule with 1 limit per orbit, from the mean light and the Hill radius at periapsis. A pass means that each point lies on its solid line.
+
+**Known limit.** The reference takes each time step as a steady flow, as the code does. So this case does not test if the gas can follow the light along the orbit ([what the limit gets wrong](../Explanations/regimes/energy_limit.md#what-the-limit-gets-wrong)). At eccentricities of 0.4 and above the points of the hot planet differ from the sum by up to 1.2%, because 64 phases do not resolve the moment when the limit starts to act.
+
+??? info "Test details"
+    - Reference: first law of a steady flow at 3600 equal time steps, with the separation from Kepler's equation.
+    - Tolerance: relative 1e-9 where the limit holds on the whole orbit, 2% where it holds on a part. At an eccentricity of 0.6 the rule with 1 limit per orbit must give over 3 times the loss.
+    - Test id: `tests/test_energy.py::test_eccentric_boiloff_follows_a_direct_sum_over_time`
+    - Command: `pytest -m reference_pinned tests/test_energy.py --validation-plots`
+    - Last compared: 26 December 2026.
+
+## A small eccentricity changes the loss with its square
+
+**Why this check exists.** An almost circular orbit must lose almost as much gas as a circular one. A code that takes the climb from periapsis but the light from the whole orbit gives too large a change.
+
+**What it tests.** A planet of 0.8 Earth masses with a cold gas boils off, on orbits with an eccentricity $e$ from 0.001 to 0.3. The test looks at the loss divided by the loss on the circular orbit, minus 1.
+
+**How we know the right answer.** This follows from a series by hand. Without heat of the gas and of the interior, the loss is proportional to the light divided by the energy per kg. Its mean over the orbit has no term with $e$, because a planet that comes closer on one side goes farther away on the other side. The first term is $A_2 e^2$:
+
+$$
+A_1 = \frac{3x\,(1 - x^2)}{2D}, \qquad A_2 = A_1 + \frac{A_1^2}{2} - \frac{3x^3}{4D}, \qquad D = 1 - \frac{3x}{2} + \frac{x^3}{2} + \frac{R_\mathrm{p} c_\mathrm{s}^2}{2 G M_\mathrm{p}}
+$$
+
+Here $x = 0.2$ is the planet radius $R_\mathrm{p}$ over the Hill radius at the semi-major axis, $c_\mathrm{s}$ the sound speed of the outflow, $M_\mathrm{p}$ the planet mass and $G$ the gravitational constant. This gives $A_2 = 0.47$.
+
+**Why it matters.** Many close planets have a small eccentricity. Their loss must not depend on it by more than the physics says.
+
+![Change of the loss with the eccentricity](../assets/validation/energy_limit_small_eccentricity.svg#only-light){ width="80%" }
+![Change of the loss with the eccentricity](../assets/validation/energy_limit_small_eccentricity_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the eccentricity. The y-axis is the loss over the loss on the circular orbit, minus 1. Both axes are logarithmic, so a square is a line with the slope 2. The solid line is $A_2 e^2$, and the points are the code. The dashed line is the wrong rule with the mean light and the Hill radius at periapsis. It has the slope 1 and starts as $A_1 e$, with $A_1 = 0.40$. A pass means that the points lie on the solid line. At 0.3 the next term of the series is visible.
+
+**Known limit.** The gas is cold and the interior gives no heat. The case with heat is the one [above](#the-loss-on-an-eccentric-orbit-is-the-mean-in-time).
+
+??? info "Test details"
+    - Reference: series of the mean over a Kepler orbit, with the potential of Erkaev et al. (2007), Eqs. (14) and (17).
+    - Tolerance: relative $3 e^2$ plus 1e-6 on the change of the loss, for the next term of the series. Up to $e = 0.03$ the wrong rule must give over 25 times the change.
+    - Test id: `tests/test_energy.py::test_a_small_eccentricity_changes_the_loss_with_its_square`
+    - Command: `pytest -m reference_pinned tests/test_energy.py --validation-plots`
+    - Last compared: 26 December 2026.
+
+## The loss without a tide does not depend on the distance
+
+**Why this check exists.** The setting `tidal = False` leaves out the pull of the star. The Hill radius is an effect of this pull. A code that still uses it gives 2 different answers for the same planet under the same light.
+
+**What it tests.** A planet of 0.8 Earth masses gets the same light at 12 distances from a star of 1 solar mass, from 0.006 to 1 au. The test runs it without and with the tide.
+
+**How we know the right answer.** Without the star, the gas climbs out of the whole gravity well. The energy per kg is then $G M_\mathrm{p} / R_\mathrm{p}$ plus the energy of the speed minus the heat of the gas. The disc of the starlight ends where this heat is used up. No distance to the star is in these equations.
+
+**Why it matters.** A user who switches the tide off wants to see its effect. A leftover of the tide in the reference run hides a part of it.
+
+![Mass-loss rate against the distance to the star at the same light](../assets/validation/energy_limit_no_tide.svg#only-light){ width="80%" }
+![Mass-loss rate against the distance to the star at the same light](../assets/validation/energy_limit_no_tide_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the distance to the star in au, and the y-axis the mass-loss rate in kg s$^{-1}$. The solid line is the first law without a tide, and the points on it are the code. A pass means that all points lie on this flat line. The squares are the code with the tide: close to the star the climb is short and the gas alone sets the rate. Far from the star the tide fades, and at 1 au the 2 rates differ by 2%. The dashed line is a wrong rule, where the disc of the starlight ends at the Hill radius. It gives 6 times less at 0.006 au.
+
+**Known limit.** Both sides take the same light at each distance. A real planet gets more light closer to its star.
+
+??? info "Test details"
+    - Reference: first law of a steady flow with an infinite Hill radius.
+    - Tolerance: relative 1e-6, also at an eccentricity of 0.5. With the tide the loss must fall with the distance and end within 3% of the line. The wrong disc must give less than 0.17 times the loss at 0.006 au.
+    - Test id: `tests/test_energy.py::test_the_loss_without_a_tide_does_not_change_with_the_distance`
+    - Command: `pytest -m reference_pinned tests/test_energy.py --validation-plots`
+    - Last compared: 26 December 2026.
 
 [^cite-erkaev2007]: N. V. Erkaev, Yu. N. Kulikov, H. Lammer, F. Selsis, D. Langmayr, G. F. Jaritz, H. K. Biernat, *[Roche lobe effects on the atmospheric loss from “Hot Jupiters”](https://doi.org/10.1051/0004-6361:20066929)*, Astronomy & Astrophysics, 472, 329-334, 2007. [SciX](https://scixplorer.org/abs/2007A%26A...472..329E/abstract).
 [^cite-tang2024]: Y. Tang, J. J. Fortney, R. Murray-Clay, *[Assessing Core-powered Mass Loss in the Context of Early Boil-off: Minimal Long-lived Mass Loss for the Sub-Neptune Population](https://doi.org/10.3847/1538-4357/ad8567)*, The Astrophysical Journal, 976, 221, 2024. [SciX](https://scixplorer.org/abs/2024ApJ...976..221T/abstract).
