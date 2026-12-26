@@ -114,6 +114,11 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None, r_photo=math.inf):
     return power / need, need
 
 
+def _without_flow(budget):
+    """The entries of an energy budget that do not depend on the rate that the gas leaves with."""
+    return {key: value for key, value in budget.items() if key != 'power_needed_W'}
+
+
 def _legend_clear_of_the_axes(fig):
     """The figure, after a check that its legend lies outside all axes."""
     fig.canvas.draw()
@@ -482,7 +487,9 @@ def test_the_loss_without_a_tide_does_not_change_with_the_distance(validation_pl
         tidal.append(tide.diagnostics['bolometric']['rate_kg_s'])
         budgets.append(res.diagnostics['energy'])
     assert bare == pytest.approx([law] * distance.size, rel=1e-6)
-    assert all(budget == budgets[0] for budget in budgets)
+    for name in ('boiloff', 'nozzle'):
+        fixed = [_without_flow(budget[name]) for budget in budgets]
+        assert all(budget == fixed[0] for budget in fixed)
     assert cut[0] < 0.17 * law and cut[-1] == pytest.approx(law, rel=1e-6)
     assert np.all(np.diff(tidal) <= 0.0) and 1.0 < tidal[-1] / law < 1.03
 
@@ -522,7 +529,10 @@ def test_the_rate_is_continuous_where_the_limit_begins(branch, state):
 
 @pytest.mark.parametrize('branch, state', OUTFLOWS, ids=['boil-off', 'L1'])
 def test_the_switch_turns_the_limit_off_and_keeps_the_budget(branch, state):
-    """Off, the rate is the one that the gas sets, bit for bit; the budget is still reported."""
+    """Off, the rate is the one that the gas sets, bit for bit; the budget is still reported.
+
+    The power that the loss needs grows with the rate. At the limit it is all the power there is.
+    """
     off, on = dispatch(_state(settings=OFF, **state)), dispatch(_state(**state))
     wind, noz = off.diagnostics['bolometric'], off.diagnostics['nozzle']
     gas = {
@@ -532,7 +542,12 @@ def test_the_switch_turns_the_limit_off_and_keeps_the_budget(branch, state):
     assert off.rate_branch == branch and off.mdot == gas and off.mdot > 10.0 * on.mdot
     assert 'energy_limited' not in off.flags and on.flags['energy_limited'] is True
     for name in ('boiloff', 'nozzle'):
-        assert off.diagnostics['energy'][name] == on.diagnostics['energy'][name]
+        same = [_without_flow(res.diagnostics['energy'][name]) for res in (off, on)]
+        assert same[0] == same[1]
+    asks, has = (res.diagnostics['energy'][HELD[branch]] for res in (off, on))
+    assert has['power_needed_W'] == pytest.approx(has['power_available_W'], rel=1e-12)
+    ratio = asks['power_needed_W'] / asks['power_available_W']
+    assert ratio == pytest.approx(off.mdot / on.mdot, rel=1e-12)
     held = on.diagnostics['bolometric']['binding_cap']
     capped = 'energy' if branch == 'boiloff' else 'parker'
     assert (held, wind['binding_cap']) == (capped, 'parker')
@@ -890,7 +905,7 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
 
     def budget_at(x):
         limit = flow if x < 1.0 else below
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
         return parts | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.5 * limit)
 
     for e in np.linspace(0.05, 0.95, 60):
@@ -906,7 +921,7 @@ def test_a_limit_that_acts_only_at_apoapsis_gives_the_gas_flow(e):
 
     def budget_at(x):
         limit = 0.5 if x >= 1.0 + e else 1.0
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
         return parts | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.0)
 
     budget = en.orbit_budget(budget_at, 1.0, e)
@@ -921,7 +936,7 @@ def test_an_open_orbit_or_a_negative_flow_is_refused(flow, e):
     """The mean needs a closed orbit and a flow of 0 or more, and a NaN is refused too."""
 
     def budget_at(x):
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
         return parts | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
 
     with pytest.raises(ValueError, match='eccentricity below 1 and a flow of at least 0'):
@@ -939,7 +954,7 @@ def test_the_mean_light_of_a_nearly_open_orbit_has_its_closed_form(gap):
     e = 1.0 - gap
 
     def budget_at(x):
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
         return parts | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
 
     budget = en.orbit_budget(budget_at, math.inf, e)
@@ -967,7 +982,9 @@ def test_a_circular_orbit_takes_the_limit_itself():
         c_s=wind['c_s'],
     )
     assert res.rate_branch == 'boiloff' and res.mdot == budget['rate_limit_kg_s']
-    assert res.diagnostics['energy']['boiloff'] == budget
+    powers = dict(power_needed_W=res.mdot * budget['need_J_kg'])
+    powers['power_available_W'] = budget['L_star_W'] + budget['L_int_W']
+    assert res.diagnostics['energy']['boiloff'] == budget | powers
 
 
 def _in_time(inp, steps=3600):
@@ -1114,7 +1131,10 @@ def test_the_switch_leaves_the_flow_of_an_eccentric_wind_alone(state, branch_off
     assert wind['rate_kg_s'] == min(wind['mdot_parker'], wind['mdot_bondi'])
     assert off.rate_branch == branch_off and 'energy_limited' not in off.flags
     assert wind['binding_cap'] != 'energy'
-    assert off.diagnostics['energy']['boiloff'] == on.diagnostics['energy']['boiloff']
+    held, free = (res.diagnostics['energy']['boiloff'] for res in (on, off))
+    assert _without_flow(held) == _without_flow(free)
+    assert held['power_needed_W'] <= held['power_available_W'] * (1.0 + 1e-12)
+    assert free['power_needed_W'] > held['power_needed_W']
 
 
 @pytest.mark.physics_invariant
@@ -1183,18 +1203,23 @@ CLOSED = dict(a=au2m, e=0.2)
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    'state, ratio',
-    [(MIXED, 0.9896663673533), (PARTIAL, 1.0), (FREE, 0.0), (CLOSED, 0.0)],
+    'state, held, ratio',
+    [
+        (MIXED, True, 0.5702134628519697),
+        (PARTIAL, True, 1.0),
+        (FREE, False, 0.0),
+        (CLOSED, False, 0.0),
+    ],
     ids=['heat pays at periapsis', 'open near periapsis', 'heat pays everywhere', 'closed'],
 )
-def test_the_reported_nozzle_limit_covers_the_phases_that_lose_gas(state, ratio):
-    """The limit is the mean of what each open phase can lose, so the rate over it is at most 1.
+def test_the_reported_nozzle_budget_covers_the_phases_that_lose_gas(state, held, ratio):
+    """Rates and powers of the budget count the phases that lose gas, each with its own first law.
 
-    A phase where the heat of the gas pays for everything loses the gas flow, with and
-    without starlight. A phase where L1 is closed counts with 0, and an orbit without an
-    open phase counts as a whole. The limit is infinite only where no open phase needs power.
-    Reference: a circular orbit at the distance of each phase, with its own first law. Without
-    the gas of the free phases the ratio of the first planet is above 1.
+    Where the limit acts, the reported limit is the mean of the smaller of gas flow and limit,
+    the rate itself. A phase whose heat pays for everything needs no power, and its power pays for
+    no other phase, so ``ratio``, the power needed over the one there, can be below 1 although the
+    limit acts. No limit exists where no phase needs power, and without a transfer the
+    smallest limit is left. Reference: a circular orbit at the distance of each phase.
     """
     inp = _state(**state)
     res, off = dispatch(inp), dispatch(_state(settings=OFF, **state))
@@ -1205,25 +1230,68 @@ def test_the_reported_nozzle_limit_covers_the_phases_that_lose_gas(state, ratio)
     ]
     gas = np.array([x['rate_full_orbit_kg_s'] for x in free])
     is_open = np.array([x['applicable'] for x in free])
-    counted = is_open if is_open.any() else ~is_open
+    laws = {}
     for name, light in (('rate_limit_kg_s', 1.0), ('rate_interior_kg_s', 0.0)):
-        laws, needs = np.array(
+        law, need = np.array(
             [
                 _first_law(c, noz['T_K'], F_bol=light * c.F_bol, r_photo=noz['r_launch'])
                 for c in circles
             ]
         ).T
-        paid = np.where(needs > 0.0, laws, gas)
-        mean = np.average(paid * counted, weights=w)
-        expected = mean if np.any(needs[counted] > 0.0) else math.inf
+        laws[name] = np.where(need > 0.0, law, np.inf)
+        acts = np.any(is_open & (laws[name] < gas))
+        lost = np.average(is_open * np.minimum(gas, laws[name]), weights=w)
+        expected = lost if acts else np.inf if is_open.any() else laws[name].min()
         assert budget[name] == pytest.approx(expected, rel=1e-6)
-        if 0 < is_open.sum() < len(w):
-            assert np.average(paid, weights=w) > 1.4 * expected
-    assert noz['rate_kg_s'] / budget['rate_limit_kg_s'] == pytest.approx(ratio, rel=1e-6)
-    # Without the limit the orbit has other phases, and a limit at a need close to 0 is very large.
-    for name, value in off.diagnostics['energy']['nozzle'].items():
-        rel = 0.05 if name.startswith('rate') else 1e-3
-        assert value == pytest.approx(budget[name], rel=rel)
+        if name == 'rate_limit_kg_s':
+            assert acts == held and (
+                not held or noz['rate_kg_s'] == pytest.approx(lost, rel=1e-6)
+            )
+            power = law * need
+    flow = np.where(is_open, np.minimum(gas, laws['rate_limit_kg_s']), 0.0)
+    counted = w * is_open if is_open.any() else w
+    needed = np.average(flow * np.maximum(need, 0.0), weights=counted)
+    assert budget['power_needed_W'] == pytest.approx(needed, rel=1e-6)
+    has = budget['power_available_W']
+    assert has == pytest.approx(np.average(power, weights=counted), rel=1e-6)
+    assert budget['power_needed_W'] / has == pytest.approx(ratio, rel=1e-6)
+    same = _without_flow(budget)
+    assert _without_flow(off.diagnostics['energy']['nozzle']) == pytest.approx(same, rel=1e-3)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state, ratio, above',
+    [
+        (PARTIAL, 6.046, 6.016),
+        (MIXED | dict(T_base=3800.0, F_bol=1e6), 0.6505, 1.213),
+        (BARE | dict(e=0.6, a=0.08 * au2m, F_bol=8e6), 0.47443, 1.1385),
+    ],
+    ids=['L1 near periapsis', 'L1 on the whole orbit', 'boil-off'],
+)
+def test_the_power_ratio_follows_a_direct_sum_over_time(state, ratio, above):
+    """Without the limit the powers are the means over equal steps in time of the open part.
+
+    Reference: circular orbits at the distances of 600 steps from Kepler's equation. The last 2
+    losses are too fast on a part of the orbit only, and their ratio is below 1. Then the rate is
+    still ``above`` times the reported limit, and with the limit on ``energy_limited`` is set.
+    """
+    held = _state(**state)
+    inp = dataclasses.replace(
+        held, settings=dataclasses.replace(held.settings, bolometric_limit=False)
+    )
+    res = dispatch(inp)
+    name = HELD[res.rate_branch]
+    budget = res.diagnostics['energy'][name]
+    steps = [dispatch(circle).diagnostics for circle in _in_time(inp, 1200)[:600]]
+    losing = [d for d in steps if name == 'boiloff' or d['nozzle']['applicable']]
+    for key in ('power_needed_W', 'power_available_W'):
+        mean = np.mean([d['energy'][name][key] for d in losing])
+        assert budget[key] == pytest.approx(mean, rel=5e-3), key
+    got = budget['power_needed_W'] / budget['power_available_W']
+    assert got == pytest.approx(ratio, rel=1e-3)
+    assert res.mdot / budget['rate_limit_kg_s'] == pytest.approx(above, rel=1e-3)
+    assert dispatch(held).flags['energy_limited'] is True
 
 
 @pytest.mark.physics_invariant

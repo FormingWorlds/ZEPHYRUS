@@ -7,7 +7,8 @@ module so the ``importorskip`` skips only them. The physical invariants swept he
   alone sets, and at most the rate that star and interior pay for.
 - The heat of the gas has the sign of its cooling, for every column.
 - The starlight disc lies between the surface and its upper bound.
-- The mean over an orbit: no phase loses more than the limit of the open phases allows.
+- The mean over an orbit: gas held at the limit of each phase needs at most the power there,
+  and the ratio of the 2 powers is finite.
 - The limit never rises with the distance to the star, so 2 sums bracket the mean over an orbit.
 - Without the tide of the star the orbit does not change the loss of a limited planet.
 - Monotonicity: more light, more interior heat or a hotter surface never lowers
@@ -157,37 +158,42 @@ PHASE = st.tuples(
     st.integers(-(10**7), 10**8),  # need [J/kg]
     st.floats(0.0, 1e20),  # power of the star [W]
     st.floats(0.0, 1e20),  # power of the interior [W]
-    st.one_of(st.none(), st.floats(0.0, 1e15)),  # gas flow [kg/s], None where L1 is closed
+    st.one_of(
+        st.none(), st.just(0.0), st.floats(1e-200, 1e15)
+    ),  # gas [kg/s], None where closed
 )
 
 
 @pytest.mark.physics_invariant
-@settings(max_examples=300, deadline=None, derandomize=True)
-@given(orbit=st.lists(PHASE, min_size=1, max_size=8))
-def test_the_mean_limit_of_an_orbit_bounds_its_rate(orbit):
-    """The ceiling is finite and holds the rate, and the limit is that ceiling or infinite.
+@settings(max_examples=500, deadline=None, derandomize=True)
+@given(orbit=st.lists(PHASE, min_size=1, max_size=8), held=st.booleans())
+def test_the_budget_of_an_orbit_bounds_its_rate_and_its_power(orbit, held):
+    """The limit holds each rate that the power of its own phase pays for, also over an orbit.
 
-    It is infinite only where no open phase needs power. An orbit without an open phase
-    has the ceiling 0 and reports the mean limit of all phases.
+    The powers are finite for every need, down to 0. Gas that is ``held`` at the limit
+    of each phase needs at most the power of these phases. Gas that needs more than the power
+    at each phase that loses gas has a ratio above 1, and a rate above the reported limit.
     """
     phases = []
     for w, need, L_star, L_int, gas in orbit:
         limit, interior = [math.inf if need <= 0 else x / need for x in (L_star + L_int, L_int)]
-        budget = dict(need_J_kg=need, rate_limit_kg_s=limit, rate_interior_kg_s=interior)
-        phases.append((w, budget, None if gas is None else min(gas, limit)))
-    mean, ceiling = en.orbit_mean(phases)
-    total = math.fsum(w for w, _, _ in phases)
-    open_ = [(w, b, flow) for w, b, flow in phases if flow is not None]
-    rate = math.fsum(w * flow for w, _, flow in open_) / total
-    assert math.isfinite(ceiling) and rate <= ceiling * (1.0 + 1e-12)
-    assert mean['rate_interior_kg_s'] <= mean['rate_limit_kg_s'] * (1.0 + 1e-12)
-    if any(b['need_J_kg'] > 0 for _, b, _ in open_):
-        assert mean['rate_limit_kg_s'] == ceiling
-    elif open_:
-        assert mean['rate_limit_kg_s'] == mean['rate_interior_kg_s'] == math.inf
-    else:
-        whole = math.fsum(w / total * b['rate_limit_kg_s'] for w, b, _ in phases)
-        assert ceiling == 0.0 and mean['rate_limit_kg_s'] == whole
+        budget = dict(need_J_kg=need, L_star_W=L_star, L_int_W=L_int)
+        budget |= dict(rate_limit_kg_s=limit, rate_interior_kg_s=interior)
+        phases.append((w, budget, min(gas, limit) if held and gas is not None else gas))
+    mean = en.orbit_mean(phases)
+    needed, available = mean['power_needed_W'], mean['power_available_W']
+    limit = mean['rate_limit_kg_s']
+    assert 0.0 <= needed < math.inf and 0.0 <= available < math.inf
+    assert 0.0 <= mean['rate_interior_kg_s'] <= limit * (1.0 + 1e-12)
+    losing = [phase for phase in phases if phase[2]]
+    counted = losing or phases
+    assert (limit == math.inf) is all(b['need_J_kg'] <= 0 for _, b, _ in counted)
+    rate = math.fsum(w * flow for w, _, flow in losing) / math.fsum(w for w, _, _ in phases)
+    if held:
+        assert rate <= limit * (1.0 + 1e-12) and needed <= available * (1.0 + 1e-12)
+    excess = [flow * b['need_J_kg'] > b['L_star_W'] + b['L_int_W'] for _, b, flow in losing]
+    if not held and excess and all(excess):
+        assert needed > available * (1.0 - 1e-12) and rate > limit * (1.0 - 1e-12)
 
 
 LEVEL = st.tuples(st.integers(100, 8000), st.integers(100, 30000))  # T [K] and cp [J/kg/K]
@@ -276,6 +282,41 @@ def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
     if held:
         assert on.mdot <= on.diagnostics['energy'][held]['rate_limit_kg_s'] * (1.0 + 1e-9)
     assert 'energy_limited' not in off.flags
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=500, deadline=None, derandomize=True)
+@given(
+    mass=st.floats(0.3, 10.0),
+    radius=st.floats(1.0, 4.0),
+    T_eq=st.floats(300.0, 2500.0),
+    T_surf=st.floats(300.0, 6000.0),
+    F_bol=st.floats(0.0, 8.0).map(lambda x: 10.0**x),
+    F_int=st.floats(-3.0, 6.0).map(lambda x: 10.0**x),
+    a=st.floats(0.004, 0.1),
+    e=st.one_of(st.just(0.0), st.floats(0.0, 0.99)),
+    limit=st.booleans(),
+)
+def test_the_power_ratio_of_a_random_orbit_is_finite(T_surf, e, limit, **planet):
+    """Power needed over power available is a finite number for both rates.
+
+    On a circular orbit it is the rate over its limit. With the limit on it is at most 1.
+    """
+    well = G * planet['mass'] * Me / (planet['radius'] * Re)
+    hyp.assume(well * 2.2 * amu / (kb * planet['T_eq']) > 6.0)
+    inp = _planet(**planet, gas=GASES[0], F_xuv=1.0, e=e, bolometric_limit=limit)
+    inp.T_surf = T_surf
+    diag = dispatch(inp).diagnostics
+    rates = dict(boiloff=diag['bolometric']['rate_kg_s'], nozzle=diag['nozzle']['rate_kg_s'])
+    for name, rate in rates.items():
+        budget = diag['energy'][name]
+        ratio = budget['power_needed_W'] / budget['power_available_W']
+        assert 0.0 <= ratio < math.inf
+        assert ratio <= 1.0 + 1e-9 or not limit
+        if e == 0.0:
+            assert ratio == pytest.approx(
+                rate / budget['rate_limit_kg_s'], rel=1e-12, abs=1e-300
+            )
 
 
 @pytest.mark.physics_invariant
