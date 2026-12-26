@@ -296,7 +296,7 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
     mean = {key: math.fsum(w * b[key] for w, b in phases) / total for key in far}
     for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
         held = math.fsum(w * min(flow, b[key]) for w, b in phases) / total
-        mean[key] = far[key] if far[key] >= flow else min(flow, held)
+        mean[key] = far[key] if far[key] >= flow else held
     return mean
 
 
