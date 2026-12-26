@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page covers the rate at which a planet loses gas to its star through L1, the inner Lagrange point (`zephyrus.nozzle`). Validation means that we run the code on a case where we know the right answer. That answer is a published rate or coefficient, an exact numerical potential, or for the eccentric orbit an integral over circular orbits of the code. If this part were wrong, the mass-loss rate of a planet close to its star would be wrong. The eccentric case says why it exists, what it tests, how we know the answer and why it matters. The Notes give the limits of the other checks.
+This page covers the rate at which a planet loses gas to its star through L1, the inner Lagrange point (`zephyrus.nozzle`). Validation means that we run the code on a case with a known answer, such as a published rate or coefficient or an exact numerical potential. For the eccentric orbit the answer is an integral over circular orbits, which uses the rate of the code. If this part were wrong, the mass-loss rate of a planet close to its star would be wrong. The table lists the tests with the `reference_pinned` marker. The eccentric orbit then has a full case with a plot, and the Notes give the limits of the other checks.
 
 ## The checks at a glance
 
@@ -29,7 +29,11 @@ This page covers the rate at which a planet loses gas to its star through L1, th
 
 **How to read the plot.** The x-axis is the eccentricity and the y-axis the error of the L1 rate relative to the reference, both logarithmic. Red circles are the code. Squares are a sum over 64 phases with the same formula for the rate. The squares sit a little left of their eccentricity and the circles a little right. Errors below 10$^{-6}$ are drawn at 10$^{-6}$, and a case without gas through L1 has no point. A pass means that all circles lie below the dashed 1% line, while the squares of 10 planets reach above 5%.
 
-**Known limit.** The reference takes the rate at each distance from the code. So this case tests the mean and not the rate itself. The 4 other tests in the table above check the closed form and its parts, without an orbit mean or the energy limit. This case ends at an eccentricity of 0.8. Other tests of the same file, `test_a_narrow_peak_of_the_limit_at_periapsis_counts`, `test_a_hill_radius_below_the_surface_bends_the_limit` and `test_an_idle_limit_is_the_loss_at_which_it_starts_to_act`, cover the hard states that this set of planets does not reach.
+**Known limit.** The reference takes the rate at each distance from the code. So this case tests the mean and not the rate itself. The 4 other tests in the table above check the closed form and its parts, without an orbit mean or the energy limit. This case ends at an eccentricity of 0.8. It also does not check the reported limit, `rate_limit_kg_s`. Other tests of the same file check this limit on chosen hard states:
+
+- a narrow peak of the limit at periapsis: `test_a_narrow_peak_of_the_limit_at_periapsis_counts`
+- a Hill radius that equals the surface radius at a point of the orbit: `test_a_hill_radius_below_the_surface_bends_the_limit`
+- a limit that does not act: `test_an_idle_limit_is_the_loss_at_which_it_starts_to_act`
 
 ??? info "Test details"
     - Reference: integral over the eccentric anomaly with 4 Gauss-Legendre nodes in each of 400 intervals, split where the transfer opens or closes.

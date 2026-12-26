@@ -60,9 +60,9 @@ where $\sigma_\mathrm{C}$ is the mixture cross section of the [collisionality sw
 
 ### Energy
 
-The closed form follows from the gas alone. Like the source, it assumes that the outflow does not change the temperature of the gas, and it does not model the heating that this needs. At each point of the orbit the dispatcher therefore takes the smaller of Eq. (4) and the [energy limit](energy_limit.md) $\dot{M}_\mathrm{max}(d)$ at that separation $d$. With `bolometric_limit = False` it does not apply the limit. The limit is the largest rate that star and interior can pay for. The density at L1 in Eq. (6) belongs to this smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
+The closed form follows from the gas alone. Like the source, it assumes that the outflow does not change the temperature of the gas, and it does not model the heating that this needs. The [energy limit](energy_limit.md) $\dot{M}_\mathrm{max}(d)$ is the largest rate that star and interior can pay for at the separation $d$. At each point of the orbit the dispatcher takes the smaller of this limit and Eq. (4). With `bolometric_limit = False` it does not apply the limit. The density at L1 in Eq. (6) belongs to the smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
 
-The [results reference](../../Reference/results.md) names the diagnostics with the lift power of the transfer. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
+The [results reference](../../Reference/results.md) documents `power_lift_W` and `power_lift_full_orbit_W`, the lift power of the competed flow and of the closed form. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
 
 ### The orbit average
 
@@ -76,24 +76,25 @@ The applicable arc usually surrounds periapsis, because the distance to L1 grows
 
 ### How the orbit integral is calculated
 
-How does the code average a rate that jumps and bends along the orbit? It splits half an orbit at these places and integrates each part on its own. A part with a narrow peak is split further.
+How does the code average a rate that jumps and bends along the orbit? It splits half an orbit at these places and integrates each part on its own.
 
-**Finding the switches.** The rate jumps to 0 where the transfer closes. It bends where the energy limit starts to act or where the planet fills its lobe. The code looks at 33 points of half an orbit, periapsis and apoapsis included. They are closer together near periapsis. At each point it answers these yes or no questions:
+**Finding the switches.** The rate jumps to 0 where the transfer closes. It bends where the energy limit starts to act or where the planet fills its lobe. The code looks at 33 points of half an orbit, periapsis and apoapsis included, closer together near periapsis ([API reference](../../Reference/api/nozzle.md)). At each point it asks:
 
 - Does the transfer apply, does the limit lower the rate, and does the planet fill its lobe?
 - Does the gas need power from outside, is its lift above its heat, and does the Hill radius lie above the surface?
-- Does the power of star and interior, or of the interior alone, fall short of the closed form?
+- Is the limit from star and interior, or from the interior alone, below the closed form?
 
 Where an answer differs between 2 neighbouring points, bisection finds the switch.
 
-**Integrating the parts.** The switches split the half orbit into parts, and each part gets 12 Gauss-Legendre nodes. If no answer changes, the code also sums over every second point. If this sum agrees with the sum over all 33 points to 0.3%, the 33 points give the integral by the trapezoidal rule. If not, the half orbit is 1 part.
+**Integrating the parts.** Each part between switches gets 12 Gauss-Legendre nodes. If no answer changes, the code applies the trapezoidal rule to all 33 points and to every second point. It does this for the time and for each averaged rate and power. If all pairs agree to 0.3%, the 33 points give the integral. If not, the half orbit is 1 part.
 
-**Narrow peaks.** The energy limit goes to infinity where the heat of the gas starts to pay for its lift and speed. The rate can then have a narrow peak at the end of a part. The code compares the polynomial through the 12 nodes with the rate at both ends of the part and at each of the 33 points inside it. Where they differ too much, it splits the part and tries again.
+**Narrow peaks.** The energy limit goes to infinity where the heat of the gas starts to pay for its lift and speed. The rate can then have a narrow peak at the end of a part. The code compares the polynomial through the 12 nodes with the rate at both ends of the part and at the 33 points inside it. Where they differ too much, it splits the part.
 
 ### Where the orbit mean is less accurate
 
 - A transfer around periapsis is found however short it is. An arc away from periapsis that is shorter than 1 step between the 33 points can be missed.
 - The temperature is linear between 2 levels of the column, so the rate also bends where the gas at L1 passes a level. The code does not look for these points. A steep step in temperature between 2 levels makes the mean less accurate.
+- If the limit acts nowhere, `rate_limit_kg_s` rests on the smallest limit over gas flow of all points that the code has looked at. A temperature that rises and falls with height can have its smallest value between them. The reported limit is then too high, by several percent for a warm layer of 10 K where the heat of the gas pays for almost all of the lift. The rate does not depend on it.
 
 **Where this is checked.** [The transfer on an eccentric orbit is the mean in time](../../Validation/nozzle.md#the-transfer-on-an-eccentric-orbit-is-the-mean-in-time) shows the error up to an eccentricity of 0.8.
 

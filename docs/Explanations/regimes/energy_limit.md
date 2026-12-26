@@ -78,9 +78,9 @@ $$
 
 ### How the mean is calculated
 
-The gas flow of boil-off is 1 value for the whole orbit, and its limit only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow sets the rate from periapsis up to at most 1 point, and the limit sets it beyond that point. The dispatcher splits the integral at this point, where there is one. It also splits it where the limit of the interior alone starts to act, where the lift starts to pass the heat of the gas, where $q$ passes 0, and where the Hill radius equals the radius of the surface.
+The gas flow of boil-off is 1 value for the whole orbit, and its limit only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow sets the rate from periapsis up to at most 1 point, and the limit sets it beyond that point. The dispatcher splits the integral at this point, where there is one. It also splits it where the limit of the interior alone starts to act, where the lift starts to pass the heat of the gas, where $q$ passes 0, and where the Hill radius equals the surface radius $R_\mathrm{p}$.
 
-The steps of the integral are very short at the start of each part and grow outwards. So they follow the narrow peak of the limit that a $q$ close to 0 gives there.
+If $q$ is close to 0 at periapsis, the limit has a narrow peak there. The panels of the integral are very short at the start of each part and grow outwards, so they follow this peak.
 
 The transfer through L1 has [its own integral](roche.md#how-the-orbit-integral-is-calculated), because its gas flow changes along the orbit and can stop. It also takes the smaller rate at each point before the mean.
 
@@ -88,10 +88,12 @@ The transfer through L1 has [its own integral](roche.md#how-the-orbit-integral-i
 
 `diagnostics['energy']` holds the budget of both rates, `boiloff` and `nozzle` (the transfer through L1), for the whole orbit. Each has a limit, `rate_limit_kg_s`.
 
-The rules below hold with `bolometric_limit` on or off.
+The rules below give `rate_limit_kg_s`. They hold with `bolometric_limit` on or off.
 
-- If the limit is below the gas flow anywhere on the part of the orbit that loses gas, the entry is the mean in time of the smaller of the 2, Eq. (4) for boil-off. With `bolometric_limit` on, the rate of that branch then equals it.
-- If the limit is below the gas flow nowhere, the entry for boil-off is the limit at apoapsis, the smallest one of the orbit. For the transfer through L1 it is the rate at which the limit would start to act, if the gas flow grew by the same factor everywhere. If the transfer applies nowhere, it is the smallest limit.
+- If the limit is below the gas flow anywhere on the part of the orbit that loses gas, the entry is a mean in time over the whole orbit. It is the mean of the smaller of the 2, Eq. (4) for boil-off, with 0 where the transfer does not apply. With `bolometric_limit` on, the rate of that branch then equals it.
+- If the limit is nowhere below the gas flow, the entry for boil-off is the limit at apoapsis, the smallest one of the orbit.
+- For the transfer through L1 in this case, it is the rate at which the limit would start to act, if the gas flow grew by the same factor everywhere.
+- If the transfer applies nowhere, it is the smallest limit of the orbit.
 
 An entry can also be infinite. The [results reference](../../Reference/results.md#the-energy-group-on-an-eccentric-orbit) gives the exact rules.
 
