@@ -60,35 +60,42 @@ where $\sigma_\mathrm{C}$ is the mixture cross section of the [collisionality sw
 
 ### Energy
 
-The closed form follows from the gas alone. Like the source, it assumes that the outflow does not change the temperature of the gas, and it does not model the heating that this needs. At each point $\dot{M}_\mathrm{L1}(d)$ is therefore the closed form or the [energy limit](energy_limit.md) at that separation, whichever is smaller. The limit is the largest rate that star and interior can pay for. The density at L1 in Eq. (6) belongs to this smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
+The closed form follows from the gas alone. Like the source, it assumes that the outflow does not change the temperature of the gas, and it does not model the heating that this needs. At each point of the orbit the dispatcher therefore takes the smaller of Eq. (4) and the [energy limit](energy_limit.md) $\dot{M}_\mathrm{max}(d)$ at that separation $d$. With `bolometric_limit = False` it does not apply the limit. The limit is the largest rate that star and interior can pay for. The density at L1 in Eq. (6) belongs to this smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
 
-The diagnostics keep the average of the closed form (`rate_full_orbit_kg_s`) and 2 powers: `power_lift_W` lifts the competed flow over the barrier and accelerates it to the sound speed, and `power_lift_full_orbit_W` does the same for the closed form. Both are computed whether or not the transfer won, so a state where it lost still shows what it would have cost. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
+The [results reference](../../Reference/results.md) names the diagnostics with the lift power of the transfer. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
 
 ### The orbit average
 
 The source treats a circular, synchronously rotating planet and has no eccentric formulation. Each point of the orbit is therefore evaluated with the circular formula at its own separation $d(E) = a (1 - e \cos E)$, $E$ being the eccentric anomaly, and the result is averaged in time, with Kepler's $\mathrm{d}t \propto (1 - e \cos E)\, \mathrm{d}E$, over the arc where the transfer applies:
 
-$$\langle \dot{M}_\mathrm{L1} \rangle \;=\; \frac{1}{\pi} \int_0^\pi (1 - e \cos E)\; \chi(E)\; \dot{M}_\mathrm{L1}\!\left(d(E)\right) \mathrm{d}E \tag{7}$$
+$$\langle \dot{M}_\mathrm{L1} \rangle \;=\; \frac{1}{\pi} \int_0^\pi (1 - e \cos E)\; \chi(E)\; \min\!\left[\dot{M}_\mathrm{L1}(d),\, \dot{M}_\mathrm{max}(d)\right] \mathrm{d}E \tag{7}$$
 
-Here $\dot{M}_\mathrm{L1}(d)$ is the smaller of Eq. (4) and the energy limit, as [Energy](#energy) sets out. Half an orbit is enough, because both halves have the same separations. The weight $1 - e \cos E$ turns equal steps in eccentric anomaly into equal steps in time, so a point near apoapsis, where the planet moves slowly, counts for more. $\chi$ is 1 where Eqs. (5) and (6) hold and 0 elsewhere. On a circular orbit the average is the instantaneous rate.
+Here $\dot{M}_\mathrm{L1}$ is Eq. (4) and $\dot{M}_\mathrm{max}$ the limit of [Energy](#energy). Without a limit the integrand holds Eq. (4) alone. Half an orbit is enough, because both halves have the same separations. The weight $1 - e \cos E$ turns equal steps in eccentric anomaly into equal steps in time, so a point near apoapsis, where the planet moves slowly, counts for more. $\chi$ is 1 where Eqs. (5) and (6) hold and 0 elsewhere. On a circular orbit the average is the instantaneous rate.
 
-The applicable arc usually surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result. The diagnostics also keep the average of Eq. (4) alone, without $\chi$ and without the energy limit, so it stays comparable with the source's published values.
+The applicable arc usually surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result. The diagnostics also keep the average of Eq. (4) alone, without $\chi$ and without the energy limit (`rate_full_orbit_kg_s`), so it stays comparable with the source's published values.
 
 ### How the orbit integral is calculated
 
-The rate jumps to 0 where the transfer closes. It bends where the energy limit starts to act or where the planet fills its lobe. The code looks at 33 points of half an orbit, periapsis and apoapsis included. At each point it answers these yes or no questions:
+How does the code average a rate that jumps and bends along the orbit? It splits half an orbit at these places and integrates each part on its own. A part with a narrow peak is split further.
+
+**Finding the switches.** The rate jumps to 0 where the transfer closes. It bends where the energy limit starts to act or where the planet fills its lobe. The code looks at 33 points of half an orbit, periapsis and apoapsis included. They are closer together near periapsis. At each point it answers these yes or no questions:
 
 - Does the transfer apply, does the limit lower the rate, and does the planet fill its lobe?
-- Does the gas need power from outside?
+- Does the gas need power from outside, is its lift above its heat, and does the Hill radius lie above the surface?
 - Does the power of star and interior, or of the interior alone, fall short of the closed form?
 
-Where an answer differs between 2 points, bisection finds the switch. Each part between 2 switches gets 12 Gauss-Legendre nodes. If no answer changes, the 33 points give the integral by the trapezoidal rule.
+Where an answer differs between 2 neighbouring points, bisection finds the switch.
 
-**Narrow peaks.** Where the heat of the gas starts to pay for the lift, the energy limit goes to infinity, and the rate can have a narrow peak at the end of a part. The code compares the rate at this end with the polynomial through the 12 nodes. If they differ too much, it splits the part close to the end and tries again.
+**Integrating the parts.** The switches split the half orbit into parts, and each part gets 12 Gauss-Legendre nodes. If no answer changes, the code also sums over every second point. If this sum agrees with the sum over all 33 points to 0.3%, the 33 points give the integral by the trapezoidal rule. If not, the half orbit is 1 part.
 
-The 33 points have equal steps in the angle $s$ with $\tan(s/2) = [(1 + e)/(1 - e)]^{1/4} \tan(E/2)$. This angle lies between $E$ and the true anomaly, so the points are closer together near periapsis.
+**Narrow peaks.** The energy limit goes to infinity where the heat of the gas starts to pay for its lift and speed. The rate can then have a narrow peak at the end of a part. The code compares the polynomial through the 12 nodes with the rate at both ends of the part and at each of the 33 points inside it. Where they differ too much, it splits the part and tries again.
 
-**Limits.** A transfer around periapsis is found however short it is. An arc away from periapsis that is shorter than 1 of the 32 steps can be missed. The temperature is linear between 2 levels of the column, so the rate also bends where the gas at L1 passes a level. The nodes do not know these points, so a column with a steep step in temperature has a less accurate mean, above all of the powers. The [validation page](../../Validation/nozzle.md#the-transfer-on-an-eccentric-orbit-is-the-mean-in-time) shows the error against the eccentricity.
+### Where the orbit mean is less accurate
+
+- A transfer around periapsis is found however short it is. An arc away from periapsis that is shorter than 1 step between the 33 points can be missed.
+- The temperature is linear between 2 levels of the column, so the rate also bends where the gas at L1 passes a level. The code does not look for these points. A steep step in temperature between 2 levels makes the mean less accurate.
+
+**Where this is checked.** [The transfer on an eccentric orbit is the mean in time](../../Validation/nozzle.md#the-transfer-on-an-eccentric-orbit-is-the-mean-in-time) shows the error up to an eccentricity of 0.8.
 
 ## The Roche screen
 

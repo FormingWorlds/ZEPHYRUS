@@ -137,7 +137,7 @@ For `nozzle` the gas flow changes along the orbit, and only the part where the t
 | The heat of the gas pays for everything on all of this part | infinite |
 | The transfer applies nowhere | the smallest limit of the orbit |
 
-`rate_interior_kg_s` again follows the same rule with the power of the interior alone. With `bolometric_limit` on, the `rate_kg_s` of a branch, in `bolometric` or `nozzle`, is not above its `rate_limit_kg_s`. With the setting off, it is above where the loss is too fast somewhere on the orbit. The dispatched rate can be above both entries if another branch wins.
+`rate_interior_kg_s` again follows the same rule with the power of the interior alone. With `bolometric_limit` on, the `rate_kg_s` of a branch, in `bolometric` or `nozzle`, is not above its `rate_limit_kg_s` in `energy` (`boiloff` or `nozzle`). With the setting off, `rate_kg_s` is above this limit if the loss is too fast somewhere on the orbit. The dispatched rate can be above both entries if another branch wins.
 
 `power_needed_W` and `power_available_W` are means over the part of the orbit that loses gas. For `boiloff` this is the whole orbit. If no gas crosses L1, `power_needed_W` of `nozzle` is 0 and `power_available_W` is the mean over the whole orbit. Their ratio is finite if star or interior give any power. A ratio above 1 means that the loss needs more power than there is. [A ratio below 1 can hide a loss that is too fast on a part of the orbit](../Explanations/regimes/energy_limit.md#does-the-loss-need-more-power-than-there-is).
 
