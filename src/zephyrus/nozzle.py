@@ -409,7 +409,7 @@ def nozzle_candidate(
         geometry (lobe radius, both potentials, the applied exponent, the
         nozzle area, ``saturated``) at periapsis; the applicable and saturated
         orbit fractions, and the fraction on which ``rate_limit`` lowers the
-        applicable flow; the periapsis and apoapsis rates of the closed form;
+        applicable flow or ends it; the periapsis and apoapsis rates of the closed form;
         the temperature, mean particle mass, sound speed, sonic radius,
         density, Gaussian width, and Knudsen number of the flow at L1 at
         periapsis (``T_K``, ``mu_kg``, ``v_th``, ``R_sonic``, ``n_L1_m3``,
@@ -453,16 +453,18 @@ def nozzle_candidate(
         w_sum += w
         rate_sum += w * st['rate']
         power_sum += w * (st['rate'] * st['heat'])
-        # Off the applicable arc, which surrounds periapsis because the L1
-        # distance grows with separation, the gas chokes at its own sonic
-        # surface first and the nozzle carries nothing.
-        is_open = st['R_sonic'] >= st['R_L1'] and _collisional(st, kn_crit)
+        # Where the sonic surface lies inside L1, or the gas at L1 is no fluid,
+        # the nozzle carries nothing.
+        sonic = st['R_sonic'] >= st['R_L1']
+        is_open = sonic and _collisional(st, kn_crit)
+        if sonic and st['flow'] < st['rate']:
+            # The limit counts also where it leaves too little gas for a fluid.
+            limited_sum += w * _collisional(st | {'flow': st['rate']}, kn_crit)
         phases.append((w, sep, st['T'], st['v_th'], st['flow'] if is_open else None))
         if is_open:
             duty_rate_sum += w * st['flow']
             duty_power_sum += w * (st['flow'] * st['heat'])
             applicable_sum += w
-            limited_sum += w * (st['flow'] < st['rate'])
         if st['saturated']:
             saturated_sum += w
 
