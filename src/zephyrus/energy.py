@@ -268,20 +268,20 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
         raise ValueError(f'need an eccentricity below 1 and a flow of at least 0: {e}, {flow}')
     if e == 0.0:
         return budget_at(1.0)
-    far = budget_at(1.0 + e)
 
     def at(E):
         """Budget at the eccentric anomaly E, in a form that is exact near periapsis."""
         x = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
         return x, budget_at(x)
 
+    (_, near), (_, far) = at(0.0), at(math.pi)
     breaks = {0.0, math.pi}
     for changed in (
         lambda budget: budget['rate_limit_kg_s'] < flow,
         lambda budget: budget['rate_interior_kg_s'] < flow,
         lambda budget: budget['lift_J_kg'] > budget['heat_J_kg'],
     ):
-        if changed(far) and not changed(at(0.0)[1]):
+        if changed(far) and not changed(near):
             breaks.add(bisect(lambda E: changed(at(E)[1]) - 0.5, 0.0, math.pi, xtol=1e-14))
 
     nodes, weights = np.polynomial.legendre.leggauss(12)
