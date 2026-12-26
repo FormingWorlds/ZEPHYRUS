@@ -7,9 +7,11 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import numpy as np
-from scipy.optimize import brentq
+from scipy.integrate import quad
+from scipy.optimize import bisect, brentq
 
 from zephyrus.constants import G, kb
 from zephyrus.profiles import Profile
@@ -229,6 +231,51 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> tuple[dict, fl
         mean['rate_limit_kg_s'] = ceiling if limited else math.inf
         mean['rate_interior_kg_s'] = interior if limited else math.inf
     return mean, ceiling
+
+
+def orbit_limit(limit: Callable, flow: float, e: float) -> tuple[float, float]:
+    """Energy limit of a gas flow that is the same along the whole orbit.
+
+    Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers the
+    flow on 1 part of the orbit, around apoapsis. The mean in time is an integral over the
+    eccentric anomaly E with ``dt`` proportional to ``(1 - e cos E) dE``. It is split
+    where that part begins: a need close to 0 at periapsis gives the limit a narrow
+    peak, which evenly spaced phases miss.
+
+    Parameters
+    ----------
+    limit : callable
+        Largest rate [kg s^-1] that the power pays for at a separation in units of the
+        semi-major axis. It must not rise with the separation.
+    flow : float
+        Rate that the gas alone sets [kg s^-1].
+    e : float
+        Eccentricity.
+
+    Returns
+    -------
+    (rate, paid)
+        ``rate`` [kg s^-1] is the mean in time of the smaller of flow and limit. ``paid``
+        [kg s^-1] is the same if the limit lowers the flow anywhere, and else the limit at
+        apoapsis, the smallest one of the orbit.
+    """
+    smallest = limit(1.0 + e)
+    if e == 0.0 or smallest >= flow:
+        return min(flow, smallest), smallest
+
+    def separation(E):
+        return 1.0 - e * math.cos(E)
+
+    def lowered(E):
+        return limit(separation(E)) < flow
+
+    def integrand(E):
+        return separation(E) * min(flow, limit(separation(E)))
+
+    edge = 0.0 if lowered(0.0) else bisect(lambda E: lowered(E) - 0.5, 0.0, math.pi)
+    rest, _ = quad(integrand, edge, math.pi, epsabs=0.0, epsrel=1e-6, limit=200)
+    mean = min(flow, (flow * (edge - e * math.sin(edge)) + rest) / math.pi)
+    return mean, mean
 
 
 def check_rate(rate: float, ceiling: float) -> None:
