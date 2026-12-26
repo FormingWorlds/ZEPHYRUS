@@ -148,6 +148,42 @@ def test_the_phases_follow_kepler(e):
         assert near == pytest.approx((E - e * math.sin(E)) / math.pi, rel=2e-3)
 
 
+@pytest.mark.parametrize('centre, width', [(0.5, 1e-8), (0.9, 1e-3), (1.1, 1e-3), (1.5, 1e-8)])
+@pytest.mark.parametrize('scale', [1.0, 1e35])
+def test_a_peak_of_a_rate_is_found_between_the_steps(centre, width, scale):
+    """A narrow peak at an end of the orbit, or one that touches a step inside it, has its mean.
+
+    ``scale`` sets the size of a second, smooth rate. It must not send the search to the wrong end. Reference: the
+    integral over the separation x, with ``x dE = x dx / (e sin E)``.
+    """
+    e = 0.5
+    if abs(centre - 1.0) < 0.4:  # put the peak on a step
+        steps = np.linspace(0.0, math.pi, 33)
+        near = math.sqrt((1.0 + e) / (1.0 - e)) * np.cos(0.5 * steps) ** 2
+        x = 1.0 - e + 2.0 * e * np.sin(0.5 * steps) ** 2 / (near + np.sin(0.5 * steps) ** 2)
+        centre = x[np.argmin(np.abs(x - centre))]
+
+    def peak(x):
+        return math.exp(-(((x - centre) / width) ** 2))
+
+    state = mock.Mock(side_effect=lambda x: x)
+    phases = orbit_phases(state, lambda x: (), e, lambda x: (peak(x), scale * (x - 0.5) ** 6))
+    assert state.call_count < 500
+    mean = math.fsum(w * peak(x) for w, x, _ in phases) / math.fsum(w for w, *_ in phases)
+    # With x = centre +- u^2 at an end of the orbit the integrand is smooth, inside with u.
+    u = np.linspace(0.0 if centre in (0.5, 1.5) else -6.0, 6.0, 4001)
+    if centre in (0.5, 1.5):
+        x = centre + (1.0 - centre) / 0.5 * width * u**2
+        dx, sine = 2.0 * width * u, np.sqrt(width * np.abs(2.0 * e - width * u**2)) * u / e
+        speed = np.divide(dx, e * sine, out=np.full_like(u, 0.0), where=u > 0.0)
+        speed[0] = speed[1]
+    else:
+        x = centre + width * u
+        speed = width / np.sqrt(e**2 - (1.0 - x) ** 2)
+    shape = np.exp(-(((x - centre) / width) ** 2))
+    assert mean == pytest.approx(np.trapezoid(shape * x * speed, u) / math.pi, rel=2e-2)
+
+
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
 def test_an_open_orbit_has_no_phases(e):
     """A time over the orbit needs a closed orbit. A NaN is refused too."""
@@ -228,6 +264,72 @@ def test_a_narrow_peak_of_the_limit_at_periapsis_counts(shift, limited):
     assert res.rate_branch == 'roche_overflow'
     limit = res.diagnostics['energy']['nozzle']['rate_limit_kg_s']
     assert limit == pytest.approx(mean, rel=2e-3)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('limited', [True, False], ids=['limited', 'free'])
+@pytest.mark.parametrize(
+    'state',
+    [
+        (0.11, 3.0, 1.4, 'H2O', 1e8, 1191.612499, 1100.0, 0.5, 0.00368440945, 1.0, 0.0),
+        (0.48, 3.0, 1.4, 'H2O', 1e8, 1191.666125, 1100.0, 0.5, 0.00281185336, 0.01, 0.0),
+    ],
+    ids=['no other switch', 'open near periapsis'],
+)
+def test_a_hill_radius_below_the_surface_bends_the_limit(state, limited):
+    """Gas that starts beyond the Hill radius needs no lift, so the limit bends at this distance.
+
+    The heat of the gas pays for almost all of the speed at L1, so the bend is strong. The Hill
+    radius equals the surface radius at 1 distance on each of these orbits. A mean without a
+    split there is wrong by 2 to 3 percent.
+    """
+    inp = _planet(*state)
+    hill = (
+        np.array([1.0 - inp.e, 1.0 + inp.e]) * inp.a * (inp.M_p / (3.0 * inp.M_star)) ** (1 / 3)
+    )
+    assert hill[0] < inp.R_p < hill[1]
+    res, circular = _dispatched(inp)
+    mean = _mean_in_time(circular, inp.a, inp.e)
+    if not limited:
+        settings = dataclasses.replace(inp.settings, bolometric_limit=False)
+        res = dispatch(dataclasses.replace(inp, settings=settings))
+    assert res.rate_branch == 'roche_overflow'
+    limit = res.diagnostics['energy']['nozzle']['rate_limit_kg_s']
+    assert limit == pytest.approx(mean, rel=3e-3)
+
+
+@pytest.mark.physics_invariant
+def test_the_rate_of_a_closed_transfer_has_its_mean():
+    """The closed form is averaged over the whole orbit, also where the gas at L1 is no fluid.
+
+    It falls by many decades from periapsis to apoapsis here. 33 equal steps are wrong by 7 percent.
+    """
+    inp = _planet(0.76, 4.47, 1.57, 'H2O', 1e7, 995.0, 549.0, 1.19, 0.0322, 278340.0, 100.0)
+    with mock.patch.object(dispatcher.nz, 'nozzle_candidate', wraps=nozzle_candidate) as spy:
+        noz = dispatch(inp).diagnostics['nozzle']
+    (M_p, M_star, _, _), gas = spy.call_args_list[0]
+
+    def full(d):
+        return nozzle_candidate(M_p, M_star, d, 0.0, **gas)[0]
+
+    assert noz['applicable'] is False and noz['rate_applicable_kg_s'] == 0.0
+    mean = _mean_in_time(full, inp.a, inp.e)
+    assert 0.0 < noz['rate_full_orbit_kg_s'] == pytest.approx(mean, rel=3e-3, abs=0.0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gap', [0.1, 1e-4, 1e-6, 1e-8, 1e-10])
+def test_the_starlight_of_a_nearly_open_orbit_has_its_mean(gap):
+    """The mean light is the given one at each eccentricity e = 1 - ``gap``, for a closed transfer.
+
+    The gas takes up the light on the disc of the planet, because it has no heat for a lift. Almost
+    all light falls close to periapsis, in a small part of the time.
+    """
+    e = 1.0 - gap
+    inp = _planet(e, 3.0, 1.4, 'H2O', 1e8, 1000.0, 1000.0, 0.5, 0.02 / gap, 1.0, 0.0)
+    budget = dispatch(inp).diagnostics['energy']['nozzle']
+    assert budget['power_needed_W'] == 0.0
+    assert budget['power_available_W'] == pytest.approx(math.pi * inp.R_p**2, rel=1e-2)
 
 
 @pytest.mark.physics_invariant
