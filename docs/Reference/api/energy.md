@@ -10,5 +10,6 @@
         - gas_heat
         - lift
         - orbit_mean
+        - orbit_budget
         - check_rate
       show_source: true

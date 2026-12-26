@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from itertools import pairwise
 
 import numpy as np
-from scipy.integrate import quad
 from scipy.optimize import bisect, brentq
 
 from zephyrus.constants import G, kb
@@ -233,49 +233,71 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> tuple[dict, fl
     return mean, ceiling
 
 
-def orbit_limit(limit: Callable, flow: float, e: float) -> tuple[float, float]:
-    """Energy limit of a gas flow that is the same along the whole orbit.
+def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
+    """Mean over an orbit of the budget of a gas flow that is the same along the whole orbit.
 
-    Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers the
-    flow on 1 part of the orbit, around apoapsis. The mean in time is an integral over the
-    eccentric anomaly E with ``dt`` proportional to ``(1 - e cos E) dE``. It is split
-    where that part begins: a need close to 0 at periapsis gives the limit a narrow
-    peak, which evenly spaced phases miss.
+    Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers
+    the flow around apoapsis first. The mean in time is an integral over the eccentric anomaly
+    E with ``dt`` proportional to ``(1 - e cos E) dE``. It is split where the limit or the one
+    of the interior starts to act, and where the lift starts to pass the heat of the gas. From
+    the start of each part the panels grow by a factor of 4, with 12 Gauss-Legendre nodes each.
+    They follow the narrow peak of the limit at periapsis that a need close to 0 there gives.
 
     Parameters
     ----------
-    limit : callable
-        Largest rate [kg s^-1] that the power pays for at a separation in units of the
-        semi-major axis. It must not rise with the separation.
+    budget_at : callable
+        Budget of :func:`outflow_limit` at a separation in units of the semi-major axis. Its
+        limits must not rise with the separation, and its lift must not fall.
     flow : float
-        Rate that the gas alone sets [kg s^-1].
+        Rate without the energy limit [kg s^-1].
     e : float
         Eccentricity.
 
     Returns
     -------
-    (rate, paid)
-        ``rate`` [kg s^-1] is the mean in time of the smaller of flow and limit. ``paid``
-        [kg s^-1] is the same if the limit lowers the flow anywhere, and else the limit at
-        apoapsis, the smallest one of the orbit.
+    dict
+        The mean of each entry. The 2 rates are the mean of the smaller of flow and limit if
+        the limit lowers the flow anywhere, and else the limit at apoapsis, the smallest one.
+
+    Raises
+    ------
+    ValueError
+        If ``e`` lies outside [0, 1) or ``flow`` is negative or NaN.
     """
-    smallest = limit(1.0 + e)
-    if e == 0.0 or smallest >= flow:
-        return min(flow, smallest), smallest
+    if not (0.0 <= e < 1.0 and flow >= 0.0):
+        raise ValueError(f'need an eccentricity below 1 and a flow of at least 0: {e}, {flow}')
+    if e == 0.0:
+        return budget_at(1.0)
+    far = budget_at(1.0 + e)
 
-    def separation(E):
-        return 1.0 - e * math.cos(E)
+    def at(E):
+        """Budget at the eccentric anomaly E, in a form that is exact near periapsis."""
+        x = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
+        return x, budget_at(x)
 
-    def lowered(E):
-        return limit(separation(E)) < flow
+    breaks = {0.0, math.pi}
+    for changed in (
+        lambda budget: budget['rate_limit_kg_s'] < flow,
+        lambda budget: budget['rate_interior_kg_s'] < flow,
+        lambda budget: budget['lift_J_kg'] > budget['heat_J_kg'],
+    ):
+        if changed(far) and not changed(at(0.0)[1]):
+            breaks.add(bisect(lambda E: changed(at(E)[1]) - 0.5, 0.0, math.pi, xtol=1e-14))
 
-    def integrand(E):
-        return separation(E) * min(flow, limit(separation(E)))
-
-    edge = 0.0 if lowered(0.0) else bisect(lambda E: lowered(E) - 0.5, 0.0, math.pi)
-    rest, _ = quad(integrand, edge, math.pi, epsabs=0.0, epsrel=1e-6, limit=200)
-    mean = min(flow, (flow * (edge - e * math.sin(edge)) + rest) / math.pi)
-    return mean, mean
+    nodes, weights = np.polynomial.legendre.leggauss(12)
+    phases = []
+    for start, stop in pairwise(sorted(breaks)):
+        edges = start + (stop - start) * np.append(0.0, 4.0 ** np.arange(-17, 1))
+        for low, high in pairwise(edges):
+            for node, weight in zip(nodes, weights, strict=True):
+                x, budget = at(0.5 * (low + high + (high - low) * node))
+                phases.append((weight * (high - low) * x, budget))
+    total = math.fsum(w for w, _ in phases)
+    mean = {key: math.fsum(w * b[key] for w, b in phases) / total for key in far}
+    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+        held = math.fsum(w * min(flow, b[key]) for w, b in phases) / total
+        mean[key] = far[key] if far[key] >= flow else min(flow, held)
+    return mean
 
 
 def check_rate(rate: float, ceiling: float) -> None:

@@ -670,7 +670,7 @@ BARE = dict(T_base=1500.0, F_int=0.0, settings=DispatchSettings(tidal=False))
 
 
 def _mean_loss(inp, gas, **column):
-    """Mean over the orbit of the smaller of gas flow and first law [kg/s], and time at the limit.
+    """Mean over the orbit of the smaller of gas flow and first law [kg/s], and time at the law.
 
     A sum over half an orbit in ``s`` with the eccentric anomaly ``E = pi s^3``, so that the
     steps are short near periapsis. Kepler gives the weight ``(1 - e cos E) dE`` of the time.
@@ -762,8 +762,12 @@ def test_without_a_tide_the_mean_over_the_orbit_has_a_closed_form(e):
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     'state',
-    [BARE | dict(e=0.3, a=0.08 * au2m, F_bol=1e8, F_int=1e3), dict(e=0.3, T_base=4500.0)],
-    ids=['light pays', 'heat pays'],
+    [
+        BARE | dict(e=0.3, a=0.08 * au2m, F_bol=1e8, F_int=1e3),
+        dict(a=3.0 * TIDE, e=0.3, T_base=1500.0, F_int=1e7),
+        dict(e=0.3, T_base=4500.0),
+    ],
+    ids=['light pays', 'interior pays', 'heat pays'],
 )
 def test_an_eccentric_wind_below_its_limit_keeps_the_gas_flow(state):
     """Where star and interior pay for more than the gas flow on the whole orbit, nothing changes.
@@ -777,11 +781,14 @@ def test_an_eccentric_wind_below_its_limit_keeps_the_gas_flow(state):
     assert res.rate_branch == 'boiloff' and 'energy_limited' not in res.flags
     assert res.mdot == min(wind['mdot_parker'], wind['mdot_bondi'])
     assert wind['binding_cap'] != 'energy'
-    law, need = _first_law(_at_distance(inp, inp.a * (1.0 + inp.e)), wind['T_wind'])
-    smallest = law if need > 0.0 else math.inf
-    assert smallest > res.mdot
-    assert budget['rate_limit_kg_s'] == pytest.approx(smallest, rel=1e-6)
-    assert math.isinf(budget['rate_interior_kg_s']) == (need <= 0.0)
+    apoapsis = _at_distance(inp, inp.a * (1.0 + inp.e))
+    column = dict(T_out=wind['T_wind'], r_photo=res.diagnostics['nozzle']['r_launch'])
+    law, need = _first_law(apoapsis, **column)
+    interior, _ = _first_law(apoapsis, F_bol=0.0, **column)
+    assert need <= 0.0 or law > res.mdot
+    for key, smallest in (('rate_limit_kg_s', law), ('rate_interior_kg_s', interior)):
+        expected = smallest if need > 0.0 else math.inf
+        assert budget[key] == pytest.approx(expected, rel=1e-6)
 
 
 @pytest.mark.physics_invariant
@@ -828,6 +835,22 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
         assert below * (1.0 - 1e-12) <= budget['rate_limit_kg_s'] <= flow
         assert budget['rate_interior_kg_s'] == pytest.approx(0.5 * flow, rel=1e-12)
         assert budget['need_J_kg'] == pytest.approx(1.0, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    'flow, e', [(1.0, 1.0), (1.0, -0.1), (1.0, math.nan), (-1.0, 0.5), (math.nan, 0.5)]
+)
+def test_an_open_orbit_or_a_negative_flow_is_refused(flow, e):
+    """The mean needs a closed orbit and a flow of 0 or more, and a NaN is refused too."""
+
+    def budget_at(x):
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        return parts | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
+
+    with pytest.raises(ValueError, match='eccentricity below 1 and a flow of at least 0'):
+        en.orbit_budget(budget_at, flow, e)
+    limit = en.orbit_budget(budget_at, math.inf, 0.5)['rate_limit_kg_s']
+    assert limit == pytest.approx(1.0 / math.sqrt(0.75), rel=1e-9)
 
 
 @pytest.mark.physics_invariant
@@ -1139,7 +1162,7 @@ NO_TIDE |= dict(settings=DispatchSettings(tidal=False))
     'state, rate',
     [
         (dict(a=TIDE), 71860203630149.9),
-        (dict(a=TIDE, e=0.81), 61155526116201.85),
+        (dict(a=TIDE, e=0.81), 61155526118374.59),
         (NO_TIDE | dict(a=0.006 * au2m), 1834504482366.5535),
         (NO_TIDE | dict(a=au2m), 1834504482366.5535),
         (NO_TIDE | dict(a=0.006 * au2m, e=0.2), 1834504482366.5535),
@@ -1277,16 +1300,22 @@ def test_the_residual_wind_stops_at_the_smaller_of_its_2_caps():
     Gas that starts as cold as the outflow gives off no heat, so the speed of the gas
     comes on top of the lift. Without starlight the power at hand is then below the
     luminosity cap, and the flag names the cap that holds, also on an eccentric orbit.
+    The rate is the mean over the orbit of the smaller of this cap and the first law.
     """
     settings = DispatchSettings(residual_mode='luminosity_capped', lambda_crit=0.05)
     hot = dispatch(_state(settings=settings))
     assert hot.flags['luminosity_capped'] is True and 'energy_limited' not in hot.flags
     for e in (0.0, 0.3):
-        cold = dispatch(_state(settings=settings, T_surf=700.0 / 2**0.25, F_bol=0.0, e=e))
+        inp = _state(settings=settings, T_surf=700.0 / 2**0.25, F_bol=0.0, e=e)
+        cold = dispatch(inp)
         wind = cold.diagnostics['bolometric']
         assert cold.flags['bolometric_residual'] is True
         assert cold.flags['energy_limited'] is True and 'luminosity_capped' not in cold.flags
-        assert wind['binding_cap'] == 'energy' and cold.mdot < 0.99 * wind['mdot_luminosity']
+        cap = wind['mdot_luminosity']
+        assert wind['binding_cap'] == 'energy' and cold.mdot < 0.99 * cap
+        r_photo = cold.diagnostics['nozzle']['r_launch']
+        loss, _ = _mean_loss(inp, cap, T_out=wind['T_wind'], r_photo=r_photo, heat=0.0)
+        assert cold.mdot == pytest.approx(loss, rel=1e-4)
 
 
 def test_the_surface_temperature_defaults_to_the_lowest_level():

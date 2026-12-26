@@ -372,9 +372,15 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         k_tide=k_factor,
         residual_mode=st.residual_mode,
     )
-    held, bolo_budget = _boiloff_power(inputs, photo['r'], bolo)
-    if st.bolometric_limit and held < bolo_rate:
-        bolo_rate = held
+    # The rate without the limit is 1 value for the orbit; light and lift belong to each point.
+    bolo_budget = en.orbit_budget(
+        lambda x: _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], inputs.a * x),
+        bolo_rate,
+        inputs.e,
+    )
+    bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
+    if st.bolometric_limit and bolo_ceiling < bolo_rate:
+        bolo_rate = bolo_ceiling
         bolo.update(rate_kg_s=bolo_rate, binding_cap='energy')
         bolo['flags'].pop('luminosity_capped', None)
         bolo['flags']['energy_limited'] = True
@@ -768,7 +774,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     if tot > 0.0 and rate > 0.0 and abs(tot - rate) / rate > 1e-9:
         per_species = {el: v * rate / tot for el, v in per_species.items()}
     if st.bolometric_limit and winner in ('boiloff', 'residual', 'nozzle'):
-        en.check_rate(rate, nozzle_ceiling if winner == 'nozzle' else held)
+        en.check_rate(rate, nozzle_ceiling if winner == 'nozzle' else bolo_ceiling)
     return EscapeResult(
         regime=label,
         rate_branch=branch,
@@ -805,29 +811,6 @@ def _power_budget(
         c_s=c_s,
         tidal=inputs.settings.tidal,
     )
-
-
-def _boiloff_power(inputs: EscapeInputs, r_photo: float, bolo: dict) -> tuple[float, dict]:
-    """Rate of the boil-off candidate ``bolo`` under the energy limit, and its budget.
-
-    The rate [kg s^-1] is the mean over the orbit of the smaller of gas flow and limit. The
-    gas flow is 1 value for the orbit; light and Hill radius belong to each separation.
-    The budget holds means over the orbit, with the 2 rates of :func:`~zephyrus.energy.orbit_limit`.
-    """
-
-    @functools.cache
-    def budget_at(w):
-        """Power of star and interior at ``w`` semi-major axes from the star."""
-        return _power_budget(inputs, r_photo, bolo['T_wind'], bolo['c_s'], inputs.a * w)
-
-    nodes = nz.orbit_nodes(1.0, inputs.e)
-    budget, _ = en.orbit_mean([(w, budget_at(w), None) for w, _ in nodes])
-    held = {}
-    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
-        held[key], budget[key] = en.orbit_limit(
-            lambda w, key=key: budget_at(w)[key], bolo['rate_kg_s'], inputs.e
-        )
-    return held['rate_limit_kg_s'], budget
 
 
 def _nozzle_flags(noz: dict, e: float) -> dict:
