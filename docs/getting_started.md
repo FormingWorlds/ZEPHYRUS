@@ -7,15 +7,15 @@
 
 Here is the quickest path to getting started:
 
-1. **Install ZEPHYRUS**  
+1. **Install ZEPHYRUS**<br>
    Follow the installation steps and download necessary data. <br>
    → [Installation guide](How-to/installation.md)
 
-2. **Compute an energy-limited escape history**  
+2. **Compute an energy-limited escape history**<br>
    Follow the energy-limited rate (`EL_escape`) of a planet along the XUV history of its star. <br>
    → [First run](Tutorials/first_run.md)
 
-3. **Dispatch the escape regime**  
+3. **Dispatch the escape regime**<br>
    Give `zephyrus.dispatch` a planetary state. It selects one of six escape regimes and computes the bulk mass-loss rate and the rate of each element. <br>
    → [Dispatching a regime](Tutorials/dispatch.md)
 

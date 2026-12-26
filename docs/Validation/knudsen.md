@@ -10,7 +10,7 @@ This page tracks the `@pytest.mark.reference_pinned` tests that anchor `zephyrus
 
 ## Notes
 
-`test_laricchiuta_cross_sections_match_transcription_pins` holds the momentum-transfer cross sections of all 13 tabulated pairs to 1%, at values taken from the fit. A changed coefficient then fails even where no measurement exists.
+`test_laricchiuta_cross_sections_match_transcription_pins` holds the momentum-transfer cross sections of all 13 tabulated pairs to 1%, at values taken from the fit. A change fails the numerical comparison if it moves a checked value outside the tolerance. Smaller changes can pass. The pins check the transcription even where no measurement exists.
 
 `test_hydrogen_route_pins_and_temperature_dependence` holds two hydrogen cross sections to 2% and their $T^{-0.25}$ temperature dependence. The values are $\sigma(\mathrm{H_2}\text{-}\mathrm{H_2}) = 2.07 \times 10^{-19}\,\mathrm{m^2}$ at 300 K and $\sigma(\mathrm{H}\text{-}\mathrm{H}) = 6.4 \times 10^{-20}\,\mathrm{m^2}$ at $10^{4}$ K. Both come from Eq. (30) of Zahnle et al. (1990)[^cite-zahnle1990]. The H2-H2 diffusion coefficient is $b = 4.96 \times 10^{17}\, T^{0.75}\ \mathrm{cm^{-1}\,s^{-1}}$, from Table I of Zahnle & Kasting (1986)[^cite-zahnle1986]. For H-H it is multiplied by 1.91, the mean ratio of the H to H2 columns of that table.
 

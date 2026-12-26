@@ -114,7 +114,7 @@ It is evaluated on the disk of the energy-limited rate, so the two share one pho
 
 $$\epsilon_\mathrm{PL} \;=\; \frac{G M_\mathrm{p}\, K\, \mu_+ m_\mathrm{p}}{h\nu_0\, R_\mathrm{p}} \tag{9}$$
 
-is the fraction of a photon's energy that lifting one particle out of the well costs. The dispatcher reports it as `diagnostics['hydrodynamic']['efficiency_photon_limit']`. The photon limit is the smaller one when $\epsilon > \epsilon_\mathrm{PL}$, which happens on shallow wells ([measured below](#measured-behaviour)). The [limitations page](../limitations.md) explains why the count is an estimate rather than a bound.
+is the fraction of a photon's energy that lifting one particle out of the well costs. The dispatcher reports it as `diagnostics['hydrodynamic']['efficiency_photon_limit']`. For $\epsilon > \epsilon_\mathrm{PL}$ the photon rate lies below the energy-limited rate. It sets the XUV wind rate only if enabled and below the recombination rate too ([examples](#measured-behaviour)). The [limitations page](../limitations.md) explains why the count is an estimate rather than a bound.
 
 ## The hydrodynamic candidate
 
@@ -135,7 +135,7 @@ The barometric factor, reported as `diagnostics['hydrodynamic']['rr_chain']['bar
 
 Numbers measured with this code. The planets have a circular orbit around a star of 1 solar mass, and an envelope is 90% H$_2$ and 10% He.
 
-- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius envelope at 0.1 au, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 2200 W m⁻². For a CO$_2$ atmosphere on a planet of 1 Earth mass and 1 Earth radius at 0.0775 au, $\epsilon_\mathrm{PL}$ is 0.26.
+- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius envelope at 0.1 au, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 the photon rate is lower than the energy-limited rate in both cases. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over near 2200 W m⁻². For a CO$_2$ atmosphere on a planet of 1 Earth mass and 1 Earth radius at 0.0775 au, $\epsilon_\mathrm{PL}$ is 0.26.
 - On the same CO$_2$ planet at $T_\mathrm{eq} = 600$ K, the band carries 13% of the cooling at the wind temperature the thermostat selects under $F_\mathrm{XUV} = 1$ W m⁻², 1.4% under 10, and 0.03% under 1000 W m⁻². At a base held at 1000 to 3000 K under 10 W m⁻² it carries 37 to 54%. Without the overlying column its escape probability would sit at the ceiling of 0.5, about a hundred times too high at the default wind base, and the band would carry 87 to 90% at those base temperatures.
 
 [^cite-lopez2017]: E. D. Lopez, *[Born dry in the photoevaporation desert: Kepler's ultra-short-period planets formed water-poor](https://doi.org/10.1093/mnras/stx1558)*, Monthly Notices of the Royal Astronomical Society, 472, 245-253, 2017. [SciX](https://scixplorer.org/abs/2017MNRAS.472..245L/abstract).

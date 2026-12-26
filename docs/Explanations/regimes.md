@@ -135,9 +135,9 @@ $$K(\xi) \;=\; 1 - \frac{3}{2\xi} + \frac{1}{2\xi^3} \;=\; \frac{(\xi - 1)^2\,(2
 
 with $\xi$ measured from the interior radius $R_\mathrm{p}$. That is the radius appearing linearly in the energy-limited rate, so it is the one the barrier refers to, as in Erkaev et al., whose $\xi$ is the Roche-lobe distance over the planetary radius. $K$ lies in $(0, 1)$ for $\xi > 1$ and rises toward 1 far inside the Hill sphere.
 
-Two rates divide by $K$, so tides enhance them: the energy-limited rate $\dot{M}_\mathrm{EL}$ and the interior-luminosity cap $\dot{M}_\mathrm{E}$. The [energy limit](regimes/energy_limit.md) of boil-off and of the L1 transfer multiplies the lift of the gas by $K$. The setting `tidal = False` gives $K = 1$ in all three. The closed-form rate of the L1 transfer does not use $K$. It takes the potential of planet and star directly, whatever `tidal` says.
+Two rates divide by $K$, the energy-limited rate $\dot{M}_\mathrm{EL}$ and the interior-luminosity cap $\dot{M}_\mathrm{E}$. The [energy limit](regimes/energy_limit.md) for boil-off and L1 transfer uses the work needed to lift the gas to the Hill radius. For $\xi > 1$, that work per unit mass is $K G M_\mathrm{p}/R_\mathrm{p}$. With `tidal = False`, all three calculations use $K=1$. The closed form for L1 transfer always uses the potential of both bodies.
 
-At $\xi \le 1$ the barrier is gone. The two rates are then computed with $K = 1$, the flag `k_tide_undefined` is raised, and the Roche screen renames the state.
+At $\xi \le 1$ the Roche screen labels the state `roche_overflow`. With tides on, the lift is zero. The dispatcher uses $K=1$ in the two divisions and raises `k_tide_undefined`. With tides off, it keeps the full planetary lift and raises no such flag.
 
 ## How the rate is chosen
 

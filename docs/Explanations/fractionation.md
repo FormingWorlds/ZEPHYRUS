@@ -1,6 +1,6 @@
 # Fractionation
 
-A hydrodynamic wind does not carry every species equally. Light species stream out, while heavier ones are dragged along through collisions, lag the flow, and below a species-specific threshold flux they stop escaping altogether while continuing to exert drag on everything that still escapes. Over time this fractionates the atmosphere, enriching it in heavy species, which is one of the main observable signatures escape leaves behind. When the [dispatcher](regimes.md) confirms a hydrodynamic wind, ZEPHYRUS partitions the bulk rate over species with a simultaneous N-species closure (Attia & Lichtenberg 2026[^cite-attia2026]). This page describes what the closure solves, where its coefficients come from, which regimes it applies to, and the algorithm the code runs to solve it.
+A hydrodynamic wind does not carry every species equally. Light species stream out, while heavier ones are dragged along through collisions, lag the flow, and below a species-specific threshold flux they stop escaping altogether while continuing to exert drag on everything that still escapes. Over time this fractionates the atmosphere, enriching it in heavy species, which is one of the main observable signatures escape leaves behind. When the [dispatcher](regimes.md) confirms a hydrodynamic wind, ZEPHYRUS partitions the bulk rate over species with a simultaneous N-species closure (Attia & Lichtenberg 2026[^cite-attia2026]). This page describes what the closure solves, where its coefficients come from, which regimes it applies to, and how the solver identifies the escaping species.
 
 ## The problem and the closure
 
@@ -10,7 +10,9 @@ The solved system couples the species drift velocities. For each escaping specie
 
 $$\sum_{i\,\mathrm{escaping}} \frac{y_i\,(w_i - w_j)}{b_{ij}} \;-\; w_j \sum_{k\,\mathrm{retained}} \frac{y_k}{b_{jk}} \;=\; \frac{m_j\, g_\mathrm{base}}{k_\mathrm{B} T_\mathrm{w}} - \frac{1}{\bar{H}} \tag{1}$$
 
-with these quantities, in the cgs units of the solver:
+### Quantities in the closure
+
+The solver uses cgs units.
 
 - $y_i$, the mole fraction of species $i$, here of the atomised elements at the wind base ([the hydrodynamic wind](regimes/wind.md#the-wind-temperature)).
 - $w_i$ (cm$^{-2}$ s$^{-1}$), the drift variable of species $i$: the number flux it would carry at unit mole fraction. Its number flux is $\Phi_i = y_i w_i$, so $w_i$ is the total number density times the species' bulk velocity at the base.
@@ -23,7 +25,9 @@ Retained species carry $w_k = 0$ and appear only through the second sum on the l
 
 $$\sum_{j\,\mathrm{escaping}} m_j \Phi_j \;=\; \sum_{j\,\mathrm{escaping}} m_j y_j w_j \;=\; \phi. \tag{2}$$
 
-Which species escape is part of the solution, not an input. A heavy species whose settling under gravity beats the drag the outflow can exert on it drops out of the escaping set and moves to the retained set, where it still appears in the drag sums of Eq. (1). The solver finds the partition into escaping and retained species for which every escaping species has a positive flux and every retained species cannot be lifted. On the randomised ensembles of the test suite, enumerating every candidate partition finds no other. Each heavy species therefore has a threshold bulk flux at which it starts to escape, and below the lowest threshold only the lightest species leaves. The returned per-species rates are non-negative and sum to the bulk rate to rounding precision. The section [solving the closure](#solving-the-closure) below gives the algorithm step by step.
+### Which species escape?
+
+The solver determines which species escape. A heavy species whose settling under gravity beats the drag the outflow can exert on it drops out of the escaping set and moves to the retained set, where it still appears in the drag sums of Eq. (1). The solver finds the partition into escaping and retained species for which every escaping species has a non-negative flux and every retained species cannot be lifted. On the randomised ensembles of the test suite, enumerating every candidate partition finds no other. Each heavy species therefore has a threshold bulk flux at which it starts to escape, and below the lowest threshold only the lightest species leaves. The returned per-species rates are non-negative and sum to the bulk rate to rounding precision. The [API reference](../Reference/api/fractionation.md#closure-algorithm) gives the algorithm step by step.
 
 The closure reproduces, as exact special cases, the published treatments it generalises: the two-species crossover of Hunten et al. (1987) in the form of Cherubim et al. (2024)[^cite-cherubim2024], the three-species deuterium system of Gu & Chen (2023)[^cite-gu2023], the trace-minor relations of Odert et al. (2018)[^cite-odert2018] and Zahnle et al. (1990), the non-trace three-species relations of Zahnle & Kasting (2023)[^cite-zahnle2023], and the prescribed-flux partition of Chassefière (1996)[^cite-chassefiere1996], along with the worked Earth, Mars, and Venus numbers of Hunten et al. (1987). The test suite asserts every one of these reductions, and the general formulation is the subject of Attia & Lichtenberg (2026)[^cite-attia2026].
 
@@ -37,7 +41,9 @@ Everything species-dependent enters through the binary diffusion parameters $b_{
 
 Table I of Zahnle & Kasting (1986)[^cite-zahnle1986] is a cross-check and not a source: the [tests of the library](../Validation/diffusion.md) compare the rows with it.
 
-The coefficients of rock-forming species (Na, Mg, Si, Fe) are scaled from an estimated diameter (class `scaled*`), and results involving them carry a dedicated flag: no measured coefficient exists for any of their pairs, and sodium and magnesium ionise at the temperatures where rock vapour exists while these are neutral-gas coefficients. Elements that have a mass but no kinetic diameter (Al, P, Cl, K, Ca, Ti, V) are out of reach of the scaling rule, so each takes the coefficients of the nearest-mass species that has one, keeps its own mass in the closure, and raises the `substituted_bij` flag.
+Na, Mg, Si and Fe have estimated diameters. Their scaled pairs carry the class `scaled*`. No measured coefficients are available for these pairs. The coefficients describe neutral gases, although sodium and magnesium ionise at rock-vapour temperatures.
+
+Al, P, Cl, K, Ca, Ti and V lack kinetic diameters. For a pair involving any of them, the library chooses substitutes by mass. If both choices coincide, it chooses the next closest partner for the second species. The pair has class `substituted` even if it includes a rock-forming element. The closure uses the original masses. It raises `substituted_bij` only if there is a pair.
 
 ## Where it applies
 
@@ -93,23 +99,9 @@ and retention requires $R_k \le 0$. A partition is the solution when both condit
 
 ### The iteration
 
-`solve_closure` runs the following steps.
+The solver starts with all abundant species escaping. It removes species with negative drifts and tests whether any retained species can escape. It repeats these steps until both sets satisfy their conditions.
 
-1. Validate the inputs. The flux $\phi$ must be non-negative, the mole fractions non-negative and summing to 1 within $10^{-6}$, the masses, temperature, and gravity positive, and every off-diagonal $b_{ij}$ finite, positive, and symmetric entry by entry. Any failure raises `ValueError`. The diagonal of $b$ is ignored (the coefficient library fills it with infinity).
-2. If $\phi = 0$, return zero fluxes, an empty escaping set, and $\bar{H}^{-1} = \min_j \beta_j$, the limit of the solution as $\phi \to 0^+$, where only the lightest species escapes.
-3. Set aside every species with $y_k < 10^{-10}$ (`TRACE_FRACTION`) as a test particle, start with every other species escaping, and fix two tolerances: $\varepsilon_w = 10^{-12}\, \phi / \min_i m_i$ for drifts and $\varepsilon_k = 10^{-12}\, \beta_k$ for the residual of species $k$.
-4. Solve Eq. (4), or Eq. (6) when $\mathcal{A}$ has one member, for $w$ and $\bar{H}^{-1}$.
-5. Drop: if any escaping species has $w_j < -\varepsilon_w$, move all such species to $\mathcal{R}$ at once and return to step 4. If this empties $\mathcal{A}$, raise `RuntimeError`.
-6. Re-admit: evaluate Eq. (7) for every retained species. If any has $R_k > \varepsilon_k$, move the one with the largest residual, and only that one, back to $\mathcal{A}$ and return to step 4, unless that would recreate a partition already solved: then the residual is round-off that the solve itself undoes, and the species stays retained.
-7. Accept: set every escaping drift to $\max(w_j, 0)$, which zeroes negative values smaller in magnitude than $\varepsilon_w$, and return $\Phi_j = y_j w_j$ for escaping species and $\Phi_k = 0$ for retained ones. Each test particle takes the trace limit of its own Eq. (1), $w_k = \max(R_k, 0) / \sum_{i \ne k} y_i / b_{ik}$, and the fluxes are rescaled so that Eq. (2) holds. The limit leaves the test particles out of Eq. (2). They can carry more than $10^{-9}$ of the flux (`TRACE_SHARE`), as a light trace can in a weak wind it could supply alone. Steps 3 to 7 then run a second time, and every trace that carries more than $10^{-12}$ of the flux is solved with the majors. A trace that carries less stays a test particle, since its residual is cancellation noise there too. If that second solve does not converge, the test-particle split is kept. `solve_closure` does not report this case, but `closure_per_species` raises the flag `closure_trace_resolve_failed`.
-
-Steps 4 to 6 run at most $4N + 8$ times, after which the solver raises `RuntimeError`. Three rules keep the iteration from repeating itself:
-
-- Step 6 counts a partition as solved from the moment step 4 has solved it, also when step 5 then shrank it. Otherwise, re-admitting a species that step 5 dropped for a negative drift would rebuild that partition at every pass.
-- Dropping comes before re-admitting, so the residuals of step 6 are only evaluated on a partition whose drifts are all non-negative.
-- Step 6 re-admits a single species per pass, the worst violator. For a species that sits at its threshold, escaping with zero flux and retained with zero residual describe the same state. This rule stops the iteration from alternating between these two labellings.
-
-Test particles are set aside because of round-off. In a fully entrained flow every escaping species drifts at nearly one velocity. The residual of a species at a mole fraction of $10^{-17}$ is then cancellation noise many orders of magnitude above $\varepsilon_k$. Solved with the majors, such a species can move between the sets until the iteration limit. The back-reaction of the test particles on the majors is of the order of their mole fraction.
+The solver treats trace species separately to reduce round-off errors. It repeats the calculation with the traces that carry an appreciable share of the flux. The [closure algorithm](../Reference/api/fractionation.md#closure-algorithm) gives the tolerances, stopping rules and fallback.
 
 The code runs no uniqueness check of its own. The test suite enumerates every candidate partition of random systems of three to five species. It finds a single one that satisfies both conditions, the partition the solver returns.
 
@@ -122,26 +114,28 @@ flowchart TD
     SOLVE --> NEG{"Any escaping drift<br/>negative beyond<br/>tolerance?"}
     NEG -- yes --> DROP["Retain all of them"]
     DROP --> SOLVE
-    NEG -- no --> RES{"Any retained species<br/>with a positive<br/>residual, Eq. (7)?"}
-    RES -- yes --> ADD["Re-admit the one with<br/>the largest residual"]
+    NEG -- no --> RES{"Residual above tolerance<br/>for a retained major<br/>species, Eq. (7)?"}
+    RES -- yes --> SEEN{"Would adding the species<br/>with the largest residual<br/>repeat a partition?"}
+    SEEN -- no --> ADD["Re-admit that species"]
+    SEEN -- yes --> OUT
     ADD --> SOLVE
     RES -- no --> OUT(["Clamp drifts at zero,<br/>add the test particles,<br/>return the fluxes"])
     class ZERO,OUT regime
-    class Z,NEG,RES decision
+    class Z,NEG,RES,SEEN decision
     class INIT,SOLVE,DROP,ADD stage
 ```
 
 ### Degenerate cases
 
-Zero flux is handled in step 2, which the dispatcher never reaches, since it calls the closure only on a positive rate. One escaping species is solved by Eq. (6), with no matrix. A species at its own threshold can be returned inside the escaping set with zero flux, and a species with zero mole fraction carries no flux and exerts no drag, so it can end in either set. In both cases the flux, not membership of the escaping set, is the verdict. An emptied escaping set or an exhausted iteration raises `RuntimeError`, and the test suite reaches neither.
+The [zero-flux case](../Reference/api/fractionation.md#closure-algorithm) occurs before the iteration. The dispatcher calls the closure only for a positive rate. One escaping species is solved by Eq. (6), with no matrix. A species at its own threshold can be returned inside the escaping set with zero flux, and a species with zero mole fraction carries no flux and exerts no drag, so it can end in either set. In both cases the flux, not membership of the escaping set, is the verdict. An emptied escaping set or an exhausted iteration raises `RuntimeError`, and the test suite reaches neither.
 
 ### Outputs
 
-`solve_closure` returns the number fluxes $\Phi_i$. With `return_diag=True` it returns three values: the fluxes, $\bar{H}^{-1}$, and the set of the indices of the escaping species. `closure_per_species` converts the fluxes to per-element mass rates over the full sphere,
+`solve_closure` returns the number fluxes $\Phi_i$. With `return_diag=True` it returns three values: the fluxes, $\bar{H}^{-1}$, and the set of the indices of the escaping species. `closure_per_species` converts the fluxes to per-element mass rates over the full sphere. With $R_\mathrm{base}$ in metres, $m_i$ in grams and $\Phi_i$ in cm$^{-2}$ s$^{-1}$, the rate in kg s$^{-1}$ is
 
-$$\dot{M}_i = 4\pi R_\mathrm{base}^2\, m_i\, \Phi_i, \tag{8}$$
+$$\dot{M}_i = 4\pi (100 R_\mathrm{base})^2\, m_i\, \Phi_i\, 10^{-3}. \tag{8}$$
 
-in kg s$^{-1}$. It returns three values: these rates, a diagnostics dictionary, and a dictionary of flags. The dispatcher stores the diagnostics as `diagnostics['closure']`, with these keys:
+The factor 100 converts metres to centimetres and $10^{-3}$ converts grams to kilograms. The function returns these rates, a diagnostics dictionary, and a dictionary of flags. The dispatcher stores the diagnostics as `diagnostics['closure']`, with these keys:
 
 - `active_set` and `retained`: the two sets, by element.
 - `inv_H_bar_cgs`: $\bar{H}^{-1}$ in cm$^{-1}$.

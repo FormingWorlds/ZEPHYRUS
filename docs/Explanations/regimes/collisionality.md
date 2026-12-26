@@ -18,9 +18,9 @@ where $y_j$ is the mole fraction of element $j$ in the atomised composition of t
 
 Each element's cross section comes from the first available source in a fixed order. `diagnostics['knudsen']['provenance']` names the source of each element with the class in brackets:
 
-1. for C, N, and O, tabulated collision integrals (`'laricchiuta'`). They give the momentum-transfer cross section $\pi s^2 \Omega^{(1,1)*}$, with $s$ the collision diameter of the pair and $\Omega^{(1,1)*}$ its reduced collision integral (Laricchiuta et al. 2009[^cite-laricchiuta2009], their Eqs. (2) to (4)). The fits are [validated](../../Validation/knudsen.md) against measured viscosities
-2. for hydrogen (`'zk90-scaled'`), an inversion of the diffusion coefficient (Zahnle et al. 1990[^cite-zahnle1990], their Eq. (30), on the compilation of Zahnle & Kasting 1986[^cite-zahnle1986])
-3. for all other elements, a hard sphere $\pi (2 r_\mathrm{vdW})^2$ with the van der Waals radius $r_\mathrm{vdW}$ (`'geometric-vdw'`). It has no temperature dependence and is too large by a factor of a few at $10^4$ K. This makes $\mathrm{Kn}_\mathrm{s}$ too low and favours a wind verdict
+1. For C, N, and O, tabulated collision integrals (`'laricchiuta'`). They give the momentum-transfer cross section $\pi s^2 \Omega^{(1,1)*}$, with $s$ the collision diameter of the pair and $\Omega^{(1,1)*}$ its reduced collision integral (Laricchiuta et al. 2009[^cite-laricchiuta2009], their Eqs. (2) to (4)). The [laboratory comparison](../../Validation/knudsen.md) tests four molecular viscosities. These use a different integral, $\Omega^{(2,2)*}$, so they do not directly test atomic momentum transfer.
+2. For hydrogen (`'zk90-scaled'`), an inversion of the diffusion coefficient (Zahnle et al. 1990[^cite-zahnle1990], their Eq. (30), on the compilation of Zahnle & Kasting 1986[^cite-zahnle1986]).
+3. For all other elements, a hard sphere $\pi (2 r_\mathrm{vdW})^2$ with the van der Waals radius $r_\mathrm{vdW}$ (`'geometric-vdw'`). It has no temperature dependence and is too large by a factor of a few at $10^4$ K. This makes $\mathrm{Kn}_\mathrm{s}$ too low and favours a wind verdict.
 
 Seven elements (Al, P, Cl, K, Ca, Ti, V) have no tabulated radius. They take an assumed radius of 1.5 Å and the class `'geometric-assumed-radius'`. No entry in `flags` marks a hard sphere or an assumed radius, so read `provenance`. The table of radii in `zephyrus.composition` names its sources, and the [knudsen validation page](../../Validation/knudsen.md) discusses the gaps.
 

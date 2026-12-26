@@ -15,18 +15,20 @@ with these quantities, all in SI units (the argument of `EL_escape` in brackets)
 - $G$ is the gravitational constant, and $M_\mathrm{p}$ (`Mp`) is the planetary mass (kg).
 - $K_\mathrm{tide}$ is the tidal correction of Eq. (2) (dimensionless).
 
+## Escape efficiency
+
 Canonical efficiencies for rocky planets lie between 0.1 and 0.3. The dispatcher's settings accept any $\epsilon \in (0, 1]$ and reject values outside it, while `EL_escape` evaluates the formula for whatever efficiency it is given. Hydrodynamic simulations find that for strongly bound planets the effective efficiency collapses far below the canonical band, reaching of order $10^{-2}$ above a threshold gravitational potential near $\log_{10}(G M_\mathrm{p} / R_\mathrm{p}) \approx 12.9$ to $13.2$ in cgs units (Caldiroli et al. 2022[^cite-caldiroli2022]). This threshold is on the untidal potential, as is the one of Salz et al. (2016)[^cite-salz2016]. `diagnostics['potential_screens']` of the dispatcher uses the same convention.
 
 The efficiency that Caldiroli et al. fit to their simulations is different: it takes the tidally reduced potential $K_\mathrm{tide}\, G M_\mathrm{p} / R_\mathrm{p}$. The dispatcher uses this fit under `efficiency_mode = 'caldiroli'` and converts it to its own radius term ([the energy-limited rate](regimes/wind.md#the-energy-limited-rate)). `EL_escape` takes $\epsilon$ as an input.
 
-Two radii enter the problem. $R_\mathrm{p}$ (`Rp`, in m) is the planetary (interior) radius. $R_\mathrm{XUV}$ (`Rxuv`, in m) is the radius at which the atmosphere becomes optically thick to XUV photons. In practice it is read from the atmosphere profile at a fixed pressure:
+## Radius scaling
+
+Two radii enter the problem. $R_\mathrm{p}$ (`Rp`, in m) is the planetary (interior) radius. $R_\mathrm{XUV}$ (`Rxuv`, in m) is the effective radius for the area that intercepts XUV light. The two schemes read it from the atmosphere profile at different pressures.
 
 - The dispatcher, which [PROTEUS](proteus.md) runs by default, uses its photospheric working level. The setting `P_photo` gives the pressure, 2000 Pa (20 mbar) by default, after Baumeister et al. (2023)[^cite-baumeister2023].
 - The `"el"` scheme of PROTEUS, which calls `EL_escape`, uses the pressure `escape.zephyrus.Pxuv` (default $5 \times 10^{-5}$ bar) at each time step.
 
-Either level only sets the area that intercepts the light. The heat is deposited, and the wind starts, at a far lower pressure of order a nanobar. There the gas first reaches unit optical depth to ionising photons (Lopez 2017[^cite-lopez2017]). The dispatcher locates this [wind base](regimes/wind.md#the-wind-base) separately.
-
-## Radius scaling
+The dispatcher measures the escape energy from $R_\mathrm{p}$. The PROTEUS `"el"` scheme uses $R_\mathrm{XUV}$ for the escape energy and the tidal correction. The dispatcher locates the [wind base](regimes/wind.md#the-wind-base) separately. The gas typically reaches unit optical depth to ionising photons at a much lower pressure, of order a nanobar (Lopez 2017[^cite-lopez2017]).
 
 The `scaling` argument of `EL_escape` selects the cubic radius term in Eq. (1). Any value other than 2 or 3 raises a `ValueError`. The dispatcher has no such setting and always uses the form of `scaling=2`.
 
@@ -54,7 +56,7 @@ Factoring the numerator gives $K_\mathrm{tide} = (\xi - 1)^2\,(2\xi + 1) / (2\xi
 The two entry points treat $\xi \le 1$ differently:
 
 - `EL_escape` raises a `ValueError`, because the energy-limited approximation no longer applies there. When `tidal_contribution` is `False`, $K_\mathrm{tide} = 1$ and $\xi$ is not checked.
-- The [dispatcher](regimes.md) computes the rate with $K_\mathrm{tide} = 1$, raises the flag `k_tide_undefined`, and labels the state `roche_overflow`. Its setting `tidal` (default `True`) switches the correction.
+- The [dispatcher](regimes.md) sets $K_\mathrm{tide}=1$ in the energy-limited rate and labels the state `roche_overflow`. It raises `k_tide_undefined` only when the tidal correction is on (`tidal = True`, the default).
 
 ## When the prescription applies
 
