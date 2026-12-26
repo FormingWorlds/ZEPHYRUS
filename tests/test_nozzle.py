@@ -310,15 +310,19 @@ def test_collisionality_at_l1_gates_each_phase():
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, sigma_m2=sigma, kn_crit=3.0 * ecc_kn_peri
     )[1]
     assert 0.0 < ecc_mid['applicable_orbit_fraction'] < 1.0
-    # The flow of each phase gives the applicable rate and its arc.
-    flows = ecc_mid['flow_by_phase']
+    # The flow of each phase gives the applicable rate and its arc, also below a rate limit.
     w = [weight for weight, _ in orbit_nodes(a, 0.3)]
-    mean = sum(x * (flow or 0.0) for x, flow in zip(w, flows, strict=True)) / sum(w)
-    assert (
-        ecc_mid['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0) and mean > 0
-    )
-    arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
-    assert ecc_mid['applicable_orbit_fraction'] == pytest.approx(arc, rel=1e-12)
+    limit = 0.5 * ecc_mid['rate_applicable_kg_s']
+    held = nozzle_candidate(
+        m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, rate_limit=lambda separation: limit
+    )[1]
+    assert 0.0 < held['energy_limited_orbit_fraction'] and max(held['flow_by_phase']) == limit
+    for detail in (ecc_mid, held):
+        flows = detail['flow_by_phase']
+        mean = sum(x * (flow or 0.0) for x, flow in zip(w, flows, strict=True)) / sum(w)
+        assert detail['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0)
+        arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
+        assert detail['applicable_orbit_fraction'] == pytest.approx(arc, rel=1e-12)
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=bad)
