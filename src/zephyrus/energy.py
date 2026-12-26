@@ -195,42 +195,50 @@ def outflow_limit(
     )
 
 
-def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> tuple[dict, float]:
+def _mean_power(phases: list[tuple[float, dict, float]]) -> dict:
+    """Mean power [W] that the gas flow of some phases needs, and the one they have.
+
+    A phase whose heat pays for everything needs 0, and its power pays for no other phase. So a
+    need that crosses 0 on the orbit gives no large terms, unlike a mean of power over need.
+    """
+    time = math.fsum(w for w, _, _ in phases)
+    needed = math.fsum(w * flow * max(b['need_J_kg'], 0.0) for w, b, flow in phases)
+    available = math.fsum(w * (b['L_star_W'] + b['L_int_W']) for w, b, _ in phases)
+    return dict(power_needed_W=needed / time, power_available_W=available / time)
+
+
+def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> dict:
     """Mean over an orbit of the budgets of :func:`outflow_limit` at its phases.
 
     Parameters
     ----------
     phases : list of tuple
-        Time weight, budget and gas flow [kg s^-1] of each phase. The flow is ``None``
-        where the outflow is closed.
+        Time weight, budget and gas flow [kg s^-1] of each phase, at or below its limit or
+        not. The flow is ``None`` where the outflow is closed.
 
     Returns
     -------
-    (budget, ceiling)
-        The weighted mean of each entry. The 2 rates count the open phases only: a phase
-        that needs power counts with its limit, a phase whose heat pays for everything with
-        its gas flow, and a closed phase with 0. They are ``inf`` where no open phase needs
-        power, and the plain mean where no phase is open. ``ceiling`` [kg s^-1] is
-        the mean of ``rate_limit_kg_s`` before it is set to ``inf``.
+    dict
+        The weighted mean of each entry, with other rules for the rates and the powers.
+        Where a limit is at or below the flow of any phase, its rate is the mean of the
+        smaller of the 2, with 0 for a closed phase. Else it is the mean flow times the
+        smallest limit over flow: the loss at which the limit starts to act. It is ``inf``
+        if no phase that loses gas needs power, and the smallest limit if no gas leaves.
+        ``power_needed_W`` and ``power_available_W`` are means over the phases that lose gas.
+        If none does, they are 0 and the mean over the orbit.
     """
     total = math.fsum(w for w, _, _ in phases)
-    shares = [(w / total, budget, flow) for w, budget, flow in phases]
-    mean = {key: math.fsum(x * b[key] for x, b, _ in shares) for key in phases[0][1]}
-    is_open = [phase for phase in shares if phase[2] is not None]
-
-    def open_mean(key):
-        """Mean rate [kg/s] of the open phases; gas that needs no power goes with its flow."""
-        return math.fsum(
-            x * (b[key] if b['need_J_kg'] > 0.0 else flow) for x, b, flow in is_open
-        )
-
-    ceiling = open_mean('rate_limit_kg_s')
-    if is_open:
-        limited = any(b['need_J_kg'] > 0.0 for _, b, _ in is_open)
-        interior = open_mean('rate_interior_kg_s')
-        mean['rate_limit_kg_s'] = ceiling if limited else math.inf
-        mean['rate_interior_kg_s'] = interior if limited else math.inf
-    return mean, ceiling
+    mean = {key: math.fsum(w * b[key] for w, b, _ in phases) / total for key in phases[0][1]}
+    losing = [phase for phase in phases if phase[2]]
+    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+        if not losing:
+            mean[key] = min(b[key] for _, b, _ in phases)
+        elif any(b[key] <= flow for _, b, flow in losing):
+            mean[key] = math.fsum(w * min(flow, b[key]) for w, b, flow in losing) / total
+        else:
+            loss = math.fsum(w * flow for w, _, flow in losing) / total
+            mean[key] = min(loss / flow * b[key] for _, b, flow in losing)
+    return mean | _mean_power(losing or [(w, b, 0.0) for w, b, _ in phases])
 
 
 def switch_angles(conditions_at: Callable, angles: Iterable[float], xtol: float) -> set[float]:
@@ -254,7 +262,7 @@ def switch_angles(conditions_at: Callable, angles: Iterable[float], xtol: float)
     }
 
 
-def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
+def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = True) -> dict:
     """Mean over an orbit of the budget of a gas flow that is the same along the whole orbit.
 
     Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers
@@ -273,12 +281,16 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
         Rate without the energy limit [kg s^-1].
     e : float
         Eccentricity.
+    limited : bool
+        Whether the gas leaves at the smaller of flow and limit at each phase. It changes
+        ``power_needed_W`` only.
 
     Returns
     -------
     dict
         The mean of each entry. The 2 rates are the mean of the smaller of flow and limit if
         the limit lowers the flow anywhere, and else the limit at apoapsis, the smallest one.
+        ``power_needed_W`` and ``power_available_W`` are the mean powers of the loss.
 
     Raises
     ------
@@ -287,8 +299,14 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
     """
     if not (0.0 <= e < 1.0 and flow >= 0.0):
         raise ValueError(f'need an eccentricity below 1 and a flow of at least 0: {e}, {flow}')
+
+    def loss(budget):
+        """Gas flow [kg/s] that leaves at a phase."""
+        return min(flow, budget['rate_limit_kg_s']) if limited else flow
+
     if e == 0.0:
-        return budget_at(1.0)
+        budget = budget_at(1.0)
+        return budget | _mean_power([(1.0, budget, loss(budget))])
 
     def at(E):
         """Budget at the eccentric anomaly E, in a form that is exact near periapsis."""
@@ -320,7 +338,7 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
     for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
         held = math.fsum(w * min(flow, b[key]) for w, b in phases) / total
         mean[key] = far[key] if far[key] >= flow else held
-    return mean
+    return mean | _mean_power([(w, b, loss(b)) for w, b in phases])
 
 
 def check_rate(rate: float, ceiling: float) -> None:

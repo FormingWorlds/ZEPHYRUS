@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import functools
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -316,7 +316,7 @@ def _collisional(st: dict, kn_crit: float) -> bool:
     return _kn_l1(*_l1_density_and_width(st), st['sigma_m2']) <= kn_crit
 
 
-def orbit_phases(state_at: Callable, conditions: Iterable[str], e: float) -> list[tuple]:
+def orbit_phases(state_at: Callable, conditions: Callable, e: float) -> list[tuple]:
     """Time weights and states whose weighted mean is the mean over the orbit in time.
 
     The separation ``x a`` has ``x = 1 - e cos E`` with the eccentric anomaly E, and by Kepler
@@ -334,8 +334,9 @@ def orbit_phases(state_at: Callable, conditions: Iterable[str], e: float) -> lis
     ----------
     state_at : callable
         State of the gas, a dict, at a separation in units of the semi-major axis.
-    conditions : iterable of str
-        Keys of the state that hold a boolean. The state must be smooth between their switches.
+    conditions : callable
+        Booleans of a state, always the same ones in the same order. The state must be smooth
+        between their switches.
     e : float
         Eccentricity, at least 0 and below 1.
 
@@ -357,7 +358,7 @@ def orbit_phases(state_at: Callable, conditions: Iterable[str], e: float) -> lis
         return x / (near + far), x, state_at(x)
 
     steps = np.linspace(0.0, math.pi, 33).tolist()
-    switches = switch_angles(lambda s: [at(s)[2][key] for key in conditions], steps, xtol=1e-6)
+    switches = switch_angles(lambda s: conditions(at(s)[2]), steps, xtol=1e-6)
     if not switches:
         ends = (0.0, math.pi)
         return [(w * (0.5 if s in ends else 1.0), x, st) for s in steps for w, x, st in [at(s)]]
@@ -383,6 +384,7 @@ def nozzle_candidate(
     kn_crit: float = 1.0,
     column: GasColumn | None = None,
     rate_limit: Callable[[float, float, float], float] | None = None,
+    split_at: Callable[..., tuple[bool, ...]] | None = None,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -422,6 +424,10 @@ def nozzle_candidate(
         separation [m] and the temperature [K] and sound speed [m s^-1] of the gas
         at L1 there. It caps the flow at each phase, before the L1 density
         and the fluid condition are taken from it. ``None`` sets no limit.
+    split_at : callable or None
+        Conditions of the caller, from the input of ``rate_limit`` and the closed-form rate
+        [kg s^-1]. The orbit is also split where one of them switches, so that a quantity of
+        the caller with a jump or a bend there has an accurate mean over the phases.
 
     Returns
     -------
@@ -481,12 +487,19 @@ def nozzle_candidate(
         closed_form = st | {'flow': st['rate']}
         st['is_lowered'] = st['flow'] < st['rate']
         st['is_limited'] = sonic and st['is_lowered'] and _collisional(closed_form, kn_crit)
+        own = split_at(a * x, st['T'], st['v_th'], rate=st['rate']) if split_at else ()
+        st['switches'] = (
+            st['is_open'],
+            st['is_lowered'],
+            st['is_limited'],
+            st['saturated'],
+            *own,
+        )
         return st
 
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
-    conditions = ('is_open', 'is_lowered', 'is_limited', 'saturated')
-    phases = orbit_phases(state_at, conditions, e)
+    phases = orbit_phases(state_at, lambda st: st['switches'], e)
     total = math.fsum(w for w, _, _ in phases)
 
     def mean(value):

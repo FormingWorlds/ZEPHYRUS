@@ -134,7 +134,7 @@ def test_the_phases_follow_kepler(e):
     E - e sin E of Kepler's equation, on both sides of periapsis or of apoapsis.
     """
 
-    def mean(value, conditions=(), state_at=lambda x: {}):
+    def mean(value, conditions=lambda st: (), state_at=lambda x: {}):
         phases = orbit_phases(state_at, conditions, e)
         return math.fsum(w * value(x) for w, x, _ in phases) / math.fsum(p[0] for p in phases)
 
@@ -144,7 +144,7 @@ def test_the_phases_follow_kepler(e):
     assert mean(lambda x: x) == pytest.approx(1.0 + 0.5 * e**2, rel=error)
     for E in (1e-3, 0.02, 0.5, 2.0, 3.1) if e > 1e-3 else ():
         edge = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
-        near = mean(lambda x: x < edge, ['near'], lambda x: {'near': x < edge})
+        near = mean(lambda x: x < edge, lambda near: [near], lambda x: x < edge)
         assert near == pytest.approx((E - e * math.sin(E)) / math.pi, rel=2e-3, abs=1e-6)
 
 
