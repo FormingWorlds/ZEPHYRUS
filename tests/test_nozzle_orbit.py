@@ -1,0 +1,175 @@
+"""Tests for the orbit mean of the L1 transfer in ``src/zephyrus/nozzle.py``.
+
+Invariants checked here:
+
+- Mean in time: the rate on an eccentric orbit is the mean over the orbit of the rate that the
+  same planet has on a circular orbit at each distance.
+- Edges: a transfer that opens on a short part of the orbit counts with the length of this part.
+- Closed form: a gas that flows without power below 1 distance has an integral by hand.
+
+The reference integral is built in this file. It takes only the rate at 1 distance from the code.
+
+See ``docs/How-to/run_tests.md`` for the tier and marker conventions.
+"""
+
+import dataclasses
+import math
+from unittest import mock
+
+import numpy as np
+import pytest
+from scipy.optimize import bisect
+
+from zephyrus import dispatcher
+from zephyrus.constants import G, amu, au2m, kb
+from zephyrus.dispatcher import EscapeInputs, dispatch
+from zephyrus.nozzle import nozzle_candidate
+from zephyrus.planets_parameters import Me, Ms, Re
+from zephyrus.profiles import Profile
+
+pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
+
+GAS = {'H2': (2.016 * amu, 3.5), 'H2O': (18.015 * amu, 6.0)}  # particle mass [kg], cp in k_B
+# Planets whose L1 transfer is open or held by the energy limit on a part of the orbit.
+NAMES = 'e M_p R_p gas p_surf T_surf T_eq M_star a F_bol F_int'.split()
+PLANETS = [
+    (0.3, 5.53, 1.58, 'H2O', 3.7e8, 1700.0, 508.0, 0.97, 0.00772, 15100.0, 390.0),
+    (0.4, 4.6, 1.68, 'H2', 1.3e6, 3020.0, 287.0, 0.31, 0.00643, 1550.0, 7.2),
+    (0.6, 0.527, 0.833, 'H2', 1.1e7, 1750.0, 222.0, 0.26, 0.0139, 549.0, 1.0e4),
+    (0.6, 2.94, 1.32, 'H2', 3.1e6, 3170.0, 225.0, 0.17, 0.00954, 583.0, 130.0),
+    (0.6, 7.49, 1.69, 'H2O', 6.6e7, 3680.0, 334.0, 0.11, 0.00624, 2830.0, 35.0),
+    (0.8, 9.0, 1.9, 'H2O', 2.4e6, 3620.0, 1770.0, 0.69, 0.0256, 2.23e6, 140.0),
+    (0.8, 2.16, 1.32, 'H2O', 2.4e7, 3380.0, 828.0, 0.44, 0.024, 1.06e5, 2.5e5),
+    (0.8, 0.647, 0.901, 'H2', 2.2e7, 2460.0, 493.0, 0.84, 0.0215, 13400.0, 1000.0),
+    (0.8, 3.99, 1.42, 'H2O', 1.4e8, 3380.0, 411.0, 0.76, 0.025, 6490.0, 380.0),
+    (0.8, 5.1, 1.77, 'H2', 1.1e6, 2480.0, 561.0, 0.1, 0.0146, 22500.0, 3.0e5),
+]
+
+
+def _planet(e, M_p, R_p, gas, p_surf, T_surf, T_eq, M_star, a, F_bol, F_int, T_end=None):
+    """A planet with a dry adiabat from the surface to ``T_eq`` and a level column above it.
+
+    Masses are in Earth and solar masses, ``R_p`` in Earth radii, ``a`` in au, the rest in SI
+    units. With ``T_end`` [K] the column goes from ``T_eq`` at 20 mbar to ``T_end`` at 1 Pa,
+    linear in the logarithm of the pressure. It stops where the radius would pass 200 ``R_p``.
+    """
+    m, cp = GAS[gas]
+    M_p, R_p = M_p * Me, R_p * Re
+    lnp = np.linspace(math.log(p_surf), 0.0, 160)
+    T = np.maximum(T_surf * np.exp((lnp - lnp[0]) / cp), T_eq)
+    if T_end is not None:
+        T += (T_end - T_eq) * np.maximum(1.0 - lnp / math.log(2000.0), 0.0)
+    step = kb * 0.5 * (T[1:] + T[:-1]) / (G * M_p * m) * np.diff(lnp)
+    inverse = 1.0 / R_p + np.concatenate(([0.0], np.cumsum(step)))
+    n = int(np.sum(np.minimum.accumulate(inverse) > 0.005 / R_p))
+    profile = Profile(
+        p=np.exp(lnp[:n]),
+        r=1.0 / inverse[:n],
+        T=T[:n],
+        vmr={gas: np.ones(n)},
+        mmw=np.full(n, m),
+        cp=np.full(n, cp * kb / m),
+    )
+    return EscapeInputs(
+        M_p=M_p,
+        R_p=R_p,
+        M_star=M_star * Ms,
+        a=a * au2m,
+        e=e,
+        T_eq=T_eq,
+        F_xuv=1e-3 * F_bol,
+        F_bol=F_bol,
+        F_int=F_int,
+        kappa_photo=0.01,
+        profile=profile,
+    )
+
+
+def _dispatched(inp):
+    """The result, and the rate [kg/s] of the L1 transfer on a circular orbit at a distance [m]."""
+    with mock.patch.object(dispatcher.nz, 'nozzle_candidate', wraps=nozzle_candidate) as spy:
+        res = dispatch(inp)
+    (M_p, M_star, _, _), gas = spy.call_args_list[0]
+
+    def circular(d):
+        return nozzle_candidate(M_p, M_star, d, 0.0, **gas)[1]['rate_applicable_kg_s']
+
+    return res, circular
+
+
+def _mean_in_time(circular, a, e, parts=400):
+    """Mean of ``circular`` over an orbit, split where the transfer opens or closes.
+
+    The integral runs over the eccentric anomaly E of half an orbit, with the time
+    ``(1 - e cos E) dE`` and 4 Gauss-Legendre nodes in each of ``parts`` intervals, which are
+    closer together near periapsis.
+    """
+
+    def rate(E):
+        return circular(a * (1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2))
+
+    edges = math.pi * (np.arange(parts + 1) / parts) ** 1.5
+    flows = [rate(E) > 0.0 for E in edges]
+    jumps = [
+        bisect(lambda E: (rate(E) > 0.0) - 0.5, *edges[i : i + 2], xtol=1e-13)
+        for i in range(parts)
+        if flows[i] != flows[i + 1]
+    ]
+    edges = np.sort(np.append(edges, jumps))
+    nodes, weights = np.polynomial.legendre.leggauss(4)
+    E = 0.5 * (edges[:-1, None] + edges[1:, None] + np.diff(edges)[:, None] * nodes)
+    dt = 0.5 * np.diff(edges)[:, None] * weights * (1.0 - e * np.cos(E))
+    return float(np.sum(dt * np.vectorize(rate)(E)) / math.pi)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('planet', PLANETS, ids=lambda p: f'e{p[0]}-{p[3]}-{p[1]}')
+def test_a_transfer_on_a_part_of_the_orbit_has_its_mean_in_time(planet):
+    """The rate is within 1 percent of the mean over circular orbits at all distances.
+
+    On these orbits the transfer opens, closes or meets the energy limit at some distance. A sum
+    over 64 phases counts whole phases there, and is wrong by 5 to 35 percent.
+    """
+    inp = _planet(*planet)
+    res, circular = _dispatched(inp)
+    assert res.rate_branch == 'roche_overflow'
+    assert res.mdot == pytest.approx(_mean_in_time(circular, inp.a, inp.e), rel=1e-2)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('a', [0.5142558886694074, 0.5142558906694074, 0.55])
+def test_a_short_transfer_near_periapsis_has_its_closed_form(a):
+    """Without light and interior heat, gas crosses L1 only where its own heat pays for the lift.
+
+    At e = 0.99 this is a short arc around periapsis, inside a distance d. The planet fills
+    its lobe there, so the rate goes as the cube of the distance, and the mean is the integral of
+    ``(1 - e cos E)^4`` up to this distance. The first 2 orbits differ by 300 m in size. A sum
+    over 64 phases finds gas on the first one only.
+    """
+    inp = _planet(0.99, 3.0, 1.4, 'H2', 1e8, 3000.0, 700.0, 0.5, a, 0.0, 0.0)
+    res, circular = _dispatched(inp)
+    near = 1.01 * inp.a * (1.0 - inp.e)
+    d = bisect(lambda x: (circular(x) > 1e-3 * circular(near)) - 0.5, near, inp.a, rtol=1e-13)
+    E = np.linspace(0.0, math.acos((1.0 - d / inp.a) / inp.e), 4001)
+    dose = np.trapezoid((1.0 - inp.e * np.cos(E)) ** 4, E) / math.pi
+    law = circular(near) * (inp.a / near) ** 3 * dose
+    assert E[-1] < 0.1 * math.pi
+    assert res.diagnostics['nozzle']['rate_kg_s'] == pytest.approx(law, rel=1e-2)
+
+
+@pytest.mark.physics_invariant
+def test_the_mean_does_not_jump_with_the_surface_temperature():
+    """A tiny change of the surface temperature moves the edge of the arc, not the rate.
+
+    The column warms above the launch level. Without light and interior heat the arc ends where
+    the heat of the gas pays for the lift. A sum over 64 phases gains its first 2 phases between
+    the 2 temperatures, so it goes from no loss to twice the mean.
+    """
+    rates = []
+    state = (0.25, 3.0, 1.4, 'H2', 1e8, 3000.0, 1000.0, 0.5, 0.014, 0.0, 0.0)
+    for T_surf in (6416.879143346612, 6416.879163346612):
+        inp = dataclasses.replace(_planet(*state, T_end=1400.0), T_surf=T_surf)
+        res, circular = _dispatched(inp)
+        rates.append(res.diagnostics['nozzle']['rate_kg_s'])
+        assert rates[-1] == pytest.approx(_mean_in_time(circular, inp.a, inp.e), rel=1e-2)
+    assert rates[0] == pytest.approx(rates[1], rel=1e-3)
