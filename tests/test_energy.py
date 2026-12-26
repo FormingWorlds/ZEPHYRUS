@@ -110,6 +110,14 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None, r_photo=math.inf):
     return power / need, need
 
 
+def _legend_clear_of_the_axes(fig):
+    """The figure, after a check that its legend lies outside all axes."""
+    fig.canvas.draw()
+    legend = fig.legends[0].get_window_extent()
+    assert not any(legend.overlaps(ax.get_window_extent()) for ax in fig.axes)
+    return fig
+
+
 @pytest.mark.physics_invariant
 def test_boiloff_stops_at_the_power_of_star_and_interior():
     """Boil-off that asks for more power than there is runs at the energy limit.
@@ -442,26 +450,53 @@ def test_without_the_tide_the_gas_climbs_out_of_the_whole_well():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('T_base', [1500.0, 3000.0], ids=['small disc', 'large disc'])
-def test_without_the_tide_equal_light_gives_an_equal_loss(T_base):
-    """``tidal=False`` leaves no trace of the distance, circular or eccentric, in 2 limits.
+@pytest.mark.reference_pinned
+def test_the_loss_without_a_tide_does_not_change_with_the_distance(validation_plot):
+    """``tidal=False`` leaves no trace of the distance, and the tide fades far from the star.
 
-    The Hill radius is an effect of the tide. At 0.006 au it is 1.3 planet radii, and a disc
-    of the starlight that ends there loses 7 percent less gas, or 6 times less where the
-    heat of the gas reaches higher. Reference: the first law with an infinite Hill radius.
-    For the L1 nozzle only the limit has to stay, because L1 itself moves with the distance.
+    A planet of 0.8 Earth masses gets the same light at 0.006 to 1 au from a star of 1
+    solar mass. Without a tide its loss is the first law with the lift G M / R, to 1e-6, also
+    on an eccentric orbit and for both budgets. With the tide the loss is larger, falls with
+    the distance and ends within 3 percent of that value. Discrimination: a disc of the
+    starlight that ends at the Hill radius gives 6 times less at 0.006 au.
     """
-    state = dict(M_star=Ms, T_base=T_base, settings=DispatchSettings(tidal=False))
-    far = dispatch(_state(a=au2m, **state))
-    wind, r_photo = far.diagnostics['bolometric'], far.diagnostics['nozzle']['r_launch']
-    law, need = _first_law(_state(a=au2m, **state), wind['T_wind'], r_photo=r_photo)
-    assert need > 0.0 and far.rate_branch == 'boiloff'
-    assert far.mdot == pytest.approx(law, rel=1e-6)
-    for a, e in ((0.006, 0.0), (0.03, 0.0), (0.03, 0.6), (1.0, 0.6)):
-        near = dispatch(_state(a=a * au2m, e=e, **state))
-        assert near.diagnostics['bolometric']['rate_kg_s'] == pytest.approx(far.mdot, rel=1e-9)
-        if e == 0.0:
-            assert near.diagnostics['energy'] == far.diagnostics['energy']
+    state = dict(M_star=Ms, settings=DispatchSettings(tidal=False))
+    distance = np.geomspace(0.006, 1.0, 12)  # au
+    budgets, bare, tidal, cut = [], [], [], []
+    for a in distance:
+        inp = _state(a=a * au2m, **state)
+        res, tide = dispatch(inp), dispatch(_state(M_star=Ms, a=a * au2m))
+        wind = res.diagnostics['bolometric']
+        law, need = _first_law(inp, wind['T_wind'])
+        assert need > 0.0 and res.rate_branch == 'boiloff'
+        round_ = dispatch(_state(a=a * au2m, e=0.5, **state)).diagnostics['bolometric']
+        assert round_['rate_kg_s'] == pytest.approx(law, rel=1e-6)
+        r_hill = inp.a * (inp.M_p / (3.0 * Ms)) ** (1.0 / 3.0)
+        disc = min(res.diagnostics['energy']['boiloff']['R_starlight'], r_hill)
+        cut.append(_first_law(inp, wind['T_wind'], disc=disc)[0])
+        bare.append(res.mdot)
+        tidal.append(tide.diagnostics['bolometric']['rate_kg_s'])
+        budgets.append(res.diagnostics['energy'])
+    assert bare == pytest.approx([law] * distance.size, rel=1e-6)
+    assert all(budget == budgets[0] for budget in budgets)
+    assert cut[0] < 0.17 * law and cut[-1] == pytest.approx(law, rel=1e-6)
+    assert np.all(np.diff(tidal) <= 0.0) and 1.0 < tidal[-1] / law < 1.03
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 5))
+        ax.axhline(law, label='No tide, first law')
+        ax.loglog(distance, bare, 'o', color='C0', zorder=3, label='No tide, code')
+        ax.loglog(distance, tidal, 's-', color='C1', label='With the tide, code')
+        ax.loglog(distance, cut, '--', color='C2', label='No tide, disc cut at the Hill radius')
+        ax.set_xlabel('Distance to the star [au], at the same light')
+        ax.set_ylabel(r'Mass-loss rate [kg s$^{-1}$]')
+        ax.minorticks_off()
+        fig.legend(loc='outside upper center', ncols=2, fontsize=9)
+        return _legend_clear_of_the_axes(fig)
+
+    validation_plot(figure, 'energy_limit_no_tide')
 
 
 @pytest.mark.physics_invariant
@@ -667,6 +702,127 @@ def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
     alone = [_first_law(c, **column, F_bol=0.0)[0] for c in circles]
     interior = np.average(np.where(needs > 0.0, alone, gas), weights=w)
     assert budget['rate_interior_kg_s'] == pytest.approx(interior, rel=1e-6)
+
+
+def _in_time(inp, steps=3600):
+    """The planet on a circular orbit at its separation at each of ``steps`` equal time steps.
+
+    Newton's method solves Kepler's equation M = E - e sin E for the eccentric anomaly E.
+    """
+    M = (np.arange(steps) + 0.5) * 2.0 * math.pi / steps
+    E = M + inp.e * np.sin(M)
+    for _ in range(30):
+        E -= (E - inp.e * np.sin(E) - M) / (1.0 - inp.e * np.cos(E))
+    np.testing.assert_allclose(E - inp.e * np.sin(E), M, atol=1e-12)
+    return [_at_distance(inp, inp.a * (1.0 - inp.e * math.cos(x))) for x in E]
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_eccentric_boiloff_follows_a_direct_sum_over_time(validation_plot):
+    """The rate equals the mean over 3600 equal steps in time of the orbit.
+
+    2 planets of 0.8 Earth masses have a Hill radius of 5 planet radii at the semi-major
+    axis. The limit holds the cool one on the whole orbit. On the hot one the heat of the gas
+    pays for the lift near periapsis. Reference: the smaller of gas flow and first law at each
+    step. Tolerance: 1e-9 where the limit holds on the whole orbit, 2 percent where it holds on
+    a part, because 64 phases do not resolve its edge. Discrimination at e = 0.6: the mean
+    light with the Hill radius of periapsis gives over 3 times the loss.
+    """
+    eccentricity, lines = np.array([0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]), []
+    for T_base in (1500.0, 2500.0):
+        rates, sums, olds = [], [], []
+        for e in eccentricity:
+            inp = _state(a=TIDE, e=e, T_base=T_base)
+            res = dispatch(inp)
+            wind = res.diagnostics['bolometric']
+            gas = min(wind['mdot_parker'], wind['mdot_bondi'])
+            column = dict(T_out=wind['T_wind'], r_photo=res.diagnostics['nozzle']['r_launch'])
+
+            def loss(planet):
+                law, need = _first_law(planet, **column)
+                return min(gas, law) if need > 0.0 else gas
+
+            orbit = np.array([loss(planet) for planet in _in_time(inp)])
+            assert res.rate_branch == 'boiloff'
+            whole = orbit.max() < gas
+            assert res.mdot == pytest.approx(orbit.mean(), rel=1e-9 if whole else 0.02)
+            rates.append(res.mdot)
+            sums.append(orbit.mean())
+            olds.append(loss(inp))
+        assert olds[0] == pytest.approx(rates[0], rel=1e-9) and olds[-1] > 3.0 * rates[-1]
+        assert whole == (T_base == 1500.0)
+        lines.append((rates, sums, olds, orbit))
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (left, right) = plt.subplots(1, 2, figsize=(9.6, 4.8), sharey=True)
+        time = np.linspace(0.0, 1.0, 61)
+        for (rates, sums, olds, orbit), name, color in zip(
+            lines, ('Cool', 'Hot'), ('C0', 'C1')
+        ):
+            at_time = np.interp(time, (np.arange(orbit.size) + 0.5) / orbit.size, orbit)
+            left.semilogy(time, at_time, '-', color=color)
+            right.semilogy(eccentricity, sums, '-', color=color, label=f'{name}, sum in time')
+            right.semilogy(eccentricity, rates, 'o', color=color, label=f'{name}, code')
+            right.semilogy(eccentricity, olds, '--', color=color, label=f'{name}, 1 limit')
+        left.set_xlabel('Time since periapsis [orbits]')
+        left.set_ylabel(r'Mass-loss rate [kg s$^{-1}$]')
+        right.set_xlabel('Eccentricity $e$')
+        for ax in (left, right):
+            ax.minorticks_off()
+        handles, _ = right.get_legend_handles_labels()
+        pairs = [handles[i] for i in (0, 3, 1, 4, 2, 5)]  # the cool planet above the hot one
+        fig.legend(handles=pairs, loc='outside upper center', ncols=3, fontsize=9)
+        return _legend_clear_of_the_axes(fig)
+
+    validation_plot(figure, 'energy_limit_orbit_mean')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_small_eccentricity_changes_the_loss_with_its_square(validation_plot):
+    """For e to 0 the loss goes to the one of the circular orbit, with the slope 2.
+
+    Cold gas without interior heat needs ``(G M / R) D`` per kg, with ``x = R / r_H(a)``,
+    ``D = 1 - 1.5 x + 0.5 x^3 + s`` and ``s = R c_s^2 / (2 G M)``. A series of the mean over the
+    orbit gives ``1 + A2 e^2`` for the loss over the circular one, with
+    ``A1 = 1.5 x (1 - x^2) / D`` and ``A2 = A1 + A1^2 / 2 - 0.75 x^3 / D``. The next term goes
+    as e^4. Discrimination: the mean light with the Hill radius of periapsis changes the loss
+    by ``A1 e``, over 25 times more at e = 0.03.
+    """
+    cold = dict(a=TIDE, T_surf=700.0 / 2**0.25, F_int=0.0)
+    inp = _state(**cold)
+    res = dispatch(inp)
+    circle, c_s = res.mdot, res.diagnostics['bolometric']['c_s']
+    x, s = 0.2, inp.R_p * c_s**2 / (2.0 * G * inp.M_p)
+    D = 1.0 - 1.5 * x + 0.5 * x**3 + s
+    A1 = 1.5 * x * (1.0 - x**2) / D
+    A2 = A1 + 0.5 * A1**2 - 0.75 * x**3 / D
+    eccentricity = np.array([0.001, 0.003, 0.01, 0.03, 0.1, 0.3])
+    change = np.array([dispatch(_state(e=e, **cold)).mdot for e in eccentricity]) / circle - 1.0
+    old = [_first_law(_state(e=e, **cold), cold['T_surf'], heat=0.0)[0] for e in eccentricity]
+    old = np.array(old) / circle - 1.0
+    square = A2 * eccentricity**2
+    assert np.all(np.abs(change / square - 1.0) < 1e-6 + 3.0 * eccentricity**2)
+    assert old[:3] == pytest.approx(A1 * eccentricity[:3], rel=0.03)
+    assert np.all(old[:4] > 25.0 * change[:4])
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 5))
+        ax.loglog(eccentricity, square, '-', label='Orbit mean, series $A_2 e^2$')
+        ax.loglog(eccentricity, change, 'o', color='C0', label='Orbit mean, code')
+        ax.loglog(eccentricity, old, '--', color='C1', label='Mean light at periapsis')
+        ax.set_xlabel('Eccentricity $e$')
+        ax.set_ylabel('Loss over the circular orbit, minus 1')
+        ax.minorticks_off()
+        fig.legend(loc='outside upper center', ncols=2, fontsize=9)
+        return _legend_clear_of_the_axes(fig)
+
+    validation_plot(figure, 'energy_limit_small_eccentricity')
 
 
 @pytest.mark.physics_invariant
