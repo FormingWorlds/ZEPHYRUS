@@ -58,9 +58,8 @@ def gas_heat(profile: Profile, T_surf: float, T_out: float) -> float:
     """
     if profile.cp is None:
         return 3.5 * kb / float(profile.mmw[0]) * (T_surf - T_out)
-    T = np.concatenate(([T_surf], np.asarray(profile.T, dtype=float)))
-    cp = np.asarray(profile.cp, dtype=float)
-    cp = np.concatenate((cp[:1], cp))
+    T = np.concatenate(([T_surf], profile.T), dtype=float)
+    cp = np.concatenate((profile.cp[:1], profile.cp), dtype=float)
     # y is the way from T_surf towards T_out [K]; a level adds the part beyond all lower ones.
     sign, goal = math.copysign(1.0, T_out - T_surf), abs(T_out - T_surf)
     y = sign * (T - T_surf)
@@ -191,27 +190,42 @@ def outflow_limit(
     )
 
 
-def orbit_mean(phases: list[tuple[float, dict]]) -> tuple[dict, float]:
+def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> tuple[dict, float]:
     """Mean over an orbit of the budgets of :func:`outflow_limit` at its phases.
 
     Parameters
     ----------
     phases : list of tuple
-        Time weight and budget of each phase.
+        Time weight, budget and gas flow [kg s^-1] of each phase. The flow is ``None``
+        where the outflow is closed.
 
     Returns
     -------
-    (budget, limited)
-        The weighted mean of each entry. ``rate_limit_kg_s`` is thus the mean of the
-        limits, not the mean power over the mean need, and it is ``inf`` as soon as
-        1 phase has no limit. ``limited`` is the part of this mean [kg s^-1] from the
-        phases that have a limit.
+    (budget, ceiling)
+        The weighted mean of each entry. The 2 rates count the open phases only: a phase
+        that needs power counts with its limit, a phase whose heat pays for everything with
+        its gas flow, and a closed phase with 0. They are ``inf`` where no open phase needs
+        power, and the plain mean where no phase is open. ``ceiling`` [kg s^-1] is
+        the mean of ``rate_limit_kg_s`` before it is set to ``inf``.
     """
-    total = math.fsum(w for w, _ in phases)
-    shares = [(w / total, budget) for w, budget in phases]
-    mean = {key: math.fsum(x * b[key] for x, b in shares) for key in phases[0][1]}
-    limits = ((x, b['rate_limit_kg_s']) for x, b in shares)
-    return mean, math.fsum(x * limit for x, limit in limits if limit < math.inf)
+    total = math.fsum(w for w, _, _ in phases)
+    shares = [(w / total, budget, flow) for w, budget, flow in phases]
+    mean = {key: math.fsum(x * b[key] for x, b, _ in shares) for key in phases[0][1]}
+    is_open = [phase for phase in shares if phase[2] is not None]
+
+    def open_mean(key):
+        """Mean rate [kg/s] of the open phases; gas that needs no power goes with its flow."""
+        return math.fsum(
+            x * (b[key] if b['need_J_kg'] > 0.0 else flow) for x, b, flow in is_open
+        )
+
+    ceiling = open_mean('rate_limit_kg_s')
+    if is_open:
+        limited = any(b['need_J_kg'] > 0.0 for _, b, _ in is_open)
+        interior = open_mean('rate_interior_kg_s')
+        mean['rate_limit_kg_s'] = ceiling if limited else math.inf
+        mean['rate_interior_kg_s'] = interior if limited else math.inf
+    return mean, ceiling
 
 
 def check_rate(rate: float, ceiling: float) -> None:

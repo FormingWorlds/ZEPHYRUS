@@ -251,6 +251,19 @@ def orbit_nodes(a: float, e: float, n_phase: int = 64) -> list[tuple[float, floa
     return [(w, a * w) for w in weights]
 
 
+def starlight_deficit(e: float, n_phase: int = 64) -> float:
+    """Part of the mean starlight that the phases of :func:`orbit_nodes` miss.
+
+    The light at the separation d goes as ``1 / d^2``, so its time-weighted mean is the mean
+    of ``1 / (1 - e cos E)`` over E. This function has the Fourier coefficients
+    ``r^k / sqrt(1 - e^2)`` with ``r = e / (1 + sqrt(1 - e^2))``, and n midpoints (at least 2)
+    add those with k a multiple of n, with alternating signs. The sum is the exact mean times
+    ``(1 - z) / (1 + z)`` with ``z = r^n``.
+    """
+    z = (e / (1.0 + math.sqrt(1.0 - e**2))) ** n_phase
+    return 2.0 * z / (1.0 + z)
+
+
 def nozzle_candidate(
     M_p: float,
     M_star: float,
@@ -310,8 +323,8 @@ def nozzle_candidate(
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
         over the arc where the overflow description applies and held below
-        ``rate_limit``; ``detail['rate_unlimited_kg_s']`` is the part of it from phases
-        without a finite ``rate_limit``. The detail dict holds the phase-independent
+        ``rate_limit``; ``detail['flow_by_phase']`` lists its value at each phase, ``None``
+        off the arc. The detail dict holds the phase-independent
         sound speed, sonic radius, mass ratio, and curvature; the geometry (lobe radius,
         both potentials, the applied exponent, the nozzle area, ``saturated``) at
         periapsis; the applicable and saturated orbit fractions, and the fraction on
@@ -350,23 +363,24 @@ def nozzle_candidate(
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
-    applicable_sum = saturated_sum = limited_sum = unlimited_rate_sum = 0.0
+    applicable_sum = saturated_sum = limited_sum = 0.0
+    flow_by_phase: list[float | None] = []
     limit = rate_limit or (lambda separation: math.inf)
     for w, sep in orbit_nodes(a, e, n_phase):
-        cap = limit(sep)
-        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, v_th, q, a_curv, cap)
+        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, v_th, q, a_curv, limit(sep))
         w_sum += w
         rate_sum += w * st['rate']
         power_sum += w * (st['rate'] * st['heat'])
         # Off the applicable arc, which surrounds periapsis because the L1
         # distance grows with separation, the gas chokes at its own sonic
         # surface first and the nozzle carries nothing.
-        if r_sonic >= st['R_L1'] and _collisional(st, v_th, mu_kg, sigma_m2, kn_crit):
+        is_open = r_sonic >= st['R_L1'] and _collisional(st, v_th, mu_kg, sigma_m2, kn_crit)
+        flow_by_phase.append(st['flow'] if is_open else None)
+        if is_open:
             duty_rate_sum += w * st['flow']
             duty_power_sum += w * (st['flow'] * st['heat'])
             applicable_sum += w
             limited_sum += w * (st['flow'] < st['rate'])
-            unlimited_rate_sum += w * st['flow'] * (cap == math.inf)
         if st['saturated']:
             saturated_sum += w
 
@@ -396,7 +410,7 @@ def nozzle_candidate(
         rate_periapsis_kg_s=peri['rate'],
         rate_apoapsis_kg_s=apo['rate'],
         rate_applicable_kg_s=duty_rate_sum / w_sum,
-        rate_unlimited_kg_s=unlimited_rate_sum / w_sum,
+        flow_by_phase=flow_by_phase,
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
         kn_L1=_kn_l1(n_l1, h_l1, sigma_m2),

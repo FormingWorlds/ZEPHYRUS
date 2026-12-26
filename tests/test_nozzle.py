@@ -403,10 +403,10 @@ def test_the_phases_miss_starlight_on_a_very_eccentric_orbit():
 
     The light falls with the square of the separation d, and its mean over the orbit in
     time is 1 / sqrt(1 - e^2) of the one at the semi-major axis. 64 phases miss 1 percent
-    of it at e = 0.9965894243 and 58 percent at e = 0.9999. Half the phases reach 1 percent
-    at a lower eccentricity.
+    of it at e = 0.9965894243 and 58 percent at e = 0.9999. At e = 0.99, 32 phases miss
+    2 percent and 64 phases 0.02.
     """
-    for n in (1, 32, 64):
+    for n in (2, 32, 64):
         for e in (0.0, 0.3, 0.81, 0.99, 0.9965, 0.999, 0.9999):
             nodes = orbit_nodes(1.0, e, n)
             light = math.fsum(w / d**2 for w, d in nodes) / math.fsum(w for w, _ in nodes)

@@ -77,6 +77,9 @@ CANDIDATES = ('hydrostatic', 'boiloff', 'hydrodynamic', 'residual', 'nozzle')
 
 _TINY = 1e-300
 
+# Largest part of the mean starlight that the phases of the orbit average can miss without a flag.
+STARLIGHT_DEFICIT_MAX = 0.01
+
 
 def admitted(
     gate_open: bool, collisional: bool, unstable: bool, residual: bool, nozzle: bool
@@ -330,6 +333,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     }
     if inputs.atm_converged is False:
         flags['stale_input'] = True
+    if nz.starlight_deficit(inputs.e) > STARLIGHT_DEFICIT_MAX:
+        flags['orbit_undersampled'] = True
 
     r_hill = hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, inputs.a, inputs.e)
     photo, f = photospheric_level(inputs.profile, st.P_photo)
@@ -505,8 +510,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # the unguarded average is kept so the closed form stays comparable with
     # the primary's published rates.
     nodes = nz.orbit_nodes(inputs.a, inputs.e, noz['n_phase'])
-    nozzle_budget, nozzle_ceiling = en.orbit_mean([(w, phase_budget(d)) for w, d in nodes])
-    nozzle_ceiling += noz['rate_unlimited_kg_s']
+    flows = noz.pop('flow_by_phase')
+    nozzle_budget, nozzle_ceiling = en.orbit_mean(
+        [(w, phase_budget(d), flow) for (w, d), flow in zip(nodes, flows, strict=True)]
+    )
     nozzle_rate = noz['rate_applicable_kg_s']
     nozzle_applicable = noz['applicable']
     noz['rate_kg_s'] = nozzle_rate
@@ -516,7 +523,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     noz['rho_launch'] = rho_nozzle
     # The lift power is reported against what the planet has, to show where the
     # isothermal assumption is strained.
-    noz['L_int_W'] = 4.0 * math.pi * inputs.R_p**2 * inputs.F_int
+    noz['L_int_W'] = bolo_budget['L_int_W']
     noz['L_bol_intercepted_W'] = math.pi * inputs.R_p**2 * inputs.F_bol
     diag['nozzle'] = dict(noz)
     diag['energy'] = dict(boiloff=bolo_budget, nozzle=nozzle_budget)

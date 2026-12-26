@@ -768,6 +768,7 @@ def test_an_orbit_that_the_phases_miss_raises_a_flag(e, raised):
     for state in (dict(a=0.05 * au2m / (1.0 - e)), dict(a=au2m, T_eq=300.0, T_base=310.0)):
         res = dispatch(_state(e=e, **state))
         assert res.flags.get('orbit_undersampled', False) is raised
+        assert math.isfinite(res.mdot) and res.mdot >= 0.0
 
 
 @pytest.mark.physics_invariant
