@@ -8,7 +8,8 @@ module so the ``importorskip`` skips only them. The physical invariants swept he
 - The heat of the gas has the sign of its cooling, for every column.
 - The starlight disc lies between the surface and its upper bound.
 - The mean over an orbit: no phase loses more than the limit of the open phases allows.
-- Without the tide of the star the limit does not change with the orbit at equal light.
+- The limit never rises with the distance to the star.
+- Without the tide of the star the orbit does not change the loss of a limited planet.
 - Monotonicity: more light, more interior heat or a hotter surface never lowers
   the limit.
 - Inputs: a heat capacity or surface temperature that is no positive finite number
@@ -135,6 +136,22 @@ def test_without_the_tide_the_hill_radius_changes_nothing(other, **state):
     assert _budget(**state | dict(tidal=True))['lift_J_kg'] <= well * (1.0 + 1e-12)
 
 
+@pytest.mark.physics_invariant
+@settings(max_examples=200, deadline=None, derandomize=True)
+@given(farther=st.floats(1.0, 100.0), **STATE)
+def test_a_planet_farther_from_its_star_never_has_a_higher_limit(farther, **state):
+    """The light falls with the square of the distance, and the Hill radius rises with it.
+
+    So the limit of a gas flow falls from periapsis to apoapsis, and it lowers the flow on 1
+    part of the orbit only. The split of the mean over the orbit needs this.
+    """
+    near = _budget(**state)
+    moved = dict(hill=farther * state['hill'], F_bol=state['F_bol'] / farther**2)
+    far = _budget(**state | moved)
+    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+        assert far[key] <= near[key] * (1.0 + 1e-9)
+
+
 PHASE = st.tuples(
     st.floats(0.01, 2.0),  # time weight
     st.integers(-(10**7), 10**8),  # need [J/kg]
@@ -236,7 +253,7 @@ GASES = [{'H2': 0.9, 'He': 0.1}, {'H2O': 1.0}, {'CO2': 0.9, 'N2': 0.1}, {'He': 1
     F_bol=st.one_of(st.just(0.0), FLUX),
     F_int=st.one_of(st.just(0.0), FLUX),
     a=st.floats(0.004, 0.1),
-    e=st.sampled_from([0.0, 0.0, 0.2, 0.6]),
+    e=st.sampled_from([0.0, 0.0, 0.2, 0.6, 0.95]),
     tidal=st.booleans(),
 )
 def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
@@ -268,25 +285,29 @@ def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
     F_int=st.one_of(st.just(0.0), FLUX),
     T_surf=st.floats(300.0, 6000.0),
     a=st.floats(-2.5, 0.0).map(lambda x: 10.0**x),
-    e=st.floats(0.0, 0.8),
+    e=st.one_of(st.floats(0.0, 0.8), st.floats(0.8, 0.9999)),
 )
 def test_without_the_tide_the_orbit_changes_no_boiloff_limit(F_bol, F_int, T_surf, a, e):
-    """At equal mean light the limit of boil-off is the one of a circular orbit at 1 au.
+    """At equal mean light a limited planet loses as much as on a circular orbit at 1 au.
 
     The need is the same at each phase, so the mean of the limits is the limit of the mean
-    light. The rate is at most the smaller of that limit and the gas flow, since a phase of
-    strong light cannot pay for a phase of weak light.
+    light. Where strong light at periapsis lets the gas flow alone set the rate, the loss is
+    at most the smaller of the 2, since a phase of strong light pays for no other phase.
     """
-    orbits = [
-        _planet(1.0, 1.5, 900.0, GASES[0], 1.0, F_bol, F_int, *x, tidal=False)
-        for x in ((a, e), (1.0, 0.0))
-    ]
-    for planet in orbits:
-        planet.T_surf = T_surf
-    here, far = (dispatch(planet).diagnostics for planet in orbits)
-    limit, same = (x['energy']['boiloff']['rate_limit_kg_s'] for x in (here, far))
-    assert limit == pytest.approx(same, rel=1e-9)
-    assert here['bolometric']['rate_kg_s'] <= far['bolometric']['rate_kg_s'] * (1.0 + 1e-9)
+    drawn, circle = (
+        _planet(1.0, 1.5, 900.0, GASES[0], 1.0, F_bol, F_int, *orbit, tidal=False)
+        for orbit in ((a, e), (1.0, 0.0))
+    )
+    drawn.T_surf = circle.T_surf = T_surf
+    got, ref = dispatch(drawn).diagnostics, dispatch(circle).diagnostics
+    budget, wind = ref['energy']['boiloff'], ref['bolometric']
+    rate, same = got['bolometric']['rate_kg_s'], wind['rate_kg_s']
+    light = budget['L_star_W'] * math.sqrt(1.0 - e**2) / (1.0 - e) ** 2
+    need = budget['need_J_kg'] * min(wind['mdot_parker'], wind['mdot_bondi'])
+    if need > light + budget['L_int_W']:
+        assert rate == pytest.approx(same, rel=1e-6, abs=1e-300)
+        assert got['energy']['boiloff']['rate_limit_kg_s'] == rate
+    assert rate <= same * (1.0 + 1e-6)
 
 
 @settings(max_examples=60, deadline=None, derandomize=True)
