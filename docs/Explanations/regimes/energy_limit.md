@@ -86,7 +86,21 @@ The transfer through L1 has [its own integral](roche.md#the-orbit-average), beca
 
 `diagnostics['energy']` holds the budget of both rates, `boiloff` and `nozzle` (the transfer through L1), for the whole orbit. Each has a limit, `rate_limit_kg_s`.
 
-For boil-off this is Eq. (4) if the limit lowers the rate anywhere on the orbit, and the rate of boil-off then equals it. If it lowers the rate nowhere, the entry is the limit at apoapsis, the smallest one of the orbit. It shows how far the gas flow is below the limit where the limit is smallest. The [results reference](../../Reference/results.md#the-energy-group-on-an-eccentric-orbit) says how each phase of the transfer through L1 counts.
+If the limit lowers the rate anywhere on the orbit, this is the mean of the smaller of gas flow and limit, Eq. (4) for boil-off. The dispatched rate then equals it. If the limit lowers the rate nowhere, the entry is the rate at which it starts to act. For boil-off this is the limit at apoapsis, the smallest one of the orbit.
+
+### Does the loss need more power than there is?
+
+2 more entries answer this for the orbit as a whole. They are means in time over the part of the orbit that loses gas:
+
+$$
+P_\mathrm{need} = \left\langle \dot M(E)\, \max(q(E), 0) \right\rangle, \qquad P_\mathrm{have} = \left\langle P_\star(E) + P_\mathrm{int} \right\rangle \tag{5}
+$$
+
+$\dot M(E)$ is the rate at which the gas leaves at the point $E$ of the orbit, and $q(E)$ is the energy that 1 kg of gas needs there. $P_\star(E)$ is the power of the starlight on its disc and $P_\mathrm{int}$ the power of the interior. The entries are `power_needed_W` and `power_available_W`. On a circular orbit $P_\mathrm{need} / P_\mathrm{have}$ is the rate over its limit.
+
+Why not the mean of the limits? Where the heat of the gas starts to pay for everything, $q$ goes through 0 and the limit $P / q$ goes to infinity. Its mean over the orbit has no finite value. The power that the gas needs goes to 0 there instead.
+
+**A ratio below 1 can hide a loss that is too fast on a part of the orbit.** The power near periapsis cannot pay for the loss near apoapsis, but Eq. (5) adds both. With `bolometric_limit` on, the flag `energy_limited` shows that the limit acts on a part of the orbit. With it off, no flag shows this, but the dispatched rate is then above `rate_limit_kg_s`.
 
 ## What the limit gets wrong
 
