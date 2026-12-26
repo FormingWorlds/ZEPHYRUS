@@ -929,6 +929,29 @@ def test_a_limit_that_acts_only_at_apoapsis_gives_the_gas_flow(e):
     assert budget['rate_interior_kg_s'] == 0.0
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.filterwarnings('error')
+def test_a_very_short_part_without_a_limit_gives_no_warning():
+    """The lift passes the heat 1e-9 before the gas needs power, so the limit there is infinite.
+
+    The steps of the integral over this part are below round-off, and 0 times infinity is not a
+    number. The limit holds the flow of 2 kg/s at 1 kg/s beyond x = 1. The planet is
+    there for the part 1/2 + e / pi of the time.
+    """
+
+    def budget_at(x):
+        limit = 1.0 if x >= 1.0 else math.inf
+        lift = 2.0 if x >= 1.0 - 1e-9 else 1.0
+        parts = dict(need_J_kg=float(x >= 1.0), lift_J_kg=lift, heat_J_kg=1.5, L_star_W=1.0)
+        return parts | dict(L_int_W=0.0, rate_limit_kg_s=limit, rate_interior_kg_s=0.0)
+
+    budget = en.orbit_budget(budget_at, 2.0, 0.5)
+    held = 0.5 + 0.5 / math.pi
+    assert budget['need_J_kg'] == pytest.approx(held, rel=1e-9)
+    assert budget['rate_limit_kg_s'] == pytest.approx(2.0 - held, rel=1e-9)
+    assert budget['power_needed_W'] == pytest.approx(held, rel=1e-9)
+
+
 @pytest.mark.parametrize(
     'flow, e', [(1.0, 1.0), (1.0, -0.1), (1.0, math.nan), (-1.0, 0.5), (math.nan, 0.5)]
 )
