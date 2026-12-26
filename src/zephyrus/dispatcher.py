@@ -77,9 +77,6 @@ CANDIDATES = ('hydrostatic', 'boiloff', 'hydrodynamic', 'residual', 'nozzle')
 
 _TINY = 1e-300
 
-# Largest part of the mean starlight that the phases of the orbit average can miss without a flag.
-STARLIGHT_DEFICIT_MAX = 0.01
-
 
 def admitted(
     gate_open: bool, collisional: bool, unstable: bool, residual: bool, nozzle: bool
@@ -333,8 +330,6 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     }
     if inputs.atm_converged is False:
         flags['stale_input'] = True
-    if nz.starlight_deficit(inputs.e) > STARLIGHT_DEFICIT_MAX:
-        flags['orbit_undersampled'] = True
 
     r_hill = hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, inputs.a, inputs.e)
     photo, f = photospheric_level(inputs.profile, st.P_photo)

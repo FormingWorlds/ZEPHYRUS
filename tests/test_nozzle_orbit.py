@@ -23,7 +23,7 @@ from scipy.optimize import bisect
 from zephyrus import dispatcher
 from zephyrus.constants import G, amu, au2m, kb
 from zephyrus.dispatcher import EscapeInputs, dispatch
-from zephyrus.nozzle import nozzle_candidate
+from zephyrus.nozzle import nozzle_candidate, orbit_phases
 from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile
 
@@ -120,6 +120,30 @@ def _mean_in_time(circular, a, e, parts=400):
     E = 0.5 * (edges[:-1, None] + edges[1:, None] + np.diff(edges)[:, None] * nodes)
     dt = 0.5 * np.diff(edges)[:, None] * weights * (1.0 - e * np.cos(E))
     return float(np.sum(dt * np.vectorize(rate)(E)) / math.pi)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('e', [0.0, 1e-9, 0.3, 0.81, 0.99, 0.999, 0.9999])
+def test_the_phases_follow_kepler(e):
+    """The phases have the exact means over the time of an orbit.
+
+    The mean of the separation x in units of the semi-major axis is 1 + e^2 / 2, and the one of
+    the light 1 / x^2 is 1 / sqrt(1 - e^2). A state that ends at a separation lasts for the time
+    E - e sin E of Kepler's equation, on both sides of periapsis or of apoapsis.
+    """
+
+    def mean(value, conditions=(), state_at=lambda x: {}):
+        phases = orbit_phases(state_at, conditions, e)
+        return math.fsum(w * value(x) for w, x, _ in phases) / math.fsum(p[0] for p in phases)
+
+    error = 1e-12 if e < 0.999 else 2e-3
+    light = math.sqrt(1.0 - e**2) * mean(lambda x: x**-2)
+    assert light == pytest.approx(1.0, rel=error)
+    assert mean(lambda x: x) == pytest.approx(1.0 + 0.5 * e**2, rel=error)
+    for E in (1e-3, 0.02, 0.5, 2.0, 3.1) if e > 1e-3 else ():
+        edge = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
+        near = mean(lambda x: x < edge, ['near'], lambda x: {'near': x < edge})
+        assert near == pytest.approx((E - e * math.sin(E)) / math.pi, rel=2e-3, abs=1e-6)
 
 
 @pytest.mark.physics_invariant

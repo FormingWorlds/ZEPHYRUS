@@ -32,8 +32,6 @@ from zephyrus.nozzle import (
     isothermal_column_density,
     l1_distance,
     nozzle_candidate,
-    orbit_nodes,
-    starlight_deficit,
     volume_averaged_potential,
 )
 from zephyrus.planets_parameters import Me, Ms, Re
@@ -386,7 +384,6 @@ def test_collisionality_at_l1_gates_each_phase():
     )[1]
     assert 0.0 < ecc_mid['applicable_orbit_fraction'] < 1.0
     # The flow of each phase gives the applicable rate and its arc, also below a rate limit.
-    w = [weight for weight, _ in orbit_nodes(a, 0.3)]
     limit = 0.5 * ecc_mid['rate_applicable_kg_s']
     held = nozzle_candidate(
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, rate_limit=lambda *phase: limit
@@ -394,7 +391,7 @@ def test_collisionality_at_l1_gates_each_phase():
     assert 0.0 < held['energy_limited_orbit_fraction']
     assert max(flow for *_, flow in held['phases']) == limit
     for detail in (ecc_mid, held):
-        flows = [flow for *_, flow in detail['phases']]
+        w, *_, flows = zip(*detail['phases'])
         mean = sum(x * (flow or 0.0) for x, flow in zip(w, flows, strict=True)) / sum(w)
         assert detail['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0)
         arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
@@ -492,38 +489,16 @@ def test_public_surface_rejects_unphysical_arguments():
     assert rate > 0.0
 
 
-def test_orbit_average_rejects_an_empty_quadrature():
-    """A non-positive phase count raises rather than dividing by zero.
+def test_a_circular_orbit_has_the_rate_at_its_only_distance():
+    """At e = 0 the mean is the rate of the closed form, bit for bit, and it has 1 phase.
 
-    The orbit average sums Kepler weights over ``n_phase`` midpoint nodes,
-    so a count below one has no weight to divide by. A single node is
-    legal and, on a circular orbit, exact.
+    A sum of equal phases changes the last digits. At e = 1e-8 the mean differs by the
+    square of e at most, so it is the same to round-off.
     """
-    m_p, m_s, a = 3.0 * Me, Ms, 0.05 * AU
-    args = (m_p, m_s, a, 0.0, 1e-6, 2.0 * Re, 1200.0, 2.3 * amu)
-    for bad in (0, -1):
-        with pytest.raises(ValueError, match='n_phase'):
-            nozzle_candidate(*args, n_phase=bad)
-    one, _ = nozzle_candidate(*args, n_phase=1)
-    many, _ = nozzle_candidate(*args, n_phase=64)
-    assert one == pytest.approx(many, rel=1e-12)
-
-
-@pytest.mark.physics_invariant
-def test_the_phases_miss_starlight_on_a_very_eccentric_orbit():
-    """The closed form of the missing starlight equals the sum over the phases.
-
-    The light falls with the square of the separation d, and its mean over the orbit in
-    time is 1 / sqrt(1 - e^2) of the one at the semi-major axis. 64 phases miss 1 percent
-    of it at e = 0.9965894243 and 58 percent at e = 0.9999. At e = 0.99, 32 phases miss
-    2 percent and 64 phases 0.02.
-    """
-    for n in (2, 32, 64):
-        for e in (0.0, 0.3, 0.81, 0.99, 0.9965, 0.999, 0.9999):
-            nodes = orbit_nodes(1.0, e, n)
-            light = math.fsum(w / d**2 for w, d in nodes) / math.fsum(w for w, _ in nodes)
-            missing = 1.0 - math.sqrt(1.0 - e**2) * light
-            assert starlight_deficit(e, n) == pytest.approx(missing, abs=1e-12)
-    assert starlight_deficit(0.9965894243) == pytest.approx(0.01, rel=1e-6)
-    assert starlight_deficit(0.9999) == pytest.approx(0.576, abs=1e-3)
-    assert starlight_deficit(0.99, 32) > 0.02 > 1e-3 > starlight_deficit(0.99)
+    args = (3.0 * Me, Ms, 0.05 * AU)
+    gas = (1e-6, 2.0 * Re, 1200.0, 2.3 * amu)
+    rate, detail = nozzle_candidate(*args, 0.0, *gas)
+    assert rate == detail['rate_periapsis_kg_s'] == detail['rate_apoapsis_kg_s'] > 0.0
+    assert len(detail['phases']) == 1 and detail['applicable_orbit_fraction'] in (0.0, 1.0)
+    almost, _ = nozzle_candidate(*args, 1e-8, *gas)
+    assert almost == pytest.approx(rate, rel=1e-12)

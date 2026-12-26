@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from itertools import pairwise
 
 import numpy as np
@@ -233,6 +233,27 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> tuple[dict, fl
     return mean, ceiling
 
 
+def switch_angles(conditions_at: Callable, angles: Iterable[float], xtol: float) -> set[float]:
+    """Angles [rad] at which a condition switches between 2 neighbours of ``angles``.
+
+    Parameters
+    ----------
+    conditions_at : callable
+        Sequence of booleans at an angle, always the same conditions in the same order.
+    angles : iterable of float
+        Rising angles [rad]. A condition that switches twice between 2 of them is not found.
+    xtol : float
+        Width [rad] at which the bisection of each switch stops.
+    """
+    known = [(angle, conditions_at(angle)) for angle in angles]
+    return {
+        bisect(lambda angle: conditions_at(angle)[i] - 0.5, low, high, xtol=xtol)
+        for (low, before), (high, after) in pairwise(known)
+        for i in range(len(before))
+        if before[i] != after[i]
+    }
+
+
 def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
     """Mean over an orbit of the budget of a gas flow that is the same along the whole orbit.
 
@@ -274,16 +295,18 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
         x = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
         return x, budget_at(x)
 
-    (_, near), (_, far) = at(0.0), at(math.pi)
-    breaks = {0.0, math.pi}
-    for changed in (
-        lambda budget: budget['rate_limit_kg_s'] < flow,
-        lambda budget: budget['rate_interior_kg_s'] < flow,
-        lambda budget: budget['lift_J_kg'] > budget['heat_J_kg'],
-    ):
-        if changed(far) and not changed(near):
-            breaks.add(bisect(lambda E: changed(at(E)[1]) - 0.5, 0.0, math.pi, xtol=1e-14))
+    def conditions_at(E):
+        """Whether the limit and the one of the interior act, and the lift passes the heat."""
+        _, budget = at(E)
+        return (
+            budget['rate_limit_kg_s'] < flow,
+            budget['rate_interior_kg_s'] < flow,
+            budget['lift_J_kg'] > budget['heat_J_kg'],
+        )
 
+    ends = (0.0, math.pi)
+    breaks = switch_angles(conditions_at, ends, xtol=1e-14).union(ends)
+    _, far = at(math.pi)
     nodes, weights = np.polynomial.legendre.leggauss(12)
     phases = []
     for start, stop in pairwise(sorted(breaks)):
