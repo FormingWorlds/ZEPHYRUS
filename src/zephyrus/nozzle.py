@@ -479,13 +479,14 @@ def nozzle_candidate(
         st['is_open'] = sonic and _collisional(st, kn_crit)
         # The limit counts also where it leaves too little gas for a fluid.
         closed_form = st | {'flow': st['rate']}
-        limited = sonic and st['flow'] < st['rate']
-        st['is_limited'] = limited and _collisional(closed_form, kn_crit)
+        st['is_lowered'] = st['flow'] < st['rate']
+        st['is_limited'] = sonic and st['is_lowered'] and _collisional(closed_form, kn_crit)
         return st
 
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
-    phases = orbit_phases(state_at, ('is_open', 'is_limited', 'saturated'), e)
+    conditions = ('is_open', 'is_lowered', 'is_limited', 'saturated')
+    phases = orbit_phases(state_at, conditions, e)
     total = math.fsum(w for w, _, _ in phases)
 
     def mean(value):
