@@ -367,9 +367,20 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         k_tide=k_factor,
         residual_mode=st.residual_mode,
     )
+
+    @functools.cache
+    def heat(T_out):
+        """Heat [J/kg] that the gas of this column gives off down to a temperature [K]."""
+        return en.gas_heat(inputs.profile, _surface_temperature(inputs), T_out)
+
+    @functools.cache
+    def power_budget(separation, T_out, c_s):
+        """Power for a loss at a separation [m] whose gas ends at T_out [K] and c_s [m/s]."""
+        return _power_budget(inputs, photo['r'], T_out, c_s, separation, heat(T_out))
+
     # The rate without the limit is 1 value for the orbit; light and lift belong to each point.
     bolo_budget = en.orbit_budget(
-        lambda x: _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], inputs.a * x),
+        lambda x: power_budget(inputs.a * x, bolo['T_wind'], bolo['c_s']),
         bolo_rate,
         inputs.e,
         limited=st.bolometric_limit,
@@ -489,18 +500,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         column = _column_above(inputs.profile, photo)
     sigma_nozzle, _ = kn.sigma_mixture(vmr_nozzle, t_nozzle)
 
-    @functools.cache
-    def phase_budget(separation, T_l1, c_l1):
-        """Power for the nozzle at a separation [m], with the gas at L1 there [K, m/s]."""
-        return _power_budget(inputs, photo['r'], T_l1, c_l1, separation)
-
     def nozzle_limit(*phase):
-        """Rate [kg/s] that star and interior pay for, from the input of ``phase_budget``."""
-        return phase_budget(*phase)['rate_limit_kg_s']
-
-    def budget_rates(*phase):
-        """The 2 rates of ``phase_budget`` [kg/s]: all power, and the one of the interior."""
-        return tuple(phase_budget(*phase)[key] for key in en.RATES)
+        """Rate [kg/s] that star and interior pay for, from the input of ``power_budget``."""
+        return power_budget(*phase)['rate_limit_kg_s']
 
     nozzle_args = dict(
         rho_ph=rho_nozzle,
@@ -510,7 +512,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         sigma_m2=sigma_nozzle,
         column=column,
         rate_limit=nozzle_limit if st.bolometric_limit else None,
-        limits_at=budget_rates,
+        budget_at=power_budget,
         states={},
     )
     nozzle_full, noz = nz.nozzle_candidate(
@@ -520,7 +522,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # the unguarded average is kept so the closed form stays comparable with
     # the primary's published rates.
     phases = [
-        (w, phase_budget(sep, T_l1, c_l1), flow)
+        (w, power_budget(sep, T_l1, c_l1), flow)
         for w, sep, T_l1, c_l1, flow in noz.pop('phases')
     ]
     nozzle_budget = en.orbit_mean(phases)
@@ -798,6 +800,7 @@ def _power_budget(
     T_out: float,
     c_s: float,
     separation: float,
+    heat: float | None = None,
 ) -> dict:
     """Power that star and interior give to an outflow, from :func:`~zephyrus.energy.outflow_limit`.
 
@@ -813,11 +816,17 @@ def _power_budget(
         F_bol=inputs.F_bol * flux_factor,
         F_int=inputs.F_int,
         profile=inputs.profile,
-        T_surf=float(inputs.profile.T[0]) if inputs.T_surf is None else inputs.T_surf,
+        T_surf=_surface_temperature(inputs),
         T_out=T_out,
         c_s=c_s,
         tidal=inputs.settings.tidal,
+        heat=heat,
     )
+
+
+def _surface_temperature(inputs: EscapeInputs) -> float:
+    """Surface temperature [K], the one of the lowest level if none is given."""
+    return float(inputs.profile.T[0] if inputs.T_surf is None else inputs.T_surf)
 
 
 def _column_above(profile: Profile, level: dict) -> nz.GasColumn:

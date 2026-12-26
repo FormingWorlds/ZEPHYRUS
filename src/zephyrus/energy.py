@@ -113,6 +113,7 @@ def outflow_limit(
     T_out: float,
     c_s: float,
     tidal: bool = True,
+    heat: float | None = None,
 ) -> dict:
     """Largest mass-loss rate that star and interior can pay for.
 
@@ -152,6 +153,8 @@ def outflow_limit(
     tidal : bool
         Whether the star lowers the barrier. Without it the gas climbs to infinity, and
         equal light gives an equal limit at each distance.
+    heat : float or None
+        Result of :func:`gas_heat` for this column and these temperatures, to use it again.
 
     Returns
     -------
@@ -175,7 +178,7 @@ def outflow_limit(
             raise ValueError(f'{name} must be {bound}, got {value!r}')
     M_p, R_p, r_hill, r_photo, T_surf, T_out, c_s = map(float, positive.values())
     r_hill = r_hill if tidal else math.inf
-    heat = gas_heat(profile, T_surf, T_out)
+    heat = gas_heat(profile, T_surf, T_out) if heat is None else heat
     climb = lift(M_p, R_p, max(r_hill, R_p), r_hill) if tidal else G * M_p / R_p
     kinetic = 0.5 * c_s**2
     need = climb + kinetic - heat
@@ -285,14 +288,27 @@ def switch_angles(
     return switches
 
 
+def budget_switches(budget: dict, flow: float) -> tuple[bool, ...]:
+    """Conditions of a budget of :func:`outflow_limit` that bend its entries where they switch.
+
+    Whether each of the 2 limits is below the ``flow`` [kg s^-1], the lift passes the heat of the
+    gas, the gas needs power, and the Hill radius lies above the surface, so that a lift exists.
+    """
+    return (
+        *(budget[key] < flow for key in RATES),
+        budget['lift_J_kg'] > budget['heat_J_kg'],
+        budget['need_J_kg'] > 0.0,
+        budget['lift_J_kg'] > 0.0,
+    )
+
+
 def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = True) -> dict:
     """Mean over an orbit of the budget of a gas flow that is the same along the whole orbit.
 
     Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers
     the flow around apoapsis first. The mean in time is an integral over the eccentric anomaly
     E with ``dt`` proportional to ``(1 - e cos E) dE``. It is split where the limit or the one
-    of the interior starts to act, where the lift starts to pass the heat of the gas, and where
-    the gas starts to need power. From
+    of the interior starts to act, and at the other conditions of :func:`budget_switches`. From
     the start of each part the panels grow by a factor of 4, with 12 Gauss-Legendre nodes each.
     They follow the narrow peak of the limit at periapsis that a need close to 0 there gives.
 
@@ -337,18 +353,13 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
         x = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
         return x, budget_at(x)
 
-    def conditions_at(E):
-        """Whether the 2 limits act, the lift passes the heat, and the gas needs power."""
-        _, budget = at(E)
-        return (
-            budget['rate_limit_kg_s'] < flow,
-            budget['rate_interior_kg_s'] < flow,
-            budget['lift_J_kg'] > budget['heat_J_kg'],
-            budget['need_J_kg'] > 0.0,
-        )
-
     ends = (0.0, math.pi)
-    breaks = {high for _, high in switch_angles(conditions_at, ends, rtol=1e-14)}.union(ends)
+    breaks = {
+        high
+        for _, high in switch_angles(
+            lambda E: budget_switches(at(E)[1], flow), ends, rtol=1e-14
+        )
+    }.union(ends)
     _, far = at(math.pi)
     nodes, weights = np.polynomial.legendre.leggauss(12)
     phases = []
