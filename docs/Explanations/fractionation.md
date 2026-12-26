@@ -41,18 +41,18 @@ Everything species-dependent enters through the binary diffusion parameters $b_{
 
 Table I of Zahnle & Kasting (1986)[^cite-zahnle1986] is a cross-check and not a source: the [tests of the library](../Validation/diffusion.md) compare the rows with it.
 
-Na, Mg, Si and Fe have estimated diameters. Their scaled pairs carry the class `scaled*`. No measured coefficients are available for these pairs. The coefficients describe neutral gases, although sodium and magnesium ionise at rock-vapour temperatures.
+The diameters of C, N, S, Na, Mg, Si and Fe scale with the oxygen diameter by the ratio of van der Waals radii. Scaled pairs using these estimates carry the class `scaled*`. Only Na, Mg, Si and Fe raise `rock_former_bij`. The library lacks measurements for these four elements. The coefficients describe neutral gases, although sodium and magnesium ionise at rock-vapour temperatures.
 
 Al, P, Cl, K, Ca, Ti and V lack kinetic diameters. For a pair involving any of them, the library chooses substitutes by mass. If both choices coincide, it chooses the next closest partner for the second species. The pair has class `substituted` even if it includes a rock-forming element. The closure uses the original masses. It raises `substituted_bij` only if there is a pair.
 
 ## Where it applies
 
-The closure evaluates at the XUV wind base on the atomised composition (molecules are photodissociated well below the launching level, so the escaping gas is atomic). It applies only where a hydrodynamic branch produced the rate. The other branches split their rates differently:
+The closure evaluates at the XUV wind base on the atomised composition (molecules are photodissociated well below the launching level, so the escaping gas is atomic). It applies only to a positive hydrodynamic rate with `fractionate = True`. The other branches split their rates differently:
 
 | Branch that produced the rate | Per-species split |
 |---|---|
-| `hydrodynamic:EL`, `hydrodynamic:RR`, `hydrodynamic:PL` | The N-species closure at the wind base (this page), or reservoir mass fractions with fractionation disabled |
-| `boiloff` | Reservoir mass fractions (no fractionation: the flow is fast and bulk) |
+| `hydrodynamic:EL`, `hydrodynamic:RR`, `hydrodynamic:PL` | The closure at the wind base, or reservoir mass fractions at zero rate or with fractionation disabled |
+| `boiloff` or transfer through L1 | Reservoir mass fractions |
 | `hydrostatic` | Natively per-species: each species carries its own Jeans flux and supply cap (see [hydrostatic escape](regimes/hydrostatic.md)) |
 
 Reservoir mass fractions come from the `reservoirs` input of `dispatch`. Without that input, or when every reservoir is empty, the split takes the mass fractions of the atomised composition at the wind base and raises the flag `split_from_base_composition`.

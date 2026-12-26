@@ -4,7 +4,7 @@
 
 | Test id | Reference | Scope |
 |---|---|---|
-| `tests/test_profiles.py::test_lopez_base_pressure_is_the_nanobar_level` | Lopez (2017)[^cite-lopez2017], Section 2 (wind-base prescription); Murray-Clay et al. (2009)[^cite-murrayclay2009], Section 2, p. 25 (the nanobar level of optical depth $\tau = 1$ for 20 eV photons) | `lopez_base_pressure` returns $P_\mathrm{base} = \mu g / \sigma_{\nu_0}$ in Pa, from the mean particle mass $\mu$ (kg), the gravity $g$ (m s-2), and the hydrogen photoionisation cross section at 20 eV, $\sigma_{\nu_0} = 1.89 \times 10^{-22}\ \mathrm{m^2}$. For the fiducial hot Jupiter ($0.7\,M_\mathrm{Jup}$, $1.4\,R_\mathrm{Jup}$, $\mu = 1.008$ u), $P_\mathrm{base}$ lies between $3 \times 10^{-5}$ and $3 \times 10^{-4}$ Pa. It doubles with $g$ (to $10^{-12}$), and the proton mass in place of 1.008 u changes it by less than 1%. |
+| `tests/test_profiles.py::test_lopez_base_pressure_is_the_nanobar_level` | Lopez (2017)[^cite-lopez2017], Section 2 (wind-base prescription); Murray-Clay et al. (2009)[^cite-murrayclay2009], Section 2, p. 25 (the nanobar level of optical depth $\tau = 1$ for 20 eV photons) | `lopez_base_pressure` returns $P_\mathrm{base} = \mu g / \sigma_{\nu_0}$ in Pa, from the mean particle mass $\mu$ (kg), the gravity $g$ (m s⁻²), and the hydrogen photoionisation cross section at 20 eV, $\sigma_{\nu_0} = 1.89 \times 10^{-22}\ \mathrm{m^2}$. For the fiducial hot Jupiter ($0.7\,M_\mathrm{Jup}$, $1.4\,R_\mathrm{Jup}$, $\mu = 1.008$ u), $P_\mathrm{base}$ lies between $3 \times 10^{-5}$ and $3 \times 10^{-4}$ Pa. It doubles with $g$ (to $10^{-12}$), and the proton mass in place of 1.008 u changes it by less than 1%. |
 
 ## Notes
 

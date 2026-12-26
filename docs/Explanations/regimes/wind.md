@@ -22,7 +22,7 @@ Two settings change the base:
 
 ## The wind temperature
 
-**The flux.** All properties of the wind on this page are evaluated at the surface-averaged flux $F_\mathrm{XUV}/4$: its temperature, its ionisation, its base ion density, and its Knudsen number at the sonic point. The planet intercepts the light on a disk, and Eqs. (3) and (8) spread that power over the whole sphere, whose area is four times larger.
+**The flux.** All properties of the wind on this page are evaluated at the surface-averaged flux $F_\mathrm{XUV}/4$: its temperature, its ionisation, its base ion density, and its Knudsen number at the sonic point. The planet intercepts the light on a disc, and Eqs. (3) and (8) spread that power over the whole sphere, whose area is four times larger.
 
 Murray-Clay et al. (2009)[^cite-murrayclay2009] evaluate the wind at the substellar flux instead and apply it over the whole sphere. At a fixed wind temperature that doubles the [recombination-limited rate](#the-recombination-limited-rate). The wind is also hotter at the substellar flux, which raises the rate further, to 2 to 7 times on the states tested. The factor is largest on heavy atmospheres near their wind onset, where the wind temperature moves fastest with flux.
 
@@ -39,7 +39,9 @@ $$\begin{aligned} (1 - f_+)\, n_\mathrm{base}\, \sigma_{\nu_0}\, \frac{F_\mathrm
 
 Every term is a power per unit volume (W m⁻³). `diagnostics['thermostat']` gives the terms in cgs units (erg s⁻¹ cm⁻³). $\alpha_\mathrm{rec}$ is the recombination coefficient, the case B value $\alpha_\mathrm{B}$ of Eq. (5).
 
-**Heating.** The left side is the photoionisation heating rate in the monochromatic-front approximation. Each ionisation leaves $h\nu_0 - E_\mathrm{ion}$ in the gas, with $h\nu_0$ the front's photon energy, $E_\mathrm{ion}$ its ionisation potential, and $\sigma_{\nu_0}$ its photoionisation cross section. $f_+$ is the ionisation fraction from local photoionisation-recombination balance, $f_+^2 / (1 - f_+) = \sigma_{\nu_0} (F_\mathrm{XUV}/4) / (h\nu_0\, \alpha_\mathrm{rec}\, n_\mathrm{base})$. Each element $j$ has a front of its own, with a photon energy $h\nu_j$, an ionisation threshold $E_j$, and a photoionisation cross section $\sigma_{\nu,j}$:
+### Photoionisation heating
+
+The left side is the photoionisation heating rate in the monochromatic-front approximation. Each ionisation leaves $h\nu_0 - E_\mathrm{ion}$ in the gas, with $h\nu_0$ the front's photon energy, $E_\mathrm{ion}$ its ionisation potential, and $\sigma_{\nu_0}$ its photoionisation cross section. $f_+$ is the ionisation fraction from local photoionisation-recombination balance, $f_+^2 / (1 - f_+) = \sigma_{\nu_0} (F_\mathrm{XUV}/4) / (h\nu_0\, \alpha_\mathrm{rec}\, n_\mathrm{base})$. Each element $j$ has a front of its own, with a photon energy $h\nu_j$, an ionisation threshold $E_j$, and a photoionisation cross section $\sigma_{\nu,j}$:
 
 | Element | $h\nu_j$ (eV) | $E_j$ (eV) | $\sigma_{\nu,j}$ (cm²) | Source |
 |---|---|---|---|---|
@@ -53,19 +55,25 @@ $$\begin{gathered} \sigma_{\nu_0} = \sum_j y_j \sigma_{\nu,j}, \qquad \frac{\sig
 
 The photon energy $h\nu_0$ is then the energy the gas absorbs divided by the number of photons it absorbs. Heavier atoms absorb about five times more per atom than hydrogen. A mixture therefore lies closer to their front than its mole fractions suggest: steam has $h\nu_0 = 28.3$ eV.
 
-**Cooling.** Four terms stand on the right, each with its own setting, and at least one must stay on:
+### Radiative cooling
+
+Four terms stand on the right, each with its own setting, and at least one must stay on:
 
 - $Q_\mathrm{lines}$ (`cool_atomic`): atomic line cooling by H, C, C$^+$, N, N$^+$, O, and O$^+$, in three-level statistical equilibrium under electron impact, with every emitted photon escaping. This is the treatment of Chatterjee & Pierrehumbert (2026), their Eqs. (26) to (30), on the atomic data of Nakayama et al. (2022)[^cite-nakayama2022]. The hydrogen system carries Lyman alpha.
 - $Q_{\mathrm{CO_2}}$ (`cool_co2_band`): the CO$_2$ 15 micron band (Johnstone et al. 2018[^cite-johnstone2018]). It is a coolant of the region near the base, evaluated on molecular abundances, with the photon escape probability of their Eq. (38) taken for the CO$_2$ column above the base in hydrostatic balance, $X_{\mathrm{CO_2}} P_\mathrm{base} / (\mu_\mathrm{base}\, g_\mathrm{base})$ (molecules m⁻²). Here $X_{\mathrm{CO_2}}$ is the mole fraction of CO$_2$ at the base, and $\mu_\mathrm{base}$ and $g_\mathrm{base}$ are those of Eq. (1).
 - $Q_\mathrm{O}$ (`cool_o_finestructure`): the atomic oxygen fine-structure lines at 63 and 147 micron, from the same source.
 - The last term (`cool_recombination`): the continuum part of recombination cooling.
 
-**The root.** The balance is scanned upward from $T_\mathrm{eq}$ to $50\,000$ K, and the first downward crossing of heating through cooling is taken, which selects the lowest stable root. If there is no such crossing, $T_\mathrm{w}$ is set to an edge of the range, and the flag `thermostat_clamped` names the edge:
+### Temperature limits
 
-- `'low'`: cooling already exceeds heating at $T_\mathrm{eq}$, so $T_\mathrm{w} = T_\mathrm{eq}$.
-- `'high'`: heating still exceeds cooling at $50\,000$ K, so $T_\mathrm{w} = 50\,000$ K.
+For $T_\mathrm{eq} \geq 50\,000$ K, the solver returns $50\,000$ K with `thermostat_clamped = 'high'` and skips the scan. Otherwise the solver scans upwards from $T_\mathrm{eq}$ to $50\,000$ K. It selects the first crossing where heating drops from above the cooling rate to or below it. If there is no such crossing, $T_\mathrm{w}$ is set to an edge of the range, and the flag `thermostat_clamped` names the edge:
 
-A high clamp is expected at dense bases, where electron densities far above the critical densities of the forbidden lines quench the line coolants and the wind runs hot. The upper edge is a validity limit. Raising it finds a root near $10^5$ K, but gas at that temperature is fully ionised, and the neutral atoms and singly charged ions that cool the gas in this model are gone. A clamped temperature is therefore not a solution of the balance. The recombination-limited rate and the sonic-point Knudsen number inherit this error.
+- `'low'`: cooling matches or exceeds heating at $T_\mathrm{eq}$, so $T_\mathrm{w} = T_\mathrm{eq}$.
+- `'high'`: heating exceeds cooling at $T_\mathrm{eq}$ and still exceeds it at $50\,000$ K, so $T_\mathrm{w} = 50\,000$ K.
+
+A high clamp is expected at dense bases, where electron densities far above the critical densities of the forbidden lines quench the line coolants and the wind runs hot. The upper edge is a validity limit. Raising it finds a root near $10^5$ K, but gas at that temperature is fully ionised, and the neutral atoms and singly charged ions that cool the gas in this model are gone. A clamp alone does not establish thermal balance. Both the recombination-limited rate and the sonic-point Knudsen number depend on the temperature at that edge.
+
+**Where this is checked.** The [thermostat tests](../../Validation/thermostat.md) check the heating and cooling terms.
 
 ## The energy-limited rate
 
@@ -73,7 +81,7 @@ If a fraction $\epsilon$ of the intercepted XUV power lifts gas out of the tidal
 
 $$\dot{M}_\mathrm{EL} \;=\; \frac{\epsilon\,\pi\,F_\mathrm{XUV}\,R_\mathrm{p}\,R_\mathrm{XUV}^2}{G\,M_\mathrm{p}\,K(\xi)}, \qquad R_\mathrm{XUV} = R_\mathrm{ph} \tag{3}$$
 
-with $K$ and $\xi = R_\mathrm{Hill}/R_\mathrm{p}$ from [Eq. (2) of the overview](../regimes.md#tidal-geometry). The absorbing disk $\pi R_\mathrm{XUV}^2$ is taken at the photospheric working level and the barrier $G M_\mathrm{p} K / R_\mathrm{p}$ at the interior radius. The factor $\pi$ spreads the intercepted power over the full surface and is not a dayside cross section.
+with $K$ and $\xi = R_\mathrm{Hill}/R_\mathrm{p}$ from [Eq. (2) of the overview](../regimes.md#tidal-geometry). The absorbing disc $\pi R_\mathrm{XUV}^2$ is taken at the photospheric working level and the barrier $G M_\mathrm{p} K / R_\mathrm{p}$ at the interior radius. The factor $\pi$ spreads the intercepted power over the full surface and is not a dayside cross section.
 
 The setting `efficiency_mode` chooses the efficiency $\epsilon$:
 
@@ -94,6 +102,8 @@ $$\alpha_\mathrm{B}(T_\mathrm{w}) \;=\; \sum_j y_j\, \alpha_{\mathrm{B},j}(10^4\
 
 with hydrogen's $2.7 \times 10^{-13}$ cm³ s⁻¹ and its $T^{-0.9}$ scaling from Murray-Clay et al. (2009)[^cite-murrayclay2009], their Eq. (7), and archival values at $10^4$ K for He ($2.81 \times 10^{-13}$ cm³ s⁻¹), C ($2.40 \times 10^{-13}$), N ($2.61 \times 10^{-13}$), and O ($1.41 \times 10^{-13}$). These take hydrogen's exponent as an approximation. Other elements take oxygen's value.
 
+### From the base to the sonic point
+
 Balancing photoionisation of the unit-optical-depth column against recombination removes the cross section and fixes the base ion density,
 
 $$n_+ \;=\; \sqrt{\frac{(F_\mathrm{XUV}/4)\, G M_\mathrm{p}}{h\nu_0\, \alpha_\mathrm{B}\, c_\mathrm{s}^2\, R_\mathrm{base}^2}} \tag{6}$$
@@ -110,7 +120,7 @@ A third limit counts photons rather than energy. Where recombination is slow and
 
 $$\dot{M}_\mathrm{PL} \;=\; \pi R_\mathrm{XUV}^2\, \frac{F_\mathrm{XUV}}{h\nu_0}\, \mu_+ m_\mathrm{p} \tag{8}$$
 
-It is evaluated on the disk of the energy-limited rate, so the two share one photon budget and their ratio $\dot{M}_\mathrm{EL} / \dot{M}_\mathrm{PL} = \epsilon / \epsilon_\mathrm{PL}$ does not depend on the absorbing radius. Here
+It is evaluated on the disc of the energy-limited rate, so the two share one photon budget and their ratio $\dot{M}_\mathrm{EL} / \dot{M}_\mathrm{PL} = \epsilon / \epsilon_\mathrm{PL}$ does not depend on the absorbing radius. Here
 
 $$\epsilon_\mathrm{PL} \;=\; \frac{G M_\mathrm{p}\, K\, \mu_+ m_\mathrm{p}}{h\nu_0\, R_\mathrm{p}} \tag{9}$$
 

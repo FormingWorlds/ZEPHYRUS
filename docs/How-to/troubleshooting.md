@@ -27,7 +27,7 @@ Start with the two questions that dispose of most surprises:
 
 **Symptom.** The wind temperature sits at a bracket edge, usually $50\,000$ K.
 
-**Cause.** The local heating against cooling balance had no root in the bracket. At a dense wind base this is physical: electron densities far above the critical densities of the forbidden lines quench the line coolants collisionally, so nothing balances the heating and the wind runs hot.
+**Cause.** The scan found no downward crossing of heating through cooling, or `T_eq` was at least 50 000 K and the solver skipped the scan. At a dense wind base, collisions can suppress emission in forbidden lines. Heating can then exceed cooling throughout the interval.
 
 **What to do.** Read `diagnostics['hydrodynamic']['T_wind']` and decide whether that temperature is one you are willing to carry. It propagates: the sound speed, the barometric exponent, and the recombination coefficient all depend on it, so it moves the boundaries between the hydrodynamic sub-labels. The thermostat evaluates one level and does not model the temperature structure through the sonic region, which is the limitation behind the clamp.
 
@@ -113,7 +113,7 @@ Points whose flow radius exceeds two thirds of the Hill radius raise `near_roche
 
 **Cause.** Either `fractionate` is `False`, or `rate_branch` does not start with `'hydrodynamic'` (or the rate is zero). The closure follows `rate_branch`, not `regime`. A hydrodynamic wind that the Roche screen renames `roche_overflow` still fractionates. Boil-off and the L1 transfer split by reservoir mass fractions. The hydrostatic branch computes a rate for each molecule itself.
 
-**What to do.** Check `diagnostics['roche']['rate_branch']` and the `fractionate` setting, and look for `split_from_base_composition`, which says the split fell back to the wind-base composition because no reservoirs were supplied. A 3% departure from the mass fractions is a real result for a well-coupled heavy wind, not a sign the closure failed to run. `diagnostics['closure']` carries the active set and the mass residual if you need to confirm it did.
+**What to do.** Check `diagnostics['roche']['rate_branch']` and the `fractionate` setting, and look for `split_from_base_composition`, which says the split fell back to the wind-base composition because the reservoir masses were absent or all zero. A 3% departure from the mass fractions is a real result for a well-coupled heavy wind, not a sign the closure failed to run. `diagnostics['closure']` carries the active set and the mass residual if you need to confirm it did.
 
 ## The rate is large and the planet should not have survived
 
@@ -121,7 +121,7 @@ Points whose flow radius exceeds two thirds of the Hill radius raise `near_roche
 
 **Cause.** Nothing in the module knows the state's history. `diagnostics['self_consistency']` is the check: it divides the supplied inventory by the dispatched rate and compares against the supplied age.
 
-**What to do.** Supply `reservoirs` (kg of each element) and `age` (s) on `EscapeInputs`. Without both, or at a rate of zero, `diagnostics['self_consistency']` is `{'evaluated': False}` and has no `inconsistent` key. When `inconsistent` is `True`, the grid point is describing a state that cannot have persisted to the age it claims. That is a statement about the grid, not the rate. Report the flagged fraction of a static grid rather than dropping the points silently.
+**What to do.** Supply `reservoirs` (kg of each element) and `age` (s) on `EscapeInputs`. If either input is absent, the dictionary is empty or the rate is zero, `diagnostics['self_consistency']` is `{'evaluated': False}` and has no `inconsistent` key. When `inconsistent` is `True`, the grid point is describing a state that cannot have persisted to the age it claims. That is a statement about the grid, not the rate. Report the flagged fraction of a static grid rather than dropping the points silently.
 
 ## The fitted efficiency returns something implausible
 

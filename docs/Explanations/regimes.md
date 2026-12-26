@@ -213,9 +213,9 @@ The one-proton-per-Julian-year floor $\dot{M}_\mathrm{floor} = m_\mathrm{p} / (1
 
 `per_species` gives one rate per chemical element, keyed by its symbol (`'H'`, `'O'`), and never per molecule. The split follows the branch that produced the rate, not the label:
 
-- A hydrodynamic rate is split by the [fractionation closure](fractionation.md) at the wind temperature and base radius, unless `fractionate = False`.
+- A positive hydrodynamic rate is split by the [fractionation closure](fractionation.md) at the wind temperature and base radius, unless `fractionate = False`.
 - The hydrostatic branch computes its rates species by species ([hydrostatic escape](regimes/hydrostatic.md), Eq. (9)) and then adds up the mass of each element. The rates per molecule are in `diagnostics['hydrostatic']['detail']['per_species_rate']`.
-- A boil-off, nozzle, or unfractionated hydrodynamic rate is split over elements in proportion to the supplied reservoir masses. When none are supplied, the mass fractions of the atomised wind-base composition are used and the flag `split_from_base_composition` is raised.
+- Boil-off, nozzle transfer and hydrodynamic escape without fractionation use reservoir mass fractions. The same rule applies at zero hydrodynamic rate. When the reservoir masses are absent or all zero, the mass fractions of the atomised wind-base composition are used and the flag `split_from_base_composition` is raised.
 
 A state the Roche screen renamed keeps the split of its branch, so a wind relabelled `roche_overflow` keeps its fractionation. The per-species rates sum to $\dot{M}$ in every case.
 

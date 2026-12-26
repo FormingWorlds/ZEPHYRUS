@@ -9,17 +9,17 @@ This page tracks the `@pytest.mark.reference_pinned` tests that anchor the behav
 
 ## Re-derivation note
 
-`escape.EL_escape` returns the energy-limited mass-loss rate `escape_EL` in kg s-1
+`escape.EL_escape` returns the energy-limited mass-loss rate `escape_EL` in kg s⁻¹
 
 ```
 escape_EL = epsilon * pi * R^3 * Fxuv / (G * Mp * K_tide)
 ```
 
-Here `epsilon` is the dimensionless escape efficiency and `Fxuv` the stellar XUV flux at the planet in W m-2. `G = 6.6743e-11` m3 kg-1 s-2 is the gravitational constant, `Mp` the planet mass in kg, and `K_tide` the dimensionless tidal factor. The `scaling` argument selects the radius term `R^3` from `Rp` and `Rxuv`, both in m. `scaling=2` (default) uses `Rp * Rxuv^2` following Erkaev et al. (2007). `scaling=3` uses `Rxuv^3` following Lehmer & Catling (2017). With `tidal_contribution=False`, `K_tide` is 1, so both pinned tests reduce to the radius-scaling closed form.
+Here `epsilon` is the dimensionless escape efficiency and `Fxuv` the stellar XUV flux at the planet in W m⁻². `G = 6.6743e-11` m³ kg⁻¹ s⁻² is the gravitational constant, `Mp` the planet mass in kg, and `K_tide` the dimensionless tidal factor. The `scaling` argument selects the radius term `R^3` from `Rp` and `Rxuv`, both in m. `scaling=2` (default) uses `Rp * Rxuv^2` following Erkaev et al. (2007). `scaling=3` uses `Rxuv^3` following Lehmer & Catling (2017). With `tidal_contribution=False`, `K_tide` is 1, so both pinned tests reduce to the radius-scaling closed form.
 
-Both tests use the same inputs: `Mp = 5.9722e24` kg, `Rp = 6.378e6` m, `Rxuv = 1.2 * Rp`, `epsilon = 0.15`, and `Fxuv = 14.67` W m-2. The pinned rates are `6479585.361332079` kg s-1 for `scaling=2` and `7775502.433598499` kg s-1 for `scaling=3`. The two branches differ by 20%. A choice of `Rp = Rxuv` would make them identical, and a swap of the two formulas would pass. Each test also computes the other formula and asserts a difference above 1% of the pinned value. Both tests pass `scaling` explicitly, so neither tests the default value.
+Both tests use the same inputs: `Mp = 5.9722e24` kg, `Rp = 6.378e6` m, `Rxuv = 1.2 * Rp`, `epsilon = 0.15`, and `Fxuv = 14.67` W m⁻². The pinned rates are `6479585.361332079` kg s⁻¹ for `scaling=2` and `7775502.433598499` kg s⁻¹ for `scaling=3`. The two branches differ by 20%. A choice of `Rp = Rxuv` would make them identical, and a swap of the two formulas would pass. Each test also computes the other formula and asserts a difference above 1% of the pinned value. Both tests pass `scaling` explicitly, so neither tests the default value.
 
-Scale: each test brackets the rate with `1e6 < val < 1e8`, where `val` is the returned rate in kg s-1. Radii in centimetres rather than metres give about `6.5e12` and fail this band. A dropped `pi` or `epsilon` factor stays within the band and is caught by the `rel=1e-9` pin. A sign flip is caught by the assertion `val > 0`, since the rate is never negative for physically valid inputs.
+Scale: each test brackets the rate with `1e6 < val < 1e8`, where `val` is the returned rate in kg s⁻¹. Radii in centimetres rather than metres give about `6.5e12` and fail this band. A dropped `pi` or `epsilon` factor stays within the band and is caught by the `rel=1e-9` pin. A sign flip is caught by the assertion `val > 0`, since the rate is never negative for physically valid inputs.
 
 ## Anchor type
 
