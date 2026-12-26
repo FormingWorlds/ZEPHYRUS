@@ -4,7 +4,7 @@
 
 | Test id | Reference | Scope |
 |---|---|---|
-| `tests/test_profiles.py::test_lopez_base_pressure_is_the_nanobar_level` | Lopez (2017)[^cite-lopez2017], Section 2 (wind-base prescription); Murray-Clay et al. (2009)[^cite-murrayclay2009], Section 2, p. 25 (the nanobar level of optical depth $\tau = 1$ for 20 eV photons) | `lopez_base_pressure` returns $P_\mathrm{base} = \mu g / \sigma_{\nu_0}$ in Pa, from the mean particle mass $\mu$ (kg), the gravity $g$ (m s⁻²), and the hydrogen photoionisation cross section at 20 eV, $\sigma_{\nu_0} = 1.89 \times 10^{-22}\ \mathrm{m^2}$. For the fiducial hot Jupiter ($0.7\,M_\mathrm{Jup}$, $1.4\,R_\mathrm{Jup}$, $\mu = 1.008$ u), $P_\mathrm{base}$ lies between $3 \times 10^{-5}$ and $3 \times 10^{-4}$ Pa. It doubles with $g$ (to $10^{-12}$), and the proton mass in place of 1.008 u changes it by less than 1%. |
+| `tests/test_profiles.py::test_lopez_base_pressure_is_the_nanobar_level` | Lopez (2017)[^cite-lopez2017], Section 2 (wind-base prescription); Murray-Clay et al. (2009)[^cite-murrayclay2009], Section 2, p. 25 (the nanobar level of optical depth $\tau = 1$ for 20 eV photons) | `lopez_base_pressure` returns $P_\mathrm{base} = \bar{m} g / \sigma_{\nu_0}$ in Pa, from the mean mass per atom $\bar{m}$ (kg), the gravity $g$ (m s⁻²), and the photoionisation cross section per atom of the composition, $1.89 \times 10^{-22}\ \mathrm{m^2}$ for hydrogen at 20 eV. For the fiducial hot Jupiter ($0.7\,M_\mathrm{Jup}$, $1.4\,R_\mathrm{Jup}$, atomic hydrogen), $P_\mathrm{base}$ lies between $3 \times 10^{-5}$ and $3 \times 10^{-4}$ Pa. It rises linearly with $g$. The test also checks the closed form for atomic hydrogen, and the mass and the cross section per atom for carbon dioxide. |
 
 ## Notes
 
@@ -16,7 +16,7 @@ Other tests in the same file cover the profile functions. $\mu$ and $g$ vary alo
 
 Published benchmark (order-of-magnitude level).
 
-Date of last comparison against the sources: 2026-08-20.
+Date of last comparison against the sources: 2026-12-26.
 
 [^cite-lopez2017]: E. D. Lopez, *[Born dry in the photoevaporation desert: Kepler's ultra-short-period planets formed water-poor](https://doi.org/10.1093/mnras/stx1558)*, Monthly Notices of the Royal Astronomical Society, 472, 245-253, 2017. [SciX](https://scixplorer.org/abs/2017MNRAS.472..245L/abstract).
 [^cite-murrayclay2009]: R. A. Murray-Clay, E. I. Chiang, N. Murray, *[Atmospheric Escape From Hot Jupiters](https://doi.org/10.1088/0004-637X/693/1/23)*, The Astrophysical Journal, 693, 23-42, 2009. [SciX](https://scixplorer.org/abs/2009ApJ...693...23M/abstract).

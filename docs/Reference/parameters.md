@@ -101,8 +101,8 @@ The settings of the [escape-regime dispatcher](../Explanations/regimes.md). Ever
 
 | Name | Default | Options / units | Meaning |
 |---|---|---|---|
-| `base_method` | `'lopez'` | `'lopez'`, `'fixed_pressure'`, `'boreas'` | How the XUV wind base is located on the profile. The Lopez (2017)[^cite-lopez2017] level is $P_\mathrm{base} = \mu g / \sigma_{\nu_0}$, about a nanobar. `'boreas'` uses the optional BOREAS solver and falls back to `'lopez'` with a flag when it is absent or does not converge. |
-| `base_out_of_range` | `'clamp'` | `'clamp'`, `'extend'` | What happens when the profile top is deeper than the physical base level: clamp to the top level (flagged, distance recorded) or evaluate the base on the extended upper structure. Whether it engages depends on the state: the Lopez base is $\mu g / \sigma_{\nu_0}$, tens of nanobars on an Earth-mass carbon dioxide planet but below a nanobar on a low-gravity hydrogen envelope, so no single profile top clears it everywhere. Read `base_clamped` rather than assuming. |
+| `base_method` | `'lopez'` | `'lopez'`, `'fixed_pressure'`, `'boreas'` | How the XUV wind base is located on the profile. The Lopez (2017)[^cite-lopez2017] level is $P_\mathrm{base} = \bar{m} g / \sigma_{\nu_0}$, about a nanobar, with the mean mass and the cross section per atom of the composition. `'boreas'` uses the optional BOREAS solver and falls back to `'lopez'` with a flag when it is absent or does not converge. |
+| `base_out_of_range` | `'clamp'` | `'clamp'`, `'extend'` | What happens when the profile top is deeper than the physical base level: clamp to the top level (flagged, distance recorded) or evaluate the base on the extended upper structure. Whether it engages depends on the state: the Lopez base is $\bar{m} g / \sigma_{\nu_0}$, a few nanobars on an Earth-mass carbon dioxide planet but below a nanobar on a low-gravity hydrogen envelope, so no single profile top clears it everywhere. Read `base_clamped` rather than assuming. |
 | `P_photo` | 2000 | Pa (`> 0`) | Pressure of the photospheric level (20 mbar, after Baumeister et al. (2023)[^cite-baumeister2023]). Its radius is used by the energy-limited and photon-limited rates. Boil-off is tested and launched there, and so is the L1 transfer with `nozzle_temperature = 'photospheric'`. It also bounds the starlight disc of the [energy limit](../Explanations/regimes/energy_limit.md#the-power-at-hand). |
 | `P_base_fixed` | 5.0 | Pa | Base pressure for the `'fixed_pressure'` method only. |
 | `kn_crit` | 1.0 | $> 0$ | Knudsen number (mean free path over a length scale) up to which the gas counts as a fluid. It applies at the XUV sonic point (wind or hydrostatic), at the L1 point (whether the L1 transfer applies) and in `diagnostics['fluid_check']`. The physical band 0.1 to 3 is a fixed diagnostic range. |
@@ -136,10 +136,8 @@ The settings of the [escape-regime dispatcher](../Explanations/regimes.md). Ever
 
 The setting picks the launch level of the L1 nozzle candidate, the transfer of gas to the star through the L1 point.
 
-- `'photospheric'` launches from the `P_photo` level at the temperature of the profile. This is the construction of Jackson et al. (2017)[^cite-jackson2017].
+- `'photospheric'` launches from the `P_photo` level, as Jackson et al. (2017)[^cite-jackson2017] do. Above it the gas follows the temperature and the mean mass of the profile up to L1.
 - `'wind'` launches from the wind base at the wind temperature and mean mass of the thermostat. This is the upper envelope that their Figure 9 explores.
-
-Each option takes the density, temperature and mean mass from 1 level. The Bernoulli cancellation behind the choice of a launch level needs this.
 
 With `'wind'`, the launch level lies on the isothermal column of the wind, anchored at the wind base. The density there is the ideal-gas density at the wind temperature and mean mass. So a cold density is never combined with a hot sound speed. The column only places the level consistently with that sound speed. It says nothing about the structure below the anchor, which is much colder than this column.
 

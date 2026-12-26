@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
 
 from zephyrus.constants import G, kb
 
@@ -31,10 +34,16 @@ from zephyrus.constants import G, kb
 #   radius for Phi_L1 and at the launch radius for Phi_ph. The expansion
 #   converges only inside the lobe, so at and beyond contact the exponent
 #   is clamped at zero, their lobe-filling case (Figure 5 solid curves).
+# - Column: with a ``GasColumn`` the density at L1 follows hydrostatic
+#   balance in that potential along the profile's own temperature, and L1
+#   takes the sound speed found there. Koskinen et al. (2022, ApJ 929, 52,
+#   their Section 3.1) take the pressure and temperature at L1 from an
+#   atmosphere model in the Roche potential the same way. Without a column
+#   the gas is isothermal, which is the primary's Eq. (3).
 # - L1 distance: the small-mass-ratio expansion of the L1 root (see
 #   ``l1_distance``).
 # - Applicability: the nozzle is the flow's constriction where the
-#   isothermal sonic radius G M_d / (2 v_th^2) reaches the L1 distance;
+#   isothermal sonic radius G M_d / (2 v_th^2) of the gas at L1 reaches L1;
 #   short of it the gas chokes at its own sonic surface first and the wind
 #   branches apply. The comparison is their Section 4 and Figure 9; making
 #   it a gate is this module's, not a rule they state.
@@ -48,8 +57,8 @@ from zephyrus.constants import G, kb
 # - Orbit average: the rate is the Kepler-weighted time average over the
 #   orbit, each phase evaluated with the circular formula at its own
 #   separation; the primary has no eccentric treatment.
-# - Limitations carried from the primary: isothermal flow (their Section
-#   3), a circular synchronous orbit, and no disk-stellar torque balance
+# - Limitations carried from the primary: no heating or cooling of the flow
+#   (their Section 3), a circular synchronous orbit, and no disk-stellar torque balance
 #   (their Eq. 24 and Figure 6), whose regulation can make this rate an
 #   overestimate.
 #
@@ -166,40 +175,101 @@ def isothermal_column_density(
     return rho_ref * math.exp((G * M_p / v_th**2) * (1.0 / r - 1.0 / r_ref))
 
 
+@dataclass(frozen=True)
+class GasColumn:
+    """The gas from the launch level up, for a transfer that follows a profile.
+
+    Attributes
+    ----------
+    p : ndarray
+        Pressure per level [Pa], strictly decreasing from the launch level.
+    T : ndarray
+        Temperature per level [K].
+    mu_kg : ndarray
+        Mean particle mass per level [kg].
+    sigma_m2 : ndarray or None
+        Collision cross section per level [m^2]; ``None`` skips the fluid
+        condition at L1.
+    """
+
+    p: np.ndarray
+    T: np.ndarray
+    mu_kg: np.ndarray
+    sigma_m2: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Raise ``ValueError`` on a malformed column; store the climbed potential."""
+        for name in ('p', 'T', 'mu_kg', 'sigma_m2'):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            arr = np.atleast_1d(np.asarray(value, dtype=float))
+            if arr.shape != np.shape(np.atleast_1d(self.p)) or arr.size == 0:
+                raise ValueError(f'{name} must share the level count of p')
+            if not np.all(np.isfinite(arr)) or np.any(arr <= 0.0):
+                raise ValueError(f'{name} must be positive and finite at every level')
+            object.__setattr__(self, name, arr)
+        if np.any(np.diff(self.p) >= 0.0):
+            raise ValueError('p must decrease strictly from the launch level')
+        # Hydrostatic balance, d Psi = -(kB T / mu) d ln p, whatever the potential.
+        c2 = kb * self.T / self.mu_kg
+        ln_p = np.log(self.p / self.p[0])
+        climbed = np.concatenate(([0.0], np.cumsum(-0.5 * (c2[1:] + c2[:-1]) * np.diff(ln_p))))
+        object.__setattr__(self, '_ln_p', ln_p)
+        object.__setattr__(self, '_climbed', climbed)
+
+    def at_barrier(self, delta_phi: float) -> tuple[float, float, float, float | None]:
+        """Gas state a potential difference ``delta_phi`` [J/kg] above the launch level.
+
+        Returns ``(ln(p / p_launch), T, mu_kg, sigma_m2)``. Above its last
+        level the column continues isothermally.
+        """
+        climbed = self._climbed
+        T, mu = (float(np.interp(delta_phi, climbed, y)) for y in (self.T, self.mu_kg))
+        sigma = self.sigma_m2
+        if sigma is not None:
+            sigma = float(np.interp(delta_phi, climbed, sigma))
+        ln_p = float(np.interp(delta_phi, climbed, self._ln_p))
+        ln_p -= max(delta_phi - float(climbed[-1]), 0.0) * mu / (kb * T)
+        return ln_p, T, mu, sigma
+
+
 def _phase_state(
     M_p: float,
     M_star: float,
     sep: float,
     rho_ph: float,
     r_ph: float,
-    v_th: float,
+    column: GasColumn,
     q: float,
     a_curv: float,
-    rate_limit: float = math.inf,
+    rate_limit: Callable[[float, float, float], float] | None = None,
 ) -> dict:
-    """Rate, geometry, and heat demand at one orbital separation.
+    """Rate, geometry, gas state at L1, and heat demand at one orbital separation.
 
-    ``rate`` is the closed form and ``flow`` the part of it up to ``rate_limit``,
-    all in kg/s.
+    ``rate`` is the closed form and ``flow`` the part of it up to the ``rate_limit`` of the
+    gas at L1, all in kg/s.
     """
     omega2 = G * (M_p + M_star) / sep**3
     r_lobe = eggleton_lobe_radius(q, sep)
     phi_l1 = volume_averaged_potential(r_lobe, M_p, M_star, sep)
     phi_ph = volume_averaged_potential(r_ph, M_p, M_star, sep)
     delta_phi = phi_l1 - phi_ph
-    exponent = -delta_phi / v_th**2
     # Saturation is tested on geometry, not on the barrier: outside the lobe
     # the Eq. (14) expansion diverges downward and reports a spurious
     # barrier. The clamped lobe-filling rate is a lower bound on transfer.
     saturated = r_ph >= r_lobe
-    if saturated:
-        exponent = 0.0
+    barrier = 0.0 if saturated else delta_phi
+    ln_p, T, mu_kg, sigma_m2 = column.at_barrier(barrier)
+    v_th = math.sqrt(kb * T / mu_kg)
+    # Log of the hydrostatic density at L1 over the launch density.
+    exponent = ln_p + math.log(column.T[0] / column.mu_kg[0] * mu_kg / T)
     area = 2.0 * math.pi * v_th**2 / (omega2 * math.sqrt(a_curv * (a_curv - 1.0)))
     rate = rho_ph * math.exp(-0.5 + exponent) * v_th * area
-    # Heat per unit mass an isothermal (dh = 0) steady flow needs from rest
-    # to sonic at L1: the applied barrier plus v_th^2/2. Built from the
-    # applied exponent, so saturation never reports the divergent barrier.
-    heat = max(-exponent, 0.0) * v_th**2 + 0.5 * v_th**2
+    # Energy per unit mass from rest at the launch level to sonic at L1: the
+    # applied barrier, zero at saturation, plus v_th^2/2. The enthalpy
+    # difference between the two levels is left out.
+    heat = max(barrier, 0.0) + 0.5 * v_th**2
     return dict(
         separation=sep,
         r_lobe=r_lobe,
@@ -210,15 +280,20 @@ def _phase_state(
         area_m2=area,
         saturated=saturated,
         rate=rate,
-        flow=min(rate, rate_limit),
+        flow=min(rate, rate_limit(sep, T, v_th)) if rate_limit else rate,
         heat=heat,
         R_L1=l1_distance(q, sep),
+        T=T,
+        mu_kg=mu_kg,
+        sigma_m2=sigma_m2,
+        v_th=v_th,
+        R_sonic=G * M_p / (2.0 * v_th**2),
     )
 
 
-def _l1_density_and_width(st: dict, v_th: float, mu_kg: float) -> tuple[float, float]:
+def _l1_density_and_width(st: dict) -> tuple[float, float]:
     """Number density at L1 [m^-3] implied by the flow, and the nozzle's width [m]."""
-    return st['flow'] / (v_th * st['area_m2'] * mu_kg), math.sqrt(
+    return st['flow'] / (st['v_th'] * st['area_m2'] * st['mu_kg']), math.sqrt(
         st['area_m2'] / (2.0 * math.pi)
     )
 
@@ -231,13 +306,11 @@ def _kn_l1(n_l1: float, h_l1: float, sigma_m2: float | None) -> float:
     return math.inf if inverse <= 0.0 else 1.0 / inverse
 
 
-def _collisional(
-    st: dict, v_th: float, mu_kg: float, sigma_m2: float | None, kn_crit: float
-) -> bool:
+def _collisional(st: dict, kn_crit: float) -> bool:
     """Whether the gas at L1 is a fluid at this phase; always True without a cross section."""
-    if sigma_m2 is None:
+    if st['sigma_m2'] is None:
         return True
-    return _kn_l1(*_l1_density_and_width(st, v_th, mu_kg), sigma_m2) <= kn_crit
+    return _kn_l1(*_l1_density_and_width(st), st['sigma_m2']) <= kn_crit
 
 
 def orbit_nodes(a: float, e: float, n_phase: int = 64) -> list[tuple[float, float]]:
@@ -276,7 +349,8 @@ def nozzle_candidate(
     n_phase: int = 64,
     sigma_m2: float | None = None,
     kn_crit: float = 1.0,
-    rate_limit: Callable[[float], float] | None = None,
+    column: GasColumn | None = None,
+    rate_limit: Callable[[float, float, float], float] | None = None,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -293,12 +367,13 @@ def nozzle_candidate(
     rho_ph, r_ph : float
         Density [kg m^-3] and radius [m] of the launch level. The profile
         radius stands in for the volume-equivalent photospheric radius
-        without the primary's Appendix distortion conversion. Along an
-        isothermal column rho_ph exp(Phi_ph / v_th^2) is level-invariant,
-        so the level choice cancels there and not on a non-isothermal one.
+        without the primary's Appendix distortion conversion. The level
+        choice cancels along one hydrostatic column, up to the tidal terms
+        between the levels: with ``column`` on any profile, without it only
+        on an isothermal one.
     T, mu_kg : float
-        Temperature [K] and mean particle mass [kg] evaluating the
-        isothermal sound speed and the exponential barrier.
+        Temperature [K] and mean particle mass [kg] of the launch level.
+        Without ``column`` they hold all the way to L1.
     n_phase : int
         Midpoint nodes in eccentric anomaly for the orbit average; the
         quadrature is converged well below the default. At ``e = 0`` every
@@ -309,29 +384,36 @@ def nozzle_candidate(
         ``None`` skips that test, which leaves the closed form comparable
         with the primary's published rates.
     kn_crit : float
-        Knudsen threshold at L1, used only with ``sigma_m2``.
+        Knudsen threshold at L1, used only with a cross section.
+    column : GasColumn or None
+        The profile from the launch level up. When given, the density,
+        temperature, mean particle mass, and cross section at L1 follow it,
+        and ``T``, ``mu_kg``, and ``sigma_m2`` are not used.
     rate_limit : callable or None
-        Largest rate [kg s^-1] that star and interior pay for at an orbital
-        separation [m]. It caps the flow at each phase, before the L1 density
+        Largest rate [kg s^-1] that star and interior pay for, from the orbital
+        separation [m] and the temperature [K] and sound speed [m s^-1] of the gas
+        at L1 there. It caps the flow at each phase, before the L1 density
         and the fluid condition are taken from it. ``None`` sets no limit.
 
     Returns
     -------
     (rate, detail)
-        The orbit-averaged Eq. (3) rate [kg/s], unguarded so that it stays
+        The orbit-averaged rate [kg/s], unguarded so that it stays
         comparable with the primary's published rates, and a detail dict.
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
         over the arc where the overflow description applies and held below
-        ``rate_limit``; ``detail['flow_by_phase']`` lists its value at each phase, ``None``
-        off the arc. The detail dict holds the phase-independent
-        sound speed, sonic radius, mass ratio, and curvature; the geometry (lobe radius,
-        both potentials, the applied exponent, the nozzle area, ``saturated``) at
-        periapsis; the applicable and saturated orbit fractions, and the fraction on
-        which ``rate_limit`` lowers the applicable flow; the periapsis and apoapsis
-        rates of the closed form; the L1 density, Gaussian width, and Knudsen number of
-        the flow at periapsis (``n_L1_m3``, ``H_L1_m``,
-        ``kn_L1``); and the lift power, of the applicable flow
+        ``rate_limit``; ``detail['phases']`` lists time weight, separation, temperature
+        and sound speed at L1, and this rate at each phase, ``None`` off the arc.
+        The detail dict holds the mass ratio and curvature; the
+        geometry (lobe radius, both potentials, the applied exponent, the
+        nozzle area, ``saturated``) at periapsis; the applicable and saturated
+        orbit fractions, and the fraction on which ``rate_limit`` lowers the
+        applicable flow; the periapsis and apoapsis rates of the closed form;
+        the temperature, mean particle mass, sound speed, sonic radius,
+        density, Gaussian width, and Knudsen number of the flow at L1 at
+        periapsis (``T_K``, ``mu_kg``, ``v_th``, ``R_sonic``, ``n_L1_m3``,
+        ``H_L1_m``, ``kn_L1``); and the lift power, of the applicable flow
         (``power_lift_W``) and of the closed form over the full orbit
         (``power_lift_full_orbit_W``).
     """
@@ -353,29 +435,29 @@ def nozzle_candidate(
     if sigma_m2 is not None:
         _positive('sigma_m2', sigma_m2)
     _positive('kn_crit', kn_crit)
-    v_th = math.sqrt(kb * T / mu_kg)
+    if column is None:
+        # One level: isothermal from the launch level to L1.
+        column = GasColumn(
+            p=[1.0], T=[T], mu_kg=[mu_kg], sigma_m2=None if sigma_m2 is None else [sigma_m2]
+        )
     q = M_p / M_star
     a_curv = curvature_a(q)
-    # The Figure 9 crossover quantity: the overflow description applies
-    # where this sonic radius reaches the L1 distance (see module notes).
-    r_sonic = G * M_p / (2.0 * v_th**2)
 
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
     applicable_sum = saturated_sum = limited_sum = 0.0
-    flow_by_phase: list[float | None] = []
-    limit = rate_limit or (lambda separation: math.inf)
+    phases = []
     for w, sep in orbit_nodes(a, e, n_phase):
-        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, v_th, q, a_curv, limit(sep))
+        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
         w_sum += w
         rate_sum += w * st['rate']
         power_sum += w * (st['rate'] * st['heat'])
         # Off the applicable arc, which surrounds periapsis because the L1
         # distance grows with separation, the gas chokes at its own sonic
         # surface first and the nozzle carries nothing.
-        is_open = r_sonic >= st['R_L1'] and _collisional(st, v_th, mu_kg, sigma_m2, kn_crit)
-        flow_by_phase.append(st['flow'] if is_open else None)
+        is_open = st['R_sonic'] >= st['R_L1'] and _collisional(st, kn_crit)
+        phases.append((w, sep, st['T'], st['v_th'], st['flow'] if is_open else None))
         if is_open:
             duty_rate_sum += w * st['flow']
             duty_power_sum += w * (st['flow'] * st['heat'])
@@ -385,14 +467,14 @@ def nozzle_candidate(
             saturated_sum += w
 
     near = a * (1.0 - e)
-    peri = _phase_state(M_p, M_star, near, rho_ph, r_ph, v_th, q, a_curv, limit(near))
-    apo = _phase_state(M_p, M_star, a * (1.0 + e), rho_ph, r_ph, v_th, q, a_curv)
-    n_l1, h_l1 = _l1_density_and_width(peri, v_th, mu_kg)
+    peri = _phase_state(M_p, M_star, near, rho_ph, r_ph, column, q, a_curv, rate_limit)
+    apo = _phase_state(M_p, M_star, a * (1.0 + e), rho_ph, r_ph, column, q, a_curv)
+    n_l1, h_l1 = _l1_density_and_width(peri)
     return rate_sum / w_sum, dict(
-        T_K=T,
-        mu_kg=mu_kg,
-        v_th=v_th,
-        R_sonic=r_sonic,
+        T_K=peri['T'],
+        mu_kg=peri['mu_kg'],
+        v_th=peri['v_th'],
+        R_sonic=peri['R_sonic'],
         q=q,
         A=a_curv,
         n_phase=n_phase,
@@ -405,15 +487,15 @@ def nozzle_candidate(
         area_m2=peri['area_m2'],
         saturated=peri['saturated'],
         R_L1=peri['R_L1'],
-        R_sonic_over_R_L1=r_sonic / peri['R_L1'],
-        R_sonic_over_R_L1_apoapsis=r_sonic / apo['R_L1'],
+        R_sonic_over_R_L1=peri['R_sonic'] / peri['R_L1'],
+        R_sonic_over_R_L1_apoapsis=apo['R_sonic'] / apo['R_L1'],
         rate_periapsis_kg_s=peri['rate'],
         rate_apoapsis_kg_s=apo['rate'],
         rate_applicable_kg_s=duty_rate_sum / w_sum,
-        flow_by_phase=flow_by_phase,
+        phases=phases,
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
-        kn_L1=_kn_l1(n_l1, h_l1, sigma_m2),
+        kn_L1=_kn_l1(n_l1, h_l1, peri['sigma_m2']),
         applicable=applicable_sum > 0.0,
         applicable_orbit_fraction=applicable_sum / w_sum,
         saturated_orbit_fraction=saturated_sum / w_sum,

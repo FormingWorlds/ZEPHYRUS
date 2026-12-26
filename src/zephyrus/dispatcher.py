@@ -167,7 +167,7 @@ class DispatchSettings:
     tidal: bool = True
     photon_limit: bool = True  # cap the XUV wind at one particle per photon
     recombination_limit: bool = True  # admit the recombination-limited rate
-    nozzle_temperature: str = 'photospheric'  # 'photospheric' | 'wind'
+    nozzle_temperature: str = 'photospheric'  # 'photospheric' (the profile's) | 'wind'
     residual_mode: str = 'off'  # 'off' | 'luminosity_capped'
     lambda_crit: float = 20.0  # boil-off activation threshold (band 15 to 35)
     gamma_bates: float = 0.75  # Bates profile shape parameter
@@ -473,9 +473,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     )
     diag['thermostat'] = thermo
 
-    # The L1 nozzle candidate (Jackson et al. 2017 Eq. 3). Either setting
-    # launches from one level with one temperature and one mean mass, which
-    # the Bernoulli invariance of the rate along an isothermal column needs.
+    # The L1 nozzle candidate (Jackson et al. 2017 Eq. 3). The photospheric
+    # setting follows the profile's own temperature from the launch level to
+    # L1; the wind setting keeps the wind temperature above the wind base.
+    column = None
     if st.nozzle_temperature == 'wind':
         t_nozzle = t_wind
         mu_nozzle = rr['mu_wind'] * m_p
@@ -489,17 +490,17 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         t_nozzle, mu_nozzle = photo['T'], photo['mmw']
         r_nozzle, rho_nozzle = photo['r'], photo['rho']
         vmr_nozzle = photo['vmr']
+        column = _column_above(inputs.profile, photo)
     sigma_nozzle, _ = kn.sigma_mixture(vmr_nozzle, t_nozzle)
-    c_nozzle = math.sqrt(kb * t_nozzle / mu_nozzle)
 
     @functools.cache
-    def phase_budget(separation):
-        """Power of star and interior for the nozzle at an orbital separation [m]."""
-        return _power_budget(inputs, photo['r'], t_nozzle, c_nozzle, separation)
+    def phase_budget(separation, T_l1, c_l1):
+        """Power for the nozzle at a separation [m], with the gas at L1 there [K, m/s]."""
+        return _power_budget(inputs, photo['r'], T_l1, c_l1, separation)
 
-    def nozzle_limit(separation):
-        """Rate [kg/s] that star and interior pay for at an orbital separation [m]."""
-        return phase_budget(separation)['rate_limit_kg_s']
+    def nozzle_limit(*phase):
+        """Rate [kg/s] that star and interior pay for, from the input of ``phase_budget``."""
+        return phase_budget(*phase)['rate_limit_kg_s']
 
     nozzle_args = dict(
         rho_ph=rho_nozzle,
@@ -507,6 +508,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         T=t_nozzle,
         mu_kg=mu_nozzle,
         sigma_m2=sigma_nozzle,
+        column=column,
         rate_limit=nozzle_limit if st.bolometric_limit else None,
     )
     nozzle_full, noz = nz.nozzle_candidate(
@@ -515,10 +517,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # The competed rate is duty-cycled over the arc where overflow applies;
     # the unguarded average is kept so the closed form stays comparable with
     # the primary's published rates.
-    nodes = nz.orbit_nodes(inputs.a, inputs.e, noz['n_phase'])
-    flows = noz.pop('flow_by_phase')
     nozzle_budget, nozzle_ceiling = en.orbit_mean(
-        [(w, phase_budget(d), flow) for (w, d), flow in zip(nodes, flows, strict=True)]
+        [(w, phase_budget(*gas), flow) for w, *gas, flow in noz.pop('phases')]
     )
     nozzle_rate = noz['rate_applicable_kg_s']
     nozzle_applicable = noz['applicable']
@@ -811,6 +811,21 @@ def _power_budget(
         c_s=c_s,
         tidal=inputs.settings.tidal,
     )
+
+
+def _column_above(profile: Profile, level: dict) -> nz.GasColumn:
+    """The profile from ``level`` up, with the cross section of the gas per level."""
+    above = np.flatnonzero(np.asarray(profile.p) < level['p'] * (1.0 - 1e-9))
+    p, T, mmw = [level['p']], [level['T']], [level['mmw']]
+    sigma = [kn.sigma_mixture(level['vmr'], level['T'])[0]]
+    for i in above:
+        T_i = float(profile.T[i])
+        p.append(float(profile.p[i]))
+        T.append(T_i)
+        mmw.append(float(profile.mmw[i]))
+        vmr = {sp: float(np.asarray(v)[i]) for sp, v in profile.vmr.items()}
+        sigma.append(kn.sigma_mixture(vmr, T_i)[0])
+    return nz.GasColumn(p=p, T=T, mu_kg=mmw, sigma_m2=sigma)
 
 
 def _nozzle_flags(noz: dict, e: float) -> dict:

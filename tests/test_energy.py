@@ -47,13 +47,17 @@ OUTFLOWS = [('boiloff', {}), ('roche_overflow', LOBE)]
 HELD = {'boiloff': 'boiloff', 'roche_overflow': 'nozzle'}  # rate branch -> its energy budget
 
 
-def _column(M_p, R_p, T_surf, T_top):
+def _column(M_p, R_p, T_surf, T_top, T_end=None):
     """Hydrogen column: dry adiabat from the surface to ``T_top``, isothermal above.
 
-    It stops where the hydrostatic radius would pass 200 surface radii.
+    With ``T_end`` [K] the temperature goes from ``T_top`` at 20 mbar to ``T_end`` at 1 Pa,
+    linear in the logarithm of the pressure. The column stops where the hydrostatic radius
+    would pass 200 surface radii.
     """
     lnp = np.linspace(math.log(1e8), 0.0, 160)
     T = np.maximum(T_surf * np.exp((lnp - lnp[0]) / 3.5), T_top)
+    if T_end is not None:
+        T += (T_end - T_top) * np.maximum(1.0 - lnp / math.log(2000.0), 0.0)
     step = kb * 0.5 * (T[1:] + T[:-1]) / (G * M_p * MU_H2) * np.diff(lnp)
     inverse = 1.0 / R_p + np.concatenate(([0.0], np.cumsum(step)))
     m = int(np.sum(inverse > 0.005 / R_p))
@@ -654,6 +658,36 @@ def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
     for power, rate in (('lift', np.minimum(gas, laws)), ('lift_full_orbit', gas)):
         mean = np.average(rate * lift, weights=w)
         assert noz[f'power_{power}_W'] == pytest.approx(mean, rel=1e-6)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('e', [0.0, 0.05])
+@pytest.mark.parametrize('T_end, off', [(500.0, 0.9), (1400.0, 1.1)])
+def test_the_nozzle_limit_takes_the_gas_at_l1(T_end, off, e):
+    """The gas gives off heat down to its temperature at L1, not to the one at its launch.
+
+    Above the launch level the column cools or warms with height, so the gas has another
+    temperature and another sound speed at each distance to L1. Reference: circular orbits
+    at 64 separations, each with the first law for the gas at its own L1. The temperature of
+    the launch level gives a limit that is over 10 percent too low on the cooling column. On
+    the warming one it is over 10 percent too high, and the flow would need more power than
+    star and interior have.
+    """
+    M_p, R_p, a = 3.0 * Me, 1.4 * Re, 0.0105 * au2m / (1.0 - e)
+    column = _column(M_p, R_p, 3000.0, 1000.0, T_end)
+    inp = _state(M_p, R_p, T_eq=1000.0, a=a, e=e, F_bol=1e4, profile=column)
+    res = dispatch(inp)
+    assert res.rate_branch == 'roche_overflow'
+    noz = res.diagnostics['nozzle']
+    assert noz['energy_limited_orbit_fraction'] == pytest.approx(1.0, rel=1e-12)
+    w, circles = _phases(inp)
+    gas = [dispatch(c).diagnostics['nozzle']['T_K'] for c in circles]
+    r_photo = noz['r_launch']
+    laws = [_first_law(c, T, r_photo=r_photo)[0] for c, T in zip(circles, gas, strict=True)]
+    launch = [_first_law(c, 1000.0, r_photo=r_photo)[0] for c in circles]
+    ratio = np.average(launch, weights=w) / np.average(laws, weights=w)
+    assert ratio < off if off < 1.0 else ratio > off
+    assert res.mdot == pytest.approx(np.average(laws, weights=w), rel=1e-6)
 
 
 # Semi-major axis [m] where the Hill radius of the default planet is 5 planet radii.

@@ -133,7 +133,7 @@ def boundary_flux(composition, lo, hi, settings=None):
 
 
 boundaries = {
-    'CO2': [boundary_flux('CO2', 0.1, 10.0), boundary_flux('CO2', 10.0, 2000.0)],
+    'CO2': [boundary_flux('CO2', 0.1, 3.0), boundary_flux('CO2', 3.0, 2000.0)],
     'N2-O2': [boundary_flux('N2-O2', 0.01, 10.0)],
 }
 bands = {  # the wind boundary at the two edges of the Knudsen criterion
@@ -299,7 +299,7 @@ for kn_crit in (0.1, 1.0, 3.0):
 print(f'{"T_exo [K]":>9}  {"regime":<12} {"mdot [kg/s]":>11}  {"H [kg/s]":>9}  {"C [kg/s]":>9}')
 for t_exo in (1000.0, 2000.0, 4000.0):
     settings = DispatchSettings(T_exo_value=t_exo)
-    out = dispatch(build_state('CO2 + 1% H2', 0.107, 0.53, 0.01, settings))
+    out = dispatch(build_state('CO2 + 1% H2', 0.107, 0.53, 0.003, settings))
     rates = out.per_species
     print(
         f'{t_exo:9.0f}  {out.regime:<12} {out.mdot:11.4g}  {rates["H"]:9.4g}  {rates["C"]:9.3g}'
@@ -339,7 +339,7 @@ for fractionate in (True, False):
 
 # --8<-- [start:step6_hysteresis]
 print(f'{"F_xuv":>5}  {"previous label":<16} {"regime":<16} {"Kn_sc":>6}  threshold')
-for f_xuv in (0.9, 1.1):
+for f_xuv in (1.3, 1.5):
     for previous in (None, 'hydrostatic', 'hydrodynamic:EL'):
         hysteresis_state = build_state('CO2', 1.0, 1.0, f_xuv)
         hysteresis_state.prev_regime = previous

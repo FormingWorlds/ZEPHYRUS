@@ -2,7 +2,7 @@
 
 How fast can a planet lose its gas before star and interior run out of power to lift it?
 
-Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at points along the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result where the limit lowers the rate, on the whole orbit or on a part of it.
+Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the outflow does not cool the gas while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at points along the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result where the limit lowers the rate, on the whole orbit or on a part of it.
 
 **The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.76 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.5 years. Star and interior pay for 6.1 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 60 years.
 
@@ -19,7 +19,7 @@ $$
 - **Speed.** $c_\mathrm{s}$ is the isothermal sound speed of the outflow (m s$^{-1}$).
 - **Heat.** The gas cools from the surface temperature $T_\mathrm{surf}$ to the outflow temperature $T_\mathrm{out}$ (K) and gives off heat. $c_p$ is its heat capacity (J kg$^{-1}$ K$^{-1}$). The integral goes up the column until the gas reaches $T_\mathrm{out}$, and each temperature counts once, so an inversion adds nothing. If no level is as cold as $T_\mathrm{out}$, the heat capacity of the coldest level holds for the rest. If the outflow is hotter than the surface, the gas takes up heat and $q$ grows.
 
-$T_\mathrm{out}$ and $c_\mathrm{s}$ are those of the rate that is limited: the wind temperature $T_\mathrm{eq} / 2^{1/4}$ for boil-off, with the equilibrium temperature $T_\mathrm{eq}$ (K), and the temperature of the launch level for the transfer through L1.
+$T_\mathrm{out}$ and $c_\mathrm{s}$ are those of the rate that is limited: the wind temperature $T_\mathrm{eq} / 2^{1/4}$ for boil-off, with the equilibrium temperature $T_\mathrm{eq}$ (K), and the temperature of the [gas at L1](roche.md#the-transfer-through-l1) for the transfer. On an eccentric orbit the distance to L1 changes, so the gas at L1 has its own $T_\mathrm{out}$ and $c_\mathrm{s}$ at each point of the orbit.
 
 If the heat pays for everything, $q$ is 0 or negative and there is no limit.
 
