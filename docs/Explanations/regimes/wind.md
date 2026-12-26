@@ -6,9 +6,9 @@ Stellar XUV photons heat the upper atmosphere, and where the gas is collisional 
 
 XUV photons deposit their energy where the atmosphere first reaches unit optical depth to them. Over one scale height that is the pressure level of Lopez (2017)[^cite-lopez2017],
 
-$$P_\mathrm{base} \;=\; \frac{\mu_\mathrm{base}\, g_\mathrm{base}}{\sigma_{\nu_0,\mathrm{H}}}, \qquad g_\mathrm{base} = \frac{G M_\mathrm{p}}{R_\mathrm{base}^2} \tag{1}$$
+$$P_\mathrm{base} \;=\; \frac{\bar{m}\, g_\mathrm{base}}{\sigma_{\nu_0}}, \qquad g_\mathrm{base} = \frac{G M_\mathrm{p}}{R_\mathrm{base}^2} \tag{1}$$
 
-about a nanobar, with $\mu_\mathrm{base}$ the profile's mean molecular mass at that level. The cross section is the hydrogen photoionisation cross section of Murray-Clay et al. (2009)[^cite-murrayclay2009] at their representative photon energy $h\nu_0 = 20$ eV, $\sigma_{\nu_0,\mathrm{H}} = 6 \times 10^{-18} (h\nu_0 / 13.6\ \mathrm{eV})^{-3}$ cm², used for every composition. Because $\mu_\mathrm{base}$ and $R_\mathrm{base}$ depend on the level the pressure selects, the base is found by fixed-point iteration on the profile.
+about a nanobar. The gas is counted in atoms: $\bar{m}$ is the mean mass per atom of the atomised composition at that level, and $\sigma_{\nu_0}$ its photoionisation cross section per atom, the one of Eq. (2) below. Heavier atoms absorb more, so for the same gravity the base of a carbon dioxide atmosphere lies at only 2.7 times the pressure of the base of an atomic hydrogen atmosphere, although its atoms are 14.6 times heavier. Because $\bar{m}$ and $R_\mathrm{base}$ depend on the level the pressure selects, the base is found by fixed-point iteration on the profile.
 
 Two settings change the base:
 
@@ -109,8 +109,8 @@ The barometric factor, reported as `rr_chain['barometric_factor']`, separates th
 
 Numbers measured with this code, on the states named:
 
-- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 2200 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
-- On a 1 Earth-mass CO$_2$ atmosphere at $T_\mathrm{eq} = 600$ K, the band carries 13% of the cooling at the wind temperature the thermostat selects under $F_\mathrm{XUV} = 1$ W m⁻², 1.4% under 10, and 0.03% under 1000 W m⁻². At a base held at 1000 to 3000 K under 10 W m⁻² it carries 37 to 54%. Without the overlying column its escape probability would sit at the ceiling of 0.5, about a hundred times too high at the default wind base, and the band would carry 87 to 90% at those base temperatures.
+- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 2700 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
+- On a 1 Earth-mass CO$_2$ atmosphere at $T_\mathrm{eq} = 600$ K, the band carries 22% of the cooling at the wind temperature the thermostat selects under $F_\mathrm{XUV} = 1$ W m⁻², 3.0% under 10, and 0.3% under 1000 W m⁻². At a base held at 1000 to 3000 K under 10 W m⁻² it carries 30 to 39%. The overlying column above the default wind base lowers the band's cooling by 5 to 16% at those temperatures.
 
 [^cite-lopez2017]: E. D. Lopez, *[Born dry in the photoevaporation desert: Kepler's ultra-short-period planets formed water-poor](https://doi.org/10.1093/mnras/stx1558)*, Monthly Notices of the Royal Astronomical Society, 472, 245-253, 2017. [SciX](https://scixplorer.org/abs/2017MNRAS.472..245L/abstract).
 

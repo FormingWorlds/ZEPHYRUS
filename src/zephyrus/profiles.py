@@ -11,19 +11,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from zephyrus.atomic_data import SIGMA_NU0_H
-from zephyrus.composition import atomize, species_mass_amu
+from zephyrus.composition import atomize, mean_particle_mass, species_mass_amu
 from zephyrus.constants import G, amu, kb
+from zephyrus.thermostat import front_constants
 
 # Mixing ratios below zero by less than this are treated as solver noise; a
 # chemistry or transport solver can return a small negative mole fraction
 # where a species is absent, and a coupled run must not die on it.
 VMR_NOISE_FLOOR = 1.0e-12
-
-# Murray-Clay et al. (2009, ApJ 693, 23) photoionization cross section at
-# their representative 20 eV photon energy: sigma_nu0 = 6e-18 (h nu / 13.6
-# eV)^-3 cm^2. Converted to m^2. Used by the Lopez (2017) wind-base pressure.
-SIGMA_NU0 = SIGMA_NU0_H * 1e-4  # [m^2]
 
 
 @dataclass
@@ -230,17 +225,21 @@ def photospheric_level(profile: Profile, p_photo: float = 2000.0) -> tuple[dict,
     return interp_at_pressure(profile, p_photo), {}
 
 
-def lopez_base_pressure(mu_kg: float, g: float) -> float:
+def lopez_base_pressure(element_fractions: dict, g: float) -> float:
     """Lopez (2017) XUV wind-base pressure, in Pa.
 
-    ``P_base = mu g / sigma_nu0`` with the Murray-Clay et al. (2009)
-    photoionization cross section at 20 eV, about a nanobar for a hot
-    Jupiter: the pressure of the tau = 1 level for XUV photons, where the
-    heating is deposited and the wind is launched (Lopez 2017, MNRAS 472,
-    245, their Section 2). ``mu_kg`` is the local mean particle mass [kg]
-    and ``g`` the local gravity [m s^-2].
+    ``P_base = m g / sigma_nu0``, the pressure of the tau = 1 level for XUV
+    photons, where the heating is deposited and the wind is launched (Lopez
+    2017, MNRAS 472, 245, their Section 2). ``m`` is the mean mass per atom
+    of the atomized composition ``element_fractions`` (mole fractions) and
+    ``sigma_nu0`` its cross section per atom at the ionization front
+    (:func:`zephyrus.thermostat.front_constants`), the pair the wind
+    temperature and the recombination-limited rate use. ``g`` is the local
+    gravity [m s^-2]. Atomic hydrogen on a hot Jupiter gives about a
+    nanobar (Murray-Clay et al. 2009).
     """
-    return mu_kg * g / SIGMA_NU0
+    _hnu, _e_ion, sigma_cm2 = front_constants(element_fractions)
+    return mean_particle_mass(element_fractions) * g / (sigma_cm2 * 1e-4)
 
 
 def wind_base_level(
@@ -255,7 +254,7 @@ def wind_base_level(
     Three methods:
 
     - ``'lopez'`` (default): fixed-point iteration of the Lopez (2017)
-      base pressure ``P_base = mu(P) g(r(P)) / sigma_nu0`` on the profile
+      base pressure ``P_base = m(P) g(r(P)) / sigma_nu0(P)`` on the profile
       (two to four passes converge). When the physical base pressure lies
       above the profile top (``P_base < p_top``), the level clamps to the
       topmost level, the ``base_clamped`` flag is raised, and the clamp
@@ -301,13 +300,13 @@ def wind_base_level(
             return level, flags
         flags['base_method_fallback'] = 'lopez'
 
-    # Lopez (2017) fixed point: P depends on mu and g, which depend on the
-    # level P selects; iterate from the profile top downward.
+    # Lopez (2017) fixed point: P depends on the composition and g, which
+    # depend on the level P selects; iterate from the profile top downward.
     lev = interp_at_pressure(profile, float(profile.p[-1]))
     p_target = None
     for _ in range(6):
         g = G * M_p / lev['r'] ** 2
-        p_new = lopez_base_pressure(lev['mmw'], g)
+        p_new = lopez_base_pressure(atomize(lev['vmr']), g)
         p_new = min(max(p_new, float(profile.p[-1])), float(profile.p[0]))
         if p_target is not None and abs(np.log(p_new / p_target)) < 1e-6:
             p_target = p_new
@@ -315,7 +314,7 @@ def wind_base_level(
         p_target = p_new
         lev = interp_at_pressure(profile, p_target)
     g = G * M_p / lev['r'] ** 2
-    p_phys = lopez_base_pressure(lev['mmw'], g)
+    p_phys = lopez_base_pressure(atomize(lev['vmr']), g)
     if p_phys < profile.p[-1] * (1.0 - 1e-9):
         # The profile top is deeper than the physical base level.
         flags['base_clamped'] = True
