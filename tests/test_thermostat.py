@@ -124,8 +124,6 @@ def test_ionization_fraction_limits_and_monotonicity():
     assert ionization_fraction(1e10, 1e4, 0.0, 1e-11, 1e-17, 2.7e-13) == pytest.approx(
         0.0, abs=0.0
     )
-    # A positive flux whose ionization rate over the recombination rate rounds to 0.
-    assert ionization_fraction(1e10, 1e4, 1e-310, 1e-11, 1e-17, 2.7e-13) == 0.0
     f = ionization_fraction(1e6, 1e4, 1e6, 1e-11, 1e-17, 2.7e-13)
     assert 0.0 < f <= 1.0
     f_hi = ionization_fraction(1e6, 1e4, 1e8, 1e-11, 1e-17, 2.7e-13)

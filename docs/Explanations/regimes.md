@@ -121,7 +121,7 @@ The barrier is reduced by the factor of Erkaev et al. (2007)[^cite-erkaev2007], 
 
 $$K(\xi) \;=\; 1 - \frac{3}{2\xi} + \frac{1}{2\xi^3} \;=\; \frac{(\xi - 1)^2\,(2\xi + 1)}{2\xi^3}, \qquad \xi = \frac{R_\mathrm{Hill}}{R_\mathrm{p}} \tag{2}$$
 
-with $\xi$ measured from the interior radius $R_\mathrm{p}$. That is the radius appearing linearly in the energy-limited rate, so it is the one the barrier refers to, as in Erkaev et al., whose $\xi$ is the Roche-lobe distance over the planetary radius. $K$ lies in $(0, 1)$ for $\xi > 1$ and rises toward 1 far inside the Hill sphere. The rates divide by it, so tides enhance escape. At $\xi \le 1$ the barrier is gone: the rates are then computed with $K = 1$, the flag `k_tide_undefined` is raised, and the Roche screen renames the state. Setting `tidal = False` gives $K = 1$ everywhere.
+with $\xi$ measured from the interior radius $R_\mathrm{p}$. That is the radius appearing linearly in the energy-limited rate, so it is the one the barrier refers to, as in Erkaev et al., whose $\xi$ is the Roche-lobe distance over the planetary radius. $K$ lies in $(0, 1)$ for $\xi > 1$ and rises toward 1 far inside the Hill sphere. The rates divide by it, so tides enhance escape. At $\xi \le 1$ the barrier is gone: the rates are then computed with $K = 1$, the flag `k_tide_undefined` is raised, and the Roche screen renames the state. Setting `tidal = False` gives $K = 1$ everywhere. The [energy limit](regimes/energy_limit.md) multiplies the lift of the gas by $K$. On an eccentric orbit it takes $R_\mathrm{Hill}$, and so $\xi$ and $K$, at each point of the orbit, and the lift is zero where the Hill radius is at or below $R_\mathrm{p}$.
 
 ## How the rate is chosen
 
@@ -182,7 +182,7 @@ The [model overview](model.md) keeps a simpler chart that leaves out the exosphe
 
 **Continuity.** Taking the maximum makes each comparison a rate crossing: the dispatched rate is continuous where one candidate overtakes another. It jumps only where a condition admits or excludes a candidate, at the boil-off criterion, the collisionality switch, the exosphere stability test, and the two conditions on the L1 transfer. Each jump is a result to measure, not an artefact to hide.
 
-**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `bolometric_limit = False` removes the [energy limit](regimes/energy_limit.md) from the bolometric candidate and from the L1 transfer. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. `tidal = False` sets $K = 1$ in every rate.
+**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `bolometric_limit = False` removes the [energy limit](regimes/energy_limit.md) from the bolometric candidate and from the L1 transfer. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. `tidal = False` sets $K = 1$ in every rate and removes the Hill radius as a bound of the starlight disc in the energy limit.
 
 ### The rate floor
 

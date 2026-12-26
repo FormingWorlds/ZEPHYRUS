@@ -7,6 +7,4 @@
         - eggleton_lobe_radius
         - volume_averaged_potential
         - nozzle_candidate
-        - orbit_nodes
-        - starlight_deficit
       show_source: true

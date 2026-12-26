@@ -57,7 +57,7 @@ with the tidal factor $K$ of [Eq. (2) of the overview](../regimes.md#tidal-geome
 The candidate is reported in `diagnostics['bolometric']` on every call, and `binding_cap` there names the term that sets it. Whether the residual competes for the rate is the `residual_mode` setting:
 
 - `'off'` (default): it is reported and does not compete.
-- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`.
+- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`. Where the [energy limit](energy_limit.md) lowers its rate, the result also carries `energy_limited`.
 
 `residual_mode` in the same diagnostics group gives the setting, and `competes` says whether the candidate took part in the comparison.
 

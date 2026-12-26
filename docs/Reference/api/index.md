@@ -9,7 +9,6 @@ This is an overview of ZEPHYRUS' API for the user's reference. If you want to un
 | [`zephyrus.dispatcher`](dispatcher.md) | `dispatch`: the escape-regime dispatcher (one call, one regime, one rate) |
 | [`zephyrus.boiloff`](boiloff.md) | Bolometrically driven boil-off with Bondi and luminosity caps |
 | [`zephyrus.nozzle`](nozzle.md) | Roche-lobe overflow: the tidally driven L1 nozzle transfer rate |
-| [`zephyrus.energy`](energy.md) | Energy limit of boil-off and of the L1 nozzle: the power of star and interior |
 | [`zephyrus.hydrodynamic`](hydrodynamic.md) | Energy-limited and radiation-recombination-limited rates |
 | [`zephyrus.hydrostatic`](hydrostatic.md) | Per-species Jeans escape with the diffusion-limited supply cap |
 | [`zephyrus.collision`](collision.md) | `impact_loss`, `mass_loss`, `mass_loss_roche2026`: fractional atmospheric loss in a giant impact |
@@ -40,7 +39,6 @@ src/zephyrus
     ├── diagnostics.py          # Regime diagnostics beside every verdict
     ├── diffusion.py            # Binary diffusion coefficients with provenance
     ├── dispatcher.py           # The escape-regime dispatcher (dispatch)
-    ├── energy.py               # Energy limit of boil-off and of the L1 nozzle
     ├── escape.py               # Energy-limited atmospheric escape (EL_escape)
     ├── fractionation.py        # N-species fractionation closure
     ├── hydrodynamic.py         # EL and radiation-recombination-limited rates
