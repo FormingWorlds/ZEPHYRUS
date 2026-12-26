@@ -245,9 +245,8 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     It is G M / R at the top R of the convective part (the last form of their
     Eq. 19, p. 12), the radius of the disc. Reference: the mass-loss rate of their
     bolometric-limited run at the same gas fraction, within 5 percent. G M / R is the
-    climb out of the whole well without a tide, so the code runs with ``tidal=False`` and
-    a far Hill radius. This form leaves out the speed, a term that lowers the code by 2
-    to 4 percent. Discrimination: the larger disc at an optical depth of 10 of their
+    climb out of the whole well without a tide, so the code runs with ``tidal=False``.
+    This form leaves out the speed, a term that lowers the code by 2 to 4 percent. Discrimination: the larger disc at an optical depth of 10 of their
     Fig. 5, the rate without a limit, and the tide of a star of 1 solar mass at 0.1 au
     all miss.
     """
@@ -790,7 +789,8 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
     below = math.nextafter(flow, 0.0)
     for e in np.linspace(0.05, 0.95, 60):
         rate, paid = en.orbit_limit(lambda w: flow if w < 1.0 else below, flow, e)
-        assert below * (1.0 - 1e-12) <= rate == paid <= flow
+        assert rate == paid
+        assert below * (1.0 - 1e-12) <= rate <= flow
 
 
 @pytest.mark.physics_invariant
