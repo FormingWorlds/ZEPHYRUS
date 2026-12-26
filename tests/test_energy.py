@@ -837,6 +837,20 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
         assert budget['need_J_kg'] == pytest.approx(1.0, rel=1e-12)
 
 
+@pytest.mark.parametrize('e', [0.3, 0.32, 0.5, 0.95])
+def test_a_limit_that_acts_only_at_apoapsis_gives_the_gas_flow(e):
+    """The part of the orbit at the limit can be shorter than the round-off of the separation."""
+
+    def budget_at(x):
+        limit = 0.5 if x >= 1.0 + e else 1.0
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        return parts | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.0)
+
+    budget = en.orbit_budget(budget_at, 1.0, e)
+    assert budget['rate_limit_kg_s'] == pytest.approx(1.0, rel=1e-6)
+    assert budget['rate_interior_kg_s'] == 0.0
+
+
 @pytest.mark.parametrize(
     'flow, e', [(1.0, 1.0), (1.0, -0.1), (1.0, math.nan), (-1.0, 0.5), (math.nan, 0.5)]
 )
