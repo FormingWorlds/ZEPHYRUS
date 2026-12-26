@@ -154,7 +154,8 @@ def outflow_limit(
         Whether the star lowers the barrier. Without it the gas climbs to infinity, and
         equal light gives an equal limit at each distance.
     heat : float or None
-        Result of :func:`gas_heat` for this column and these temperatures, to use it again.
+        Result of :func:`gas_heat` [J kg^-1] for this column and these temperatures, to use it
+        again.
 
     Returns
     -------
@@ -276,7 +277,9 @@ def switch_angles(
     known = [(angle, conditions_at(angle)) for angle in angles]
     switches = set()
     for (start, before), (stop, after) in pairwise(known):
-        for i in [i for i in range(len(before)) if before[i] != after[i]]:
+        for i in range(len(before)):
+            if before[i] == after[i]:
+                continue
             low, high = start, stop
             while high - low > max(rtol * high, 1e-15):
                 middle = 0.5 * (low + high)
@@ -354,12 +357,8 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
         return x, budget_at(x)
 
     ends = (0.0, math.pi)
-    breaks = {
-        high
-        for _, high in switch_angles(
-            lambda E: budget_switches(at(E)[1], flow), ends, rtol=1e-14
-        )
-    }.union(ends)
+    switches = switch_angles(lambda E: budget_switches(at(E)[1], flow), ends, rtol=1e-14)
+    breaks = {high for _, high in switches}.union(ends)
     _, far = at(math.pi)
     nodes, weights = np.polynomial.legendre.leggauss(12)
     phases = []

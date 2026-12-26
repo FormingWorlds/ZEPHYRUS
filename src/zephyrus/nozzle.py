@@ -418,11 +418,12 @@ def orbit_phases(
         again = []
         for (low, high, *ends), trial in zip(parts, trials, strict=True):
             integral, miss, angles, known = trial
-            # The error of the integral is far smaller than a miss over the length of the part.
-            poor = np.any(miss > 0.03 * total, axis=0)
+            # The parts share the tolerance. The error of an integral is far below its miss.
+            poor = np.any(miss > 0.06 * total / len(parts), axis=0)
             if np.any(poor) and high - low > 1e-12:
-                known[0], known[-1] = low + (high - low) / 16.0, high - (high - low) / 16.0
-                cut = known[np.argmax(miss[:, np.argmax(poor)])]
+                edge = (high - low) / 16.0
+                cuts = [low + edge, *known[1:-1], high - edge]
+                cut = cuts[np.argmax(miss[:, np.argmax(poor)])]
                 again += [(low, cut, ends[0], cut), (cut, high, cut, ends[1])]
                 continue
             done = done + integral
@@ -435,11 +436,14 @@ def orbit_phases(
 
 
 def _averaged(st: dict) -> list[float]:
-    """Rates [kg/s] and power [W] of a state whose means over the orbit must be accurate."""
+    """Rates [kg/s] and powers [W] of a state whose means over the orbit must be accurate."""
     budget = st['budget']
-    limits = [st['flow'], *(budget[key] for key in RATES if budget)]
-    passed = [st['is_open'] * min(st['rate'], limit) for limit in limits]
-    return [st['rate'], *passed, budget.get('L_star_W', 0.0) + budget.get('L_int_W', 0.0)]
+    if not budget:
+        return [st['rate'], st['is_open'] * st['flow']]
+    passed = [st['is_open'] * min(st['rate'], budget[key]) for key in RATES]
+    needed = st['is_open'] * st['flow'] * max(budget['need_J_kg'], 0.0)
+    available = budget['L_star_W'] + budget['L_int_W']
+    return [st['rate'], st['is_open'] * st['flow'], *passed, needed, available]
 
 
 def nozzle_candidate(

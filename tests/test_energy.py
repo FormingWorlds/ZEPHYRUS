@@ -801,7 +801,7 @@ def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
     laws, needs = np.array([_first_law(c, **column) for c in circles]).T
     assert budget['need_J_kg'] == pytest.approx(np.average(needs, weights=w), rel=1e-6)
     if state is NARROW:
-        # 32 of the steps are the middles of 32 steps, the half of 64 phases.
+        # Every 32nd step lies next to 1 of the 64 phases, taken on half of the orbit.
         flows = np.where(needs > 0.0, np.minimum(gas, laws), gas)
         mean_64 = np.average(flows[16::32], weights=w[16::32])
         assert mean_64 < 0.5 * expected

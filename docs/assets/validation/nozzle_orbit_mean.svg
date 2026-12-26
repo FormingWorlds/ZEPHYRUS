@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_nozzle_orbit.py::test_the_mean_over_the_orbit_replaces_a_sum_over_phases; command: pytest tests/test_nozzle_orbit.py::test_the_mean_over_the_orbit_replaces_a_sum_over_phases --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[40, -1.705533773838407, -0.10347378251044466, -0.5320368989401149, 0.08284492540471325, -6.0, -0.4626305707451474, -2.452825543128635, 0.267821332051154], [40, -1.6925039620867872, -0.09044397075882472, -0.5190070871884949, 0.08284492540471326, -6.0, -2.5735646051882393, -4.738159647589446, 0.0777862119557487], [1, 0.0, 0.0, 0.0, 0.0, -2.0, -2.0, -2.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_nozzle_orbit.py::test_the_mean_over_the_orbit_replaces_a_sum_over_phases; command: pytest tests/test_nozzle_orbit.py::test_the_mean_over_the_orbit_replaces_a_sum_over_phases --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[40, -1.705533773838407, -0.10347378251044466, -0.5320368989401149, 0.08284492540471325, -6.0, -0.4626305707451474, -2.452825543128635, 0.267821332051154], [40, -1.6925039620867872, -0.09044397075882472, -0.5190070871884949, 0.08284492540471326, -6.0, -2.5735646051882934, -4.745750263615685, 0.07408821953270972], [1, 0.0, 0.0, 0.0, 0.0, -2.0, -2.0, -2.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1136,7 +1136,7 @@ z
      <use xlink:href="#m8c06c58c48" x="408.452273" y="185.600201" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
      <use xlink:href="#m8c06c58c48" x="86.416893" y="241.440977" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
      <use xlink:href="#m8c06c58c48" x="166.408131" y="240.969938" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
-     <use xlink:href="#m8c06c58c48" x="226.919166" y="255.63139" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
+     <use xlink:href="#m8c06c58c48" x="226.919166" y="267.790919" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
      <use xlink:href="#m8c06c58c48" x="287.430202" y="208.249136" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
      <use xlink:href="#m8c06c58c48" x="322.826888" y="213.437248" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
      <use xlink:href="#m8c06c58c48" x="347.941237" y="230.172212" style="fill: #e23d28; fill-opacity: 0.7; stroke: #e23d28; stroke-opacity: 0.7"/>
