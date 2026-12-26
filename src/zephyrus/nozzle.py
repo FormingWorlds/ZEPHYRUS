@@ -334,10 +334,10 @@ def orbit_phases(
     switches between them and the rule on every 2nd angle agrees to 0.3 percent, they are the
     nodes of the trapezoidal rule, which converges exponentially for a smooth periodic
     function. Otherwise the orbit is split at each switch, with 12 Gauss-Legendre nodes in
-    each part. The states at the 33 angles and at both sides of
-    each switch then have the weight 0, for a caller that looks for a smallest value. Periapsis
-    is one of the angles, so a part that contains it is found at any length. Another part that
-    is shorter than 1 step can be missed.
+    each part. The states at the 33 angles and at both sides of each switch then have the
+    weight 0, for a caller that looks for a smallest value. Periapsis is one of the angles, so a
+    part that contains it is found at any length. Another part that is shorter than 1 step can
+    be missed.
 
     A rate can have a narrow peak at the end of a part, where the energy that the gas needs is
     close to 0. The polynomial through the nodes then misses the known rate at this end, and the
