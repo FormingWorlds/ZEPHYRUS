@@ -195,6 +195,10 @@ def outflow_limit(
     )
 
 
+# Entries of a budget that can be infinite, so that their mean over an orbit has its own rule.
+RATES = ('rate_limit_kg_s', 'rate_interior_kg_s')
+
+
 def _mean_power(phases: list[tuple[float, dict, float]]) -> dict:
     """Mean power [W] that the gas flow of some phases needs, and the one they have.
 
@@ -228,9 +232,10 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> dict:
         If none does, they are 0 and the mean over the orbit.
     """
     total = math.fsum(w for w, _, _ in phases)
-    mean = {key: math.fsum(w * b[key] for w, b, _ in phases) / total for key in phases[0][1]}
+    keys = phases[0][1].keys() - RATES
+    mean = {key: math.fsum(w * b[key] for w, b, _ in phases) / total for key in keys}
     losing = [phase for phase in phases if phase[2]]
-    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+    for key in RATES:
         if not losing:
             mean[key] = min(b[key] for _, b, _ in phases)
         elif any(b[key] <= flow for _, b, flow in losing):
@@ -334,8 +339,8 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
                 x, budget = at(0.5 * (low + high + (high - low) * node))
                 phases.append((weight * (high - low) * x, budget))
     total = math.fsum(w for w, _ in phases)
-    mean = {key: math.fsum(w * b[key] for w, b in phases) / total for key in far}
-    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+    mean = {key: math.fsum(w * b[key] for w, b in phases) / total for key in far.keys() - RATES}
+    for key in RATES:
         held = math.fsum(w * min(flow, b[key]) for w, b in phases) / total
         mean[key] = far[key] if far[key] >= flow else held
     return mean | _mean_power([(w, b, loss(b)) for w, b in phases])
