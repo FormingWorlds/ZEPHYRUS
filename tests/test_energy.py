@@ -23,6 +23,7 @@ import csv
 import dataclasses
 import math
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -33,6 +34,7 @@ from zephyrus import energy as en
 from zephyrus.constants import G, amu, au2m, ergpersecondtowatt, kb
 from zephyrus.dispatcher import DispatchSettings, EscapeInputs, dispatch
 from zephyrus.hydrodynamic import k_tide
+from zephyrus.nozzle import nozzle_candidate
 from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile
 
@@ -112,6 +114,10 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None, r_photo=math.inf):
     F_bol = inp.F_bol if F_bol is None else F_bol
     power = math.pi * disc**2 * F_bol + 4.0 * math.pi * inp.R_p**2 * inp.F_int
     return power / need, need
+
+
+# Entries of a made-up budget: 1 J/kg of need, all of it lift, and 1 W of starlight.
+UNIT_NEED = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
 
 
 def _without_flow(budget):
@@ -634,17 +640,10 @@ def _phases(inp):
 
     ``test_nozzle_orbit.py`` checks the weights and the distances.
     """
-    seen, real = [], dispatcher.nz.nozzle_candidate
-
-    def spy(*args, **kwargs):
-        rate, noz = real(*args, **kwargs)
-        seen.append(noz['phases'])
-        return rate, noz
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(dispatcher.nz, 'nozzle_candidate', spy)
+    with mock.patch.object(dispatcher.nz, 'nozzle_candidate', wraps=nozzle_candidate) as spy:
         dispatch(inp)
-    w, distances, *_ = zip(*seen[0], strict=True)
+    args, options = spy.call_args_list[0]
+    w, distances, *_ = zip(*nozzle_candidate(*args, **options)[1]['phases'], strict=True)
     return np.array(w), [_at_distance(inp, d) for d in distances]
 
 
@@ -905,8 +904,7 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
 
     def budget_at(x):
         limit = flow if x < 1.0 else below
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
-        return parts | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.5 * limit)
+        return UNIT_NEED | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.5 * limit)
 
     for e in np.linspace(0.05, 0.95, 60):
         budget = en.orbit_budget(budget_at, flow, e)
@@ -915,14 +913,43 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
         assert budget['need_J_kg'] == pytest.approx(1.0, rel=1e-12)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('limited', [True, False])
+@pytest.mark.parametrize('e, edge', [(0.3, 0.95), (0.3, 0.9999), (0.3, 1.0 - 1e-9), (0.9, 0.3)])
+def test_a_gas_that_needs_power_only_near_apoapsis_has_its_mean_power(e, edge, limited):
+    """The mean power counts the part of the orbit where the heat of the gas falls short.
+
+    The need is ``x - x0`` J/kg at the separation x, and 0 at ``edge`` of the way from periapsis to
+    apoapsis. The lift stays below the heat of the gas there. The integral of
+    ``(x - x0) x`` over E from E0 to pi with x = 1 - e cos E has a closed form.
+    """
+    flow, x0 = 3.0, 1.0 - e + 2.0 * e * edge
+
+    def budget_at(x):
+        need = x - x0
+        limit = 1e9 / need if need > 0.0 else math.inf
+        parts = dict(need_J_kg=need, lift_J_kg=need, kinetic_J_kg=5.0, heat_J_kg=5.0)
+        rates = dict(rate_limit_kg_s=limit, rate_interior_kg_s=limit)
+        return UNIT_NEED | parts | rates
+
+    budget = en.orbit_budget(budget_at, flow, e, limited)
+    back = 2.0 * math.asin(math.sqrt(1.0 - edge))  # pi - E0
+    # With E = pi - y: x = 1 + e cos y, and x0 = 1 + e cos(back).
+    y, weight = np.polynomial.legendre.leggauss(40)
+    y, weight = 0.5 * back * (1.0 + y), 0.5 * back * weight
+    need = 2.0 * e * np.sin(0.5 * (back + y)) * np.sin(0.5 * (back - y))
+    power = flow * np.sum(weight * need * (1.0 + e * np.cos(y))) / math.pi
+    assert budget['power_needed_W'] == pytest.approx(power, rel=1e-5)
+    assert budget['rate_limit_kg_s'] == pytest.approx(1e9 / (2.0 * e * (1.0 - edge)), rel=1e-5)
+
+
 @pytest.mark.parametrize('e', [0.3, 0.32, 0.5, 0.95])
 def test_a_limit_that_acts_only_at_apoapsis_gives_the_gas_flow(e):
     """The part of the orbit at the limit can be shorter than the round-off of the separation."""
 
     def budget_at(x):
         limit = 0.5 if x >= 1.0 + e else 1.0
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
-        return parts | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.0)
+        return UNIT_NEED | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.0)
 
     budget = en.orbit_budget(budget_at, 1.0, e)
     assert budget['rate_limit_kg_s'] == pytest.approx(1.0, rel=1e-6)
@@ -959,8 +986,7 @@ def test_an_open_orbit_or_a_negative_flow_is_refused(flow, e):
     """The mean needs a closed orbit and a flow of 0 or more, and a NaN is refused too."""
 
     def budget_at(x):
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
-        return parts | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
+        return UNIT_NEED | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
 
     with pytest.raises(ValueError, match='eccentricity below 1 and a flow of at least 0'):
         en.orbit_budget(budget_at, flow, e)
@@ -977,8 +1003,7 @@ def test_the_mean_light_of_a_nearly_open_orbit_has_its_closed_form(gap):
     e = 1.0 - gap
 
     def budget_at(x):
-        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0, L_star_W=1.0, L_int_W=0.0)
-        return parts | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
+        return UNIT_NEED | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
 
     budget = en.orbit_budget(budget_at, math.inf, e)
     mean = 1.0 / math.sqrt((1.0 - e) * (1.0 + e))
@@ -1267,9 +1292,9 @@ def test_the_reported_nozzle_budget_covers_the_phases_that_lose_gas(state, held,
         expected = lost if acts else np.inf if is_open.any() else laws[name].min()
         assert budget[name] == pytest.approx(expected, rel=1e-6)
         if name == 'rate_limit_kg_s':
-            assert acts == held and (
-                not held or noz['rate_kg_s'] == pytest.approx(lost, rel=1e-6)
-            )
+            assert acts == held
+            if held:
+                assert noz['rate_kg_s'] == pytest.approx(lost, rel=1e-6)
             power = law * need
     flow = np.where(is_open, np.minimum(gas, laws['rate_limit_kg_s']), 0.0)
     counted = w * is_open if is_open.any() else w
@@ -1315,6 +1340,24 @@ def test_the_power_ratio_follows_a_direct_sum_over_time(state, ratio, above):
     assert got == pytest.approx(ratio, rel=1e-3)
     assert res.mdot / budget['rate_limit_kg_s'] == pytest.approx(above, rel=1e-3)
     assert dispatch(held).flags['energy_limited'] is True
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('state', [MIXED, PARTIAL, FREE], ids=['mixed', 'partial', 'free'])
+def test_a_transfer_above_the_flow_of_its_phases_stops_the_run(state):
+    """The rate of the transfer is checked against its own phases, also without a limit."""
+    assert dispatch(_state(**state)).rate_branch == 'roche_overflow'
+
+    def faulty(*args, **options):
+        full, noz = nozzle_candidate(*args, **options)
+        noz['rate_applicable_kg_s'] *= 1.05
+        return full, noz
+
+    with (
+        mock.patch.object(dispatcher.nz, 'nozzle_candidate', faulty),
+        pytest.raises(RuntimeError, match='star and interior'),
+    ):
+        dispatch(_state(**state))
 
 
 @pytest.mark.physics_invariant

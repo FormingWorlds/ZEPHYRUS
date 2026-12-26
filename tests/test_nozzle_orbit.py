@@ -99,18 +99,18 @@ def _dispatched(inp):
     return res, circular
 
 
-def _mean_in_time(circular, a, e, parts=400):
+def _mean_in_time(circular, a, e, parts=400, grading=1.5):
     """Mean of ``circular`` over an orbit, split where the transfer opens or closes.
 
     The integral runs over the eccentric anomaly E of half an orbit, with the time
     ``(1 - e cos E) dE`` and 4 Gauss-Legendre nodes in each of ``parts`` intervals, which are
-    closer together near periapsis.
+    closer together near periapsis, the more so for a high ``grading``.
     """
 
     def rate(E):
         return circular(a * (1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2))
 
-    edges = math.pi * (np.arange(parts + 1) / parts) ** 1.5
+    edges = math.pi * (np.arange(parts + 1) / parts) ** grading
     flows = [rate(E) > 0.0 for E in edges]
     jumps = [
         bisect(lambda E: (rate(E) > 0.0) - 0.5, *edges[i : i + 2], xtol=1e-13)
@@ -142,10 +142,26 @@ def test_the_phases_follow_kepler(e):
     light = math.sqrt(1.0 - e**2) * mean(lambda x: x**-2)
     assert light == pytest.approx(1.0, rel=error)
     assert mean(lambda x: x) == pytest.approx(1.0 + 0.5 * e**2, rel=error)
-    for E in (1e-3, 0.02, 0.5, 2.0, 3.1) if e > 1e-3 else ():
+    for E in (1e-6, 1e-5, 1e-3, 0.02, 0.5, 2.0, 3.1) if e > 1e-3 else ():
         edge = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
         near = mean(lambda x: x < edge, lambda near: [near], lambda x: x < edge)
-        assert near == pytest.approx((E - e * math.sin(E)) / math.pi, rel=2e-3, abs=1e-6)
+        assert near == pytest.approx((E - e * math.sin(E)) / math.pi, rel=2e-3)
+
+
+@pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
+def test_an_open_orbit_has_no_phases(e):
+    """A time over the orbit needs a closed orbit. A NaN is refused too."""
+    with pytest.raises(ValueError, match='0 <= e < 1'):
+        orbit_phases(lambda x: {}, lambda st: (), e)
+    assert len(orbit_phases(lambda x: {}, lambda st: (), 0.5)) > 30
+
+
+def test_the_options_of_the_transfer_need_their_names():
+    """A number without a name after the particle mass can take the place of another option."""
+    state = 3.0 * Me, Ms, 0.02 * au2m, 0.1, 1e-6, 2.0 * Re, 1200.0, 2.3 * amu
+    with pytest.raises(TypeError, match='positional'):
+        nozzle_candidate(*state, 2e-19)
+    assert nozzle_candidate(*state, sigma_m2=2e-19)[1]['kn_L1'] > 0.0
 
 
 @pytest.mark.physics_invariant
@@ -181,6 +197,68 @@ def test_a_short_transfer_near_periapsis_has_its_closed_form(a):
     law = circular(near) * (inp.a / near) ** 3 * dose
     assert E[-1] < 0.1 * math.pi
     assert res.diagnostics['nozzle']['rate_kg_s'] == pytest.approx(law, rel=1e-2)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('shift', [-1e-5, 0.0, 1e-6, 1e-5, 1e-3])
+@pytest.mark.parametrize('limited', [True, False], ids=['limited', 'free'])
+def test_a_narrow_peak_of_the_limit_at_periapsis_counts(shift, limited):
+    """The limit goes to infinity where the heat of the gas starts to pay for the lift.
+
+    With little light and interior heat the gas crosses L1 almost only next to this distance,
+    which is ``shift`` inside or outside periapsis. The rate at 12 nodes on the
+    arc is wrong by up to 60 percent. Without the limit the reported limit has the same peak.
+    """
+    state = 0.55, 3.0, 1.4, 'H2O', 1e8, 3000.0, 1100.0, 0.5
+    inp = _planet(*state, 0.009, 0.1, 0.001)
+    noz = _dispatched(inp)[0].diagnostics['nozzle']
+
+    def need(d):
+        budget = dispatcher._power_budget(inp, noz['r_launch'], noz['T_K'], noz['v_th'], d)
+        return budget['need_J_kg']
+
+    d = bisect(need, 0.5 * inp.a * (1.0 - inp.e), inp.a, rtol=1e-15)
+    inp = dataclasses.replace(inp, a=d / (1.0 - inp.e) * (1.0 + shift))
+    res, circular = _dispatched(inp)
+    mean = _mean_in_time(circular, inp.a, inp.e, grading=5.0)
+    if not limited:
+        settings = dataclasses.replace(inp.settings, bolometric_limit=False)
+        res = dispatch(dataclasses.replace(inp, settings=settings))
+        assert res.diagnostics['nozzle']['rate_kg_s'] > 10.0 * mean
+    assert res.rate_branch == 'roche_overflow'
+    limit = res.diagnostics['energy']['nozzle']['rate_limit_kg_s']
+    assert limit == pytest.approx(mean, rel=2e-3)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state',
+    [
+        (0.7, 3.41, 1.4, 'H2', 1e8, 3596.0, 1267.0, 0.58, 0.0187, 5012329.0, 1000.0),
+        (0.74, 0.96, 1.13, 'H2O', 1e8, 1601.0, 1622.0, 0.78, 0.0099, 4172799.0, 1000.0),
+        (0.63, 2.9, 1.4, 'H2O', 1e8, 1747.0, 1876.0, 0.81, 0.0086, 1387304.0, 1000.0),
+    ],
+    ids=['whole orbit', 'open near periapsis', 'open on a third'],
+)
+def test_an_idle_limit_is_the_loss_at_which_it_starts_to_act(state):
+    """The reported limit is the rate times the smallest limit over flow of the open arc.
+
+    This value lies at an end of the arc. Reference: circular orbits at 4001 distances. The
+    smallest value at the nodes inside the arc is over 4 percent too high.
+    """
+    inp = _planet(*state)
+    with mock.patch.object(dispatcher.nz, 'nozzle_candidate', wraps=nozzle_candidate) as spy:
+        res = dispatch(inp)
+    (M_p, M_star, _, _), gas = spy.call_args_list[0]
+    smallest = math.inf
+    for E in np.linspace(0.0, math.pi, 4001):
+        d = inp.a * (1.0 - inp.e * math.cos(E))
+        ((_, *phase, flow),) = nozzle_candidate(M_p, M_star, d, 0.0, **gas)[1]['phases']
+        if flow:
+            smallest = min(smallest, gas['rate_limit'](*phase) / flow)
+    assert res.rate_branch == 'roche_overflow' and smallest > 1.0
+    limit = res.diagnostics['energy']['nozzle']['rate_limit_kg_s']
+    assert limit == pytest.approx(res.mdot * smallest, rel=1e-2)
 
 
 @pytest.mark.physics_invariant
