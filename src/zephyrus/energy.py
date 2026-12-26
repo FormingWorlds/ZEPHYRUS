@@ -232,7 +232,7 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> dict:
         If none does, they are 0 and the mean over the orbit.
     """
     total = math.fsum(w for w, _, _ in phases)
-    keys = phases[0][1].keys() - RATES
+    keys = [key for key in phases[0][1] if key not in RATES]
     mean = {key: math.fsum(w * b[key] for w, b, _ in phases) / total for key in keys}
     losing = [phase for phase in phases if phase[2]]
     for key in RATES:
@@ -339,7 +339,8 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
                 x, budget = at(0.5 * (low + high + (high - low) * node))
                 phases.append((weight * (high - low) * x, budget))
     total = math.fsum(w for w, _ in phases)
-    mean = {key: math.fsum(w * b[key] for w, b in phases) / total for key in far.keys() - RATES}
+    keys = [key for key in far if key not in RATES]
+    mean = {key: math.fsum(w * b[key] for w, b in phases) / total for key in keys}
     for key in RATES:
         held = math.fsum(w * min(flow, b[key]) for w, b in phases) / total
         mean[key] = far[key] if far[key] >= flow else held
