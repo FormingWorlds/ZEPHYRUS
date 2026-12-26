@@ -821,7 +821,7 @@ def test_a_need_close_to_zero_gives_a_loss_without_a_warning(e, T_base, F_bol, F
 
 @pytest.mark.physics_invariant
 def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
-    """A limit that lies 1 float below the gas flow on a part of the orbit raises no rate."""
+    """A limit 1 float below the gas flow on a part of the orbit gives the flow to round-off."""
     flow = 2.347e13
     below = math.nextafter(flow, 0.0)
 
@@ -832,7 +832,7 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
 
     for e in np.linspace(0.05, 0.95, 60):
         budget = en.orbit_budget(budget_at, flow, e)
-        assert below * (1.0 - 1e-12) <= budget['rate_limit_kg_s'] <= flow
+        assert budget['rate_limit_kg_s'] == pytest.approx(flow, rel=1e-14)
         assert budget['rate_interior_kg_s'] == pytest.approx(0.5 * flow, rel=1e-12)
         assert budget['need_J_kg'] == pytest.approx(1.0, rel=1e-12)
 
@@ -863,8 +863,24 @@ def test_an_open_orbit_or_a_negative_flow_is_refused(flow, e):
 
     with pytest.raises(ValueError, match='eccentricity below 1 and a flow of at least 0'):
         en.orbit_budget(budget_at, flow, e)
-    limit = en.orbit_budget(budget_at, math.inf, 0.5)['rate_limit_kg_s']
-    assert limit == pytest.approx(1.0 / math.sqrt(0.75), rel=1e-9)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gap', [0.5, 1e-3, 1e-6, 1e-9, 1e-12])
+def test_the_mean_light_of_a_nearly_open_orbit_has_its_closed_form(gap):
+    """The mean of 1 / x^2 in time is 1 / sqrt(1 - e^2), also ``gap`` = 1 - e short of open.
+
+    Near periapsis 1 - e cos E loses its digits: at the smallest gap the mean is then wrong
+    by over 1 part in 10^6.
+    """
+    e = 1.0 - gap
+
+    def budget_at(x):
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        return parts | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
+
+    limit = en.orbit_budget(budget_at, math.inf, e)['rate_limit_kg_s']
+    assert limit == pytest.approx(1.0 / math.sqrt((1.0 - e) * (1.0 + e)), rel=1e-9)
 
 
 @pytest.mark.physics_invariant
