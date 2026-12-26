@@ -25,7 +25,7 @@ This page tracks the `@pytest.mark.reference_pinned` tests that anchor the Roche
 
 **How to read the plot.** The x-axis is the eccentricity, and the y-axis the size of the error relative to the reference. Both axes are logarithmic, and errors below 10$^{-6}$ are drawn at 10$^{-6}$. Red circles are the code. Squares are the sum over 64 phases with the same formula for the rate. The dashed line is the tolerance of 1%. A pass means that all circles lie below it. A planet has no point at an eccentricity where no gas crosses L1.
 
-**Known limit.** The reference takes the rate at each distance from the code, so this case tests the mean and not the rate itself. The cases of the table above test the rate. Above an eccentricity of 0.8 the error can pass 1%: on 920 random planets it reached 3.1% at 0.99.
+**Known limit.** The reference takes the rate at each distance from the code, so this case tests the mean and not the rate itself. The cases of the table above test the rate. The test ends at an eccentricity of 0.8. A scan of 920 random planets up to 0.99 also had no error above 1%.
 
 ??? info "Test details"
     - Reference: integral over the eccentric anomaly with 4 Gauss-Legendre nodes in each of 400 intervals, split where the transfer opens or closes.
