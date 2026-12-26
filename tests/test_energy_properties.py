@@ -154,7 +154,7 @@ def test_a_planet_farther_from_its_star_never_has_a_higher_limit(farther, **stat
 
 
 PHASE = st.tuples(
-    st.floats(0.01, 2.0),  # time weight
+    st.one_of(st.just(0.0), st.floats(0.01, 2.0)),  # time weight, 0 for a switch
     st.integers(-(10**7), 10**8),  # need [J/kg]
     st.floats(0.0, 1e20),  # power of the star [W]
     st.floats(0.0, 1e20),  # power of the interior [W]
@@ -173,7 +173,9 @@ def test_the_budget_of_an_orbit_bounds_its_rate_and_its_power(orbit, held):
     The powers are finite for every need, down to 0. Gas that is ``held`` at the limit
     of each phase needs at most the power of these phases. Gas that needs more than the power
     at each phase that loses gas has a ratio above 1, and a rate above the reported limit.
+    Gas that leaves only at phases without time is no loss.
     """
+    hyp.assume(any(phase[0] for phase in orbit))
     phases = []
     for w, need, L_star, L_int, gas in orbit:
         limit, interior = [math.inf if need <= 0 else x / need for x in (L_star + L_int, L_int)]
@@ -186,6 +188,7 @@ def test_the_budget_of_an_orbit_bounds_its_rate_and_its_power(orbit, held):
     assert 0.0 <= needed < math.inf and 0.0 <= available < math.inf
     assert 0.0 <= mean['rate_interior_kg_s'] <= limit * (1.0 + 1e-12)
     losing = [phase for phase in phases if phase[2]]
+    losing = losing if any(w for w, *_ in losing) else []
     counted = losing or phases
     assert (limit == math.inf) is all(b['need_J_kg'] <= 0 for _, b, _ in counted)
     rate = math.fsum(w * flow for w, _, flow in losing) / math.fsum(w for w, _, _ in phases)
