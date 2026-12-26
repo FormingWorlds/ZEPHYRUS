@@ -399,6 +399,22 @@ def test_collisionality_at_l1_gates_each_phase():
         assert detail['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0)
         arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
         assert detail['applicable_orbit_fraction'] == pytest.approx(arc, rel=1e-12)
+    # A limit that leaves no fluid at L1 closes the arc, and counts on all of it and no more.
+    shut = nozzle_candidate(
+        m_p,
+        m_s,
+        a,
+        0.3,
+        rho,
+        r_ph,
+        t,
+        mu_kg,
+        sigma_m2=sigma,
+        kn_crit=3.0 * ecc_kn_peri,
+        rate_limit=lambda *phase: 0.0,
+    )[1]
+    assert not shut['applicable'] and ecc_mid['energy_limited_orbit_fraction'] == 0.0
+    assert shut['energy_limited_orbit_fraction'] == ecc_mid['applicable_orbit_fraction']
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=bad)

@@ -688,6 +688,25 @@ def test_the_nozzle_limit_takes_the_gas_at_l1(T_end, off, e):
     ratio = np.average(launch, weights=w) / np.average(laws, weights=w)
     assert ratio < off if off < 1.0 else ratio > off
     assert res.mdot == pytest.approx(np.average(laws, weights=w), rel=1e-6)
+    budget = res.diagnostics['energy']['nozzle']
+    assert budget['rate_limit_kg_s'] == pytest.approx(res.mdot, rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_a_limit_that_closes_a_part_of_the_orbit_is_flagged():
+    """The flag marks a rate that falls because the limit leaves too little gas at some phases.
+
+    Near periapsis the heat of the gas pays for the lift. On the rest of the orbit a dark star
+    and a cold interior pay for so little that the gas at L1 is no fluid and the transfer ends.
+    """
+    inp = _state(3.0 * Me, 1.4 * Re, a=0.007 * au2m, e=0.25, F_bol=0.0, F_int=0.0, F_xuv=0.0)
+    off, on = dispatch(dataclasses.replace(inp, settings=OFF)), dispatch(inp)
+    whole, part = (r.diagnostics['nozzle'] for r in (off, on))
+    assert on.rate_branch == off.rate_branch == 'roche_overflow' and on.mdot < 0.5 * off.mdot
+    assert whole['applicable_orbit_fraction'] == 1.0 > part['applicable_orbit_fraction'] > 0.0
+    lost = 1.0 - part['applicable_orbit_fraction']
+    assert part['energy_limited_orbit_fraction'] == pytest.approx(lost, rel=1e-12)
+    assert on.flags['energy_limited'] is True and 'energy_limited' not in off.flags
 
 
 # Semi-major axis [m] where the Hill radius of the default planet is 5 planet radii.
