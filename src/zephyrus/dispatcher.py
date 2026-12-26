@@ -372,22 +372,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         k_tide=k_factor,
         residual_mode=st.residual_mode,
     )
-
-    @functools.cache
-    def boiloff_budget(w):
-        """Power of star and interior for boil-off at ``w`` semi-major axes from the star."""
-        return _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], inputs.a * w)
-
-    # The gas flow is 1 value for the orbit; light and Hill radius belong to each phase.
-    nodes = nz.orbit_nodes(1.0, inputs.e)
-    bolo_budget, _ = en.orbit_mean([(w, boiloff_budget(w), None) for w, _ in nodes])
-    held, limit = en.orbit_limit(
-        lambda w: boiloff_budget(w)['rate_limit_kg_s'], bolo_rate, inputs.e
-    )
-    _, interior = en.orbit_limit(
-        lambda w: boiloff_budget(w)['rate_interior_kg_s'], bolo_rate, inputs.e
-    )
-    bolo_budget.update(rate_limit_kg_s=limit, rate_interior_kg_s=interior)
+    held, bolo_budget = _boiloff_power(inputs, photo['r'], bolo)
     if st.bolometric_limit and held < bolo_rate:
         bolo_rate = held
         bolo.update(rate_kg_s=bolo_rate, binding_cap='energy')
@@ -820,6 +805,29 @@ def _power_budget(
         c_s=c_s,
         tidal=inputs.settings.tidal,
     )
+
+
+def _boiloff_power(inputs: EscapeInputs, r_photo: float, bolo: dict) -> tuple[float, dict]:
+    """Rate of the boil-off candidate ``bolo`` under the energy limit, and its budget.
+
+    The rate [kg s^-1] is the mean over the orbit of the smaller of gas flow and limit. The
+    gas flow is 1 value for the orbit; light and Hill radius belong to each separation.
+    The budget holds means over the orbit, with the 2 rates of :func:`~zephyrus.energy.orbit_limit`.
+    """
+
+    @functools.cache
+    def budget_at(w):
+        """Power of star and interior at ``w`` semi-major axes from the star."""
+        return _power_budget(inputs, r_photo, bolo['T_wind'], bolo['c_s'], inputs.a * w)
+
+    nodes = nz.orbit_nodes(1.0, inputs.e)
+    budget, _ = en.orbit_mean([(w, budget_at(w), None) for w, _ in nodes])
+    held = {}
+    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+        held[key], budget[key] = en.orbit_limit(
+            lambda w, key=key: budget_at(w)[key], bolo['rate_kg_s'], inputs.e
+        )
+    return held['rate_limit_kg_s'], budget
 
 
 def _nozzle_flags(noz: dict, e: float) -> dict:
