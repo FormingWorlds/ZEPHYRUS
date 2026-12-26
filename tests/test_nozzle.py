@@ -31,6 +31,8 @@ from zephyrus.nozzle import (
     isothermal_column_density,
     l1_distance,
     nozzle_candidate,
+    orbit_nodes,
+    starlight_deficit,
     volume_averaged_potential,
 )
 from zephyrus.planets_parameters import Me, Ms, Re
@@ -308,10 +310,15 @@ def test_collisionality_at_l1_gates_each_phase():
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, sigma_m2=sigma, kn_crit=3.0 * ecc_kn_peri
     )[1]
     assert 0.0 < ecc_mid['applicable_orbit_fraction'] < 1.0
-    # Without an energy limit all of the rate is unlimited, and only on the applicable arc.
-    mid = ecc_mid['rate_applicable_kg_s']
-    assert mid > 0.0
-    assert ecc_mid['rate_unlimited_kg_s'] == pytest.approx(mid, rel=1e-12, abs=0.0)
+    # The flow of each phase gives the applicable rate and its arc.
+    flows = ecc_mid['flow_by_phase']
+    w = [weight for weight, _ in orbit_nodes(a, 0.3)]
+    mean = sum(x * (flow or 0.0) for x, flow in zip(w, flows, strict=True)) / sum(w)
+    assert (
+        ecc_mid['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0) and mean > 0
+    )
+    arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
+    assert ecc_mid['applicable_orbit_fraction'] == pytest.approx(arc, rel=1e-12)
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=bad)
@@ -388,3 +395,23 @@ def test_orbit_average_rejects_an_empty_quadrature():
     one, _ = nozzle_candidate(*args, n_phase=1)
     many, _ = nozzle_candidate(*args, n_phase=64)
     assert one == pytest.approx(many, rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_the_phases_miss_starlight_on_a_very_eccentric_orbit():
+    """The closed form of the missing starlight equals the sum over the phases.
+
+    The light falls with the square of the separation d, and its mean over the orbit in
+    time is 1 / sqrt(1 - e^2) of the one at the semi-major axis. 64 phases miss 1 percent
+    of it at e = 0.9965894243 and 58 percent at e = 0.9999. Half the phases reach 1 percent
+    at a lower eccentricity.
+    """
+    for n in (1, 32, 64):
+        for e in (0.0, 0.3, 0.81, 0.99, 0.9965, 0.999, 0.9999):
+            nodes = orbit_nodes(1.0, e, n)
+            light = math.fsum(w / d**2 for w, d in nodes) / math.fsum(w for w, _ in nodes)
+            missing = 1.0 - math.sqrt(1.0 - e**2) * light
+            assert starlight_deficit(e, n) == pytest.approx(missing, abs=1e-12)
+    assert starlight_deficit(0.9965894243) == pytest.approx(0.01, rel=1e-6)
+    assert starlight_deficit(0.9999) == pytest.approx(0.576, abs=1e-3)
+    assert starlight_deficit(0.99, 32) > 0.02 > 1e-3 > starlight_deficit(0.99)
