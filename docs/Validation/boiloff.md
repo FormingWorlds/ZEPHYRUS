@@ -1,21 +1,31 @@
 # Validation: `src/zephyrus/boiloff.py`
 
-This page tracks the `@pytest.mark.reference_pinned` tests that anchor the boil-off branch of `zephyrus.boiloff`.
+This page tracks the `@pytest.mark.reference_pinned` tests that anchor the boil-off branch of `zephyrus.boiloff`. The [boil-off page](../Explanations/regimes/boiloff.md) derives the equations. Three symbols appear in several rows:
+
+- $R_\mathrm{launch}$ is the radius of the photospheric level where the outflow starts.
+- $R_\mathrm{B} = G M_\mathrm{p} / (2 c_\mathrm{s}^2)$ is the Bondi radius, where an isothermal wind with the sound speed $c_\mathrm{s}$ reaches that speed.
+- $T_\mathrm{wind} = T_\mathrm{eq} / 2^{1/4}$ is the temperature of the wind, with $T_\mathrm{eq}$ the equilibrium temperature.
 
 | Test id | Reference | Scope |
 |---|---|---|
-| `tests/test_boiloff.py::test_parker_mach_sonic_limit_and_shutoff` | Owen & Wu (2016)[^cite-owenwu2016] (isothermal transonic Parker wind, Lambert-W form) | The photospheric Mach number is 1 identically with the launch level at the Bondi radius (the analytical sonic-point limit), falls monotonically as the level retreats inward, and has collapsed by more than six decades at their published shutoff R_p/R_B = 0.1. |
-| `tests/test_boiloff.py::test_lambda_equals_two_bondi_radii_over_rp` | Fossati et al. (2017)[^cite-fossati2017] (restricted Jeans parameter); Owen & Wu (2016) | The identity Lambda = 2 R_B / R_p holds for every mean molecular mass, which is what makes the Owen & Wu shutoff equal to Lambda = 20 for every composition. The literature band 15 to 35 brackets the default threshold. |
-| `tests/test_boiloff.py::test_bondi_cap_is_misener_eq10_at_the_wind_temperature` | Misener et al. (2025)[^cite-misener2025], Eq. (10); Gupta & Schlichting (2020)[^cite-gupta2020], Eq. (10) | The Bondi cap equals the closed form at the wind temperature T_eq / 2^(1/4) on a hydrostatic launch level, differs from the same form at T_eq by 2^(-3/8) exp(Lambda_launch (2^(1/4) - 1)), and stands to the Parker rate as tau_launch (T_wind / T_launch) exp(1/2 - Mach^2 / 2), so it binds on an optically thin launch level and not on a thick one. |
-| `tests/test_boiloff.py::test_luminosity_cap_carries_the_tidal_barrier_reduction` | Erkaev et al. (2007)[^cite-erkaev2007], Eq. (17) and Table 1 | The luminosity cap divides by the tidally reduced escape barrier, so it rises by the enhancement factor 1 / K, whose value at xi = 3 is the 1.92 printed in their Table 1. K = 1 reproduces the untidal cap identically. |
+| `tests/test_boiloff.py::test_parker_mach_sonic_limit_and_shutoff` | Owen & Wu (2016)[^cite-owenwu2016] (isothermal transonic Parker wind, Lambert-W form) | `parker_mach` gives the Mach number at the launch level as a function of $x = R_\mathrm{launch} / R_\mathrm{B}$. It is 1 at $x = 1$ (the analytical sonic-point limit) and falls monotonically as $x$ decreases. At $x = 0.1$, where Owen & Wu find that boil-off ends, it is lower than at $x = 1$ by more than six orders of magnitude. |
+| `tests/test_boiloff.py::test_lambda_equals_two_bondi_radii_over_rp` | Fossati et al. (2017)[^cite-fossati2017] (restricted Jeans parameter); Owen & Wu (2016) | The restricted Jeans parameter is $\Lambda = G M_\mathrm{p} \mu / (k_\mathrm{B} T_\mathrm{eq} r)$, with $\mu$ the mean molecular mass and $r$ the radius where it is evaluated. It equals $2 R_\mathrm{B} / r$ to $10^{-12}$ relative for three mean molecular masses (2.3, 18, and 44 amu), when $R_\mathrm{B}$ is also taken at $T_\mathrm{eq}$. The shutoff of Owen & Wu at $r / R_\mathrm{B} = 0.1$ is therefore $\Lambda = 20$ for every composition. `diagnostics['bolometric']['R_B']` is the Bondi radius at $T_\mathrm{wind}$, which is larger by a factor of $2^{1/4}$. |
+| `tests/test_boiloff.py::test_bondi_cap_is_misener_eq10_at_the_wind_temperature` | Misener et al. (2025)[^cite-misener2025], Eq. (10) | The Bondi cap equals their closed form at $T_\mathrm{wind}$ on a hydrostatic launch level, to $10^{-12}$ relative. The same form at $T_\mathrm{eq}$ is larger by a factor of $2^{-3/8} \exp[\Lambda_\mathrm{launch} (2^{1/4} - 1)]$, which is more than 2 in the test. The ratio of the cap to the Parker rate is $\tau_\mathrm{launch} (T_\mathrm{wind} / T_\mathrm{launch}) \exp(1/2 - \mathcal{M}^2 / 2)$, with $\tau_\mathrm{launch}$ the optical depth and $\mathcal{M}$ the Mach number at the launch level. The cap therefore sets the rate on an optically thin launch level and not on a thick one. |
+| `tests/test_boiloff.py::test_luminosity_cap_carries_the_tidal_barrier_reduction` | Erkaev et al. (2007)[^cite-erkaev2007], Eq. (17) and Table 1 | The luminosity cap divides by the escape barrier, which tides lower by the factor $K(\xi)$ with $\xi = R_\mathrm{Hill} / R_\mathrm{p}$. The cap therefore rises by $1 / K$. At $\xi = 3$ this is the 1.92 printed in their Table 1, to 1%. $K = 1$ reproduces the cap without tides. |
+| `tests/test_boiloff.py::test_parker_rate_absolute_normalization` | Owen & Wu (2016), Eq. (6) | With the launch level at the Bondi radius the Mach number is 1, and the Parker rate is $4 \pi G M_\mathrm{p} / (\kappa c_\mathrm{s})$ in kg s$^{-1}$ to $10^{-12}$ relative, with $\kappa$ the photospheric opacity. For one Earth mass, 1000 K, and $\kappa = 0.01$ m$^2$ kg$^{-1}$ it is $1.5 \times 10^{-3}$ Earth masses per year. The test requires a value between $10^{-4}$ and $10^{-1}$. |
+| `tests/test_boiloff.py::test_printed_activation_band_matches_its_source` | Owen & Wu (2016) for the threshold of 20; literature spread for the band | The band that every result reports for the threshold (`LAMBDA_BAND`) is 15 to 35, and the default of 20 lies inside it. |
 
 ## Notes
 
-The Bondi cap follows Misener et al. (2025, Eq. (10)) at their recommended wind temperature, which carries a factor e^2 the Gupta & Schlichting (2020, Eq. (10)) original lacks, and the luminosity cap Gupta & Schlichting (2019)[^cite-gupta2019] Eq. (8), whose barrier carries the Erkaev tidal factor at xi = R_Hill / R_p so that an admitted residual and the energy-limited rate it competes against measure the same barrier. The cap ordering and the gate semantics are asserted as physics invariants in the same file. The Tang et al. (2024)[^cite-tang2024] Eq. (8) timescale comparison runs as a diagnostic only.
+**Bondi cap.** The cap is Eq. (10) of Misener et al. (2025) at the wind temperature that they recommend. It has a factor $e^2$ that the original, Eq. (10) of Gupta & Schlichting (2020)[^cite-gupta2020] at $T_\mathrm{eq}$, lacks.
+
+**Luminosity cap.** Above the boil-off threshold ($\Lambda \ge 20$ by default) the outflow draws on the heat of the interior, and Eq. (8) of Gupta & Schlichting (2019)[^cite-gupta2019] limits it. The barrier in this cap includes the tidal factor of Erkaev et al. (2007) at $\xi = R_\mathrm{Hill} / R_\mathrm{p}$, with $R_\mathrm{Hill}$ the Hill radius at periapsis. The energy-limited rate divides by the same barrier, so the two rates can be compared.
+
+**Other tests.** Physics-invariant tests in the same file check that the rate never exceeds a cap. They also check that the luminosity cap applies only above the threshold. The timescale comparison of Tang et al. (2024)[^cite-tang2024], Eq. (8), is a diagnostic and never changes a rate.
 
 ## Anchor type
 
-Analytical limit plus published benchmark (the printed shutoff).
+Analytical limits (the sonic point and the relation between the restricted Jeans parameter and the Bondi radius), closed forms (the Parker rate and the Bondi cap), and published benchmarks (the shutoff of Owen & Wu, the tidal factor of Erkaev et al., and the threshold band).
 
 Date of last comparison against the sources: 2026-09-28.
 

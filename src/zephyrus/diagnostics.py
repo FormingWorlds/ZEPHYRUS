@@ -124,7 +124,7 @@ def erkaev_tc(M_p: float, R_p: float, r_exo: float, R_hill: float) -> float:
     thermosphere blows off, ``T_c = T_Jup (M_p / M_Jup)(R_Jup / R_p)
     K(x_Rl / x) / x`` with ``x = r_exo / R_p``, ``x_Rl = R_Hill / R_p``,
     and their Jupiter normalization 1.45e5 K. Returns 0 when the exobase
-    reaches the Roche lobe (the barrier is gone).
+    reaches the Hill radius (the barrier is gone).
     """
     x = r_exo / R_p
     x_rl = R_hill / R_p

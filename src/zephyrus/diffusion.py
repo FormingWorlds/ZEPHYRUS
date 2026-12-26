@@ -156,8 +156,8 @@ def sn88_fit(species: str, partner: str, t_lo: float = 1000, t_hi: float = 10000
 
 
 # Zahnle & Kasting (1986, Icarus 68, 462) Table I, b = A T^s in cm^-1 s^-1:
-# a cross-check set, not a source of library rows; the six pairs it shares
-# with the 2023 compilation bound the transcriptions.
+# a cross-check set, not a source of library rows; seven of the pairs it
+# shares with the 2023 compilation bound the transcriptions in the tests.
 ZK86_TABLE1 = {
     ('He', 'H2'): (5.23e17, 0.75),
     ('He', 'H'): (1.04e18, 0.732),

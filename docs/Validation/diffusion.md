@@ -1,19 +1,23 @@
 # Validation: `src/zephyrus/diffusion.py`
 
-This page tracks the `@pytest.mark.reference_pinned` tests that anchor the binary-diffusion library of `zephyrus.diffusion` against its independent published compilations.
+This page tracks the `@pytest.mark.reference_pinned` tests that check the binary-diffusion library of `zephyrus.diffusion` against published compilations. The library stores the binary diffusion parameter $b_{ij} = n D_{ij}$, the number density of the gas times the diffusion coefficient of species $i$ in species $j$. Its tables and `bmatrix` use cm$^{-1}$ s$^{-1}$; the helpers `b_pair` and `b_mixture` return m$^{-1}$ s$^{-1}$.
 
 | Test id | Reference | Scope |
 |---|---|---|
-| `tests/test_diffusion.py::test_sn88_unit_reading_matches_zk86_table` | Sasaki & Nakazawa (1988)[^cite-sasaki1988], Table 1; Zahnle & Kasting (1986)[^cite-zahnle1986], Table I | The unit reading of the Sasaki & Nakazawa table (which prints no units) reproduces five in-H2 entries of the independent 1986 compilation to 3%. No other unit choice comes within two orders of magnitude. |
-| `tests/test_diffusion.py::test_zk23_zk86_cross_compilation_agreement` | Zahnle & Kasting (2023)[^cite-zahnle2023], Table 2; Zahnle & Kasting (1986), Table I | The shared rows of the two compilations agree to 4% where measured (Marrero & Mason 1972[^cite-marrero1972] lineage) and within 35% where the 2023 rows are estimates, with the measured rows agreeing more tightly than the estimated ones. |
+| `tests/test_diffusion.py::test_sn88_unit_reading_matches_zk86_table` | Sasaki & Nakazawa (1988)[^cite-sasaki1988], Table 1; Zahnle & Kasting (1986)[^cite-zahnle1986], Table I | Table 1 of Sasaki & Nakazawa prints $f_{ij} = P D_{ij}$, with $P$ the pressure, and gives no units. The code reads $f_{ij}$ in Pa m$^2$ s$^{-1}$ and converts it with $b_{ij} = f_{ij} / (k_\mathrm{B} T)$. At 1000 K this reproduces the 1986 values for He, Ne, Ar, Kr, and Xe in H2 to 3%. Another unit fails: a reading in atm cm$^2$ s$^{-1}$ misses by a factor of 10, and a mix-up of m$^{-1}$ and cm$^{-1}$ by a factor of 100. |
+| `tests/test_diffusion.py::test_zk23_zk86_cross_compilation_agreement` | Zahnle & Kasting (2023)[^cite-zahnle2023], Table 2; Zahnle & Kasting (1986), Table I | At 1000 K the two compilations agree on seven atomic pairs that both print. The four measured pairs (H-He, H-Ar, O-He, O-Ar, from Marrero & Mason 1972[^cite-marrero1972]) agree to 4%. The three pairs that the 2023 table estimates (H-O, H-Ne, O-Ne) agree to 35%. The largest difference among the measured pairs is smaller than the largest among the estimated ones. The shared pairs with N2 and CO2 are not tested. |
 
 ## Notes
 
-The Eq. (10) scaling rule is validated in sample on the three atomic rows the 2023 authors themselves obtained by scaling, and out of sample on the Kr and Xe rows of the 1986 table (which are not sources of this library), landing inside the 30% scaled provenance class in natural log.
+A pair that no table lists is scaled from measured pairs of the 2023 table with the masses and kinetic diameters of the species (`eq10`, from Zahnle & Kasting (2023) Eq. (10)). `tests/test_diffusion.py::test_eq10_scaling_validates_in_and_out_of_sample` checks this rule at 1000 K in three ways:
+
+- For H-Ne, the rule applied to the measured pairs of the 2023 table reproduces the printed estimate of that table to 15%.
+- For Kr-H and Xe-O, the rule reproduces the 1986 table, which is not a source of this library, within 0.3 in natural logarithm. This is the 30% uncertainty that the library gives to scaled pairs.
+- For equal kinetic diameters, the rule reduces to the square root of the ratio of the summed inverse masses.
 
 ## Anchor type
 
-Cross-compilation cross-check (two independent compilations of the Marrero & Mason 1972 measurements, 35 years apart).
+Cross-check between published compilations. Sasaki & Nakazawa (1988) and Zahnle & Kasting (2023) are each compared with Zahnle & Kasting (1986). The measured values in all three go back to Marrero & Mason (1972), so the check covers transcription and units, not the measurements themselves.
 
 Date of last comparison against the sources: 2026-08-20.
 

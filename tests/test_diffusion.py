@@ -87,10 +87,10 @@ def test_sn88_unit_reading_matches_zk86_table():
 
     Their Table 1 prints no units; reading ``f`` in SI and converting with
     ``b = f / (kB T)`` reproduces the five in-H2 entries of Zahnle & Kasting
-    (1986) Table I (He, Ne, Ar, Kr, Xe) to 3 percent, two compilations 35
-    years apart both citing Marrero & Mason (1972). No other unit choice
-    comes within two orders of magnitude, so the agreement itself is the
-    discrimination guard; the cgs-misreading value is checked explicitly.
+    (1986) Table I (He, Ne, Ar, Kr, Xe) to 3 percent; both compilations cite
+    Marrero & Mason (1972). Reading ``f`` in atm cm^2 s^-1 instead misses by
+    a factor of 10, so the agreement itself is the discrimination guard; a
+    value off by a factor of 100 is checked explicitly.
     """
     for sp in ('He', 'Ne', 'Ar', 'Kr', 'Xe'):
         b_sn = b_from_sn88(SN88_TABLE1[(sp, 'H2')][1000], 1000)
@@ -136,13 +136,13 @@ def test_zk23_zk86_cross_compilation_agreement():
 def test_eq10_scaling_validates_in_and_out_of_sample():
     """The scaling rule reproduces printed and independent scaled entries.
 
-    In sample: the three atomic rows the 2023 authors themselves obtained
-    by scaling (H-O, H-Ne, O-Ne) are re-predicted from the measured anchors
-    to better than 15 percent. Out of sample: the Kr and Xe in-H and in-O
-    rows of the 1986 table, which are not sources of this library, are
-    reproduced to within 0.3 in natural log, inside the 30 percent scaled
-    class. The mass-scaling limb of Eq. (10) is checked exactly: equal
-    diameters reduce it to the reduced-mass square root.
+    In sample: H-Ne, an atomic row the 2023 authors themselves obtained by
+    scaling, is re-predicted from the measured anchors to better than 15
+    percent. Out of sample: the Kr-H and Xe-O rows of the 1986 table, which
+    are not sources of this library, are reproduced to within 0.3 in natural
+    log, inside the 30 percent scaled class. The mass-scaling limb of Eq. (10)
+    is checked exactly: equal diameters reduce it to the reduced-mass square
+    root.
     """
     for pair, ref_key in ((('Kr', 'H'), ('Kr', 'H')), (('Xe', 'O'), ('Xe', 'O'))):
         row = build_rows(list(pair))[0]
