@@ -372,9 +372,16 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         k_tide=k_factor,
         residual_mode=st.residual_mode,
     )
-    bolo_budget = _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'])
-    if st.bolometric_limit and bolo_budget['rate_limit_kg_s'] < bolo_rate:
-        bolo_rate = bolo_budget['rate_limit_kg_s']
+    # The gas flow is 1 value for the orbit; light and Hill radius belong to each phase.
+    orbit = nz.orbit_nodes(inputs.a, inputs.e) if inputs.e > 0.0 else [(1.0, inputs.a)]
+    phases = [
+        (w, _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], d), bolo_rate)
+        for w, d in orbit
+    ]
+    bolo_budget, bolo_ceiling = en.orbit_mean(phases)
+    held = [min(flow, budget['rate_limit_kg_s']) for _, budget, flow in phases]
+    if st.bolometric_limit and min(held) < bolo_rate:
+        bolo_rate = float(np.average(held, weights=[w for w, _ in orbit]))
         bolo.update(rate_kg_s=bolo_rate, binding_cap='energy')
         bolo['flags'].pop('luminosity_capped', None)
         bolo['flags']['energy_limited'] = True
@@ -768,8 +775,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     if tot > 0.0 and rate > 0.0 and abs(tot - rate) / rate > 1e-9:
         per_species = {el: v * rate / tot for el, v in per_species.items()}
     if st.bolometric_limit and winner in ('boiloff', 'residual', 'nozzle'):
-        ceiling = nozzle_ceiling if winner == 'nozzle' else bolo_budget['rate_limit_kg_s']
-        en.check_rate(rate, ceiling)
+        en.check_rate(rate, nozzle_ceiling if winner == 'nozzle' else bolo_ceiling)
     return EscapeResult(
         regime=label,
         rate_branch=branch,
@@ -785,25 +791,20 @@ def _power_budget(
     r_photo: float,
     T_out: float,
     c_s: float,
-    separation: float | None = None,
+    separation: float,
 ) -> dict:
     """Power that star and interior give to an outflow, from :func:`~zephyrus.energy.outflow_limit`.
 
-    At an orbital ``separation`` [m] the starlight and the Hill radius are those at
-    that distance. Without it they are the orbit mean and the one at periapsis: the
-    single budget of boil-off, whose rate also takes 1 temperature for the whole orbit.
+    The starlight and the Hill radius are those at the orbital ``separation`` [m].
     """
-    a, e, F_bol = inputs.a, inputs.e, inputs.F_bol
-    if separation is not None:
-        # The mean of (a / d)^2 over the orbit in time is 1 / sqrt(1 - e^2).
-        F_bol *= (a / separation) ** 2 * math.sqrt(1.0 - e**2)
-        a, e = separation, 0.0
+    # The mean of (a / d)^2 over the orbit in time is 1 / sqrt(1 - e^2).
+    share = (inputs.a / separation) ** 2 * math.sqrt(1.0 - inputs.e**2)
     return en.outflow_limit(
         M_p=inputs.M_p,
         R_p=inputs.R_p,
-        r_hill=hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, a, e),
+        r_hill=hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, separation, 0.0),
         r_photo=r_photo,
-        F_bol=F_bol,
+        F_bol=inputs.F_bol * share,
         F_int=inputs.F_int,
         profile=inputs.profile,
         T_surf=float(inputs.profile.T[0]) if inputs.T_surf is None else inputs.T_surf,
