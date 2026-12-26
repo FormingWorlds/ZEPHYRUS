@@ -153,8 +153,8 @@ def test_the_phases_follow_kepler(e):
 def test_a_peak_of_a_rate_is_found_between_the_steps(centre, width, scale):
     """A narrow peak at an end of the orbit, or one that touches a step inside it, has its mean.
 
-    ``scale`` sets the size of a second, smooth rate. It must not send the search to the wrong end. Reference: the
-    integral over the separation x, with ``x dE = x dx / (e sin E)``.
+    ``scale`` sets the size of a second, smooth rate. It must not send the search to the wrong
+    end. Reference: the integral over the separation x, with ``x dE = x dx / (e sin E)``.
     """
     e = 0.5
     if abs(centre - 1.0) < 0.4:  # put the peak on a step
@@ -173,7 +173,7 @@ def test_a_peak_of_a_rate_is_found_between_the_steps(centre, width, scale):
     # With x = centre +- u^2 at an end of the orbit the integrand is smooth, inside with u.
     u = np.linspace(0.0 if centre in (0.5, 1.5) else -6.0, 6.0, 4001)
     if centre in (0.5, 1.5):
-        x = centre + (1.0 - centre) / 0.5 * width * u**2
+        x = centre + (1.0 - centre) / e * width * u**2
         dx, sine = 2.0 * width * u, np.sqrt(width * np.abs(2.0 * e - width * u**2)) * u / e
         speed = np.divide(dx, e * sine, out=np.full_like(u, 0.0), where=u > 0.0)
         speed[0] = speed[1]
@@ -182,6 +182,54 @@ def test_a_peak_of_a_rate_is_found_between_the_steps(centre, width, scale):
         speed = width / np.sqrt(e**2 - (1.0 - x) ** 2)
     shape = np.exp(-(((x - centre) / width) ** 2))
     assert mean == pytest.approx(np.trapezoid(shape * x * speed, u) / math.pi, rel=2e-2)
+
+
+@pytest.mark.parametrize('waves', [20, 40])
+def test_many_peaks_of_a_rate_share_the_error(waves):
+    """A rate with many narrow peaks along the orbit has its mean to 1 percent.
+
+    The peaks are the ones of a limit that passes a need of 0 many times, cut at the flow 1. An
+    error that each peak passes on its own adds up to 8 and 14 percent here. Reference: the
+    midpoint rule with 400 000 steps.
+    """
+    e = 0.5
+
+    def limited(x):
+        return 1.0 / np.maximum(1.0, 100.0 * np.abs(np.sin(waves * x)))
+
+    phases = orbit_phases(lambda x: x, lambda x: (), e, lambda x: (limited(x),))
+    mean = math.fsum(w * limited(x) for w, x, _ in phases) / math.fsum(w for w, *_ in phases)
+    x = 1.0 - e * np.cos((np.arange(400_000) + 0.5) * math.pi / 400_000)
+    assert mean == pytest.approx(np.average(limited(x), weights=x), rel=1e-2)
+
+
+@pytest.mark.physics_invariant
+def test_the_needed_power_has_its_mean_where_the_flow_is_smooth():
+    """A narrow peak of the needed energy at periapsis counts, though no rate has a peak there.
+
+    The needed power is the mean in time of flow times need. The 33 equal steps are accurate for
+    the flow and wrong by 16 percent for this power. Reference: circular orbits.
+    """
+    a, e = 0.02 * au2m, 0.05
+    planet = 3.0 * Me, Ms
+    gas = dict(rho_ph=0.1, r_ph=2.0 * Re, T=1200.0, mu_kg=2.3 * amu)
+
+    def need(d):
+        return 1.0 + 1e6 * math.exp(-(((d / a - 1.0 + e) / 1e-4) ** 2))
+
+    def budget(d, T, c_s):
+        free = dict.fromkeys(('rate_limit_kg_s', 'rate_interior_kg_s'), math.inf)
+        return free | dict(
+            need_J_kg=need(d), lift_J_kg=1e7, heat_J_kg=0.0, L_star_W=1, L_int_W=0
+        )
+
+    def power(d):
+        return need(d) * nozzle_candidate(*planet, d, 0.0, **gas)[1]['rate_applicable_kg_s']
+
+    phases = nozzle_candidate(*planet, a, e, budget_at=budget, **gas)[1]['phases']
+    needed = math.fsum(w * flow * need(d) for w, d, _, _, flow in phases)
+    mean = _mean_in_time(power, a, e, grading=5.0)
+    assert needed / math.fsum(w for w, *_ in phases) == pytest.approx(mean, rel=1e-3)
 
 
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
