@@ -879,8 +879,10 @@ def test_the_mean_light_of_a_nearly_open_orbit_has_its_closed_form(gap):
         parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
         return parts | dict(rate_limit_kg_s=1.0 / x**2, rate_interior_kg_s=0.0)
 
-    limit = en.orbit_budget(budget_at, math.inf, e)['rate_limit_kg_s']
-    assert limit == pytest.approx(1.0 / math.sqrt((1.0 - e) * (1.0 + e)), rel=1e-9)
+    budget = en.orbit_budget(budget_at, math.inf, e)
+    mean = 1.0 / math.sqrt((1.0 - e) * (1.0 + e))
+    assert budget['rate_limit_kg_s'] == pytest.approx(mean, rel=1e-9)
+    assert budget['need_J_kg'] == pytest.approx(1.0, rel=1e-12)  # the mean of a constant
 
 
 @pytest.mark.physics_invariant
