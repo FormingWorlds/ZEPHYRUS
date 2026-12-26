@@ -218,7 +218,22 @@ starlight disc      1.053 planet radii
 
 Without the limit the loss would be 67 times faster. The setting `bolometric_limit = False` gives that rate. The line `interior alone` tells you how far to trust the limited rate. Here the interior could pay for only $3.2 \times 10^{7}\,\mathrm{kg\,s^{-1}}$, over 4 orders of magnitude less, so the rate rests on the starlight. In a thick envelope starlight does not reach the deepest layers, and the true rate can then be much lower. The limit can also be too low. The atmosphere of this example is isothermal, so the gas has little heat of its own to give. The hot, deep envelope of a real young planet gives more, and star and interior then have less to pay.
 
-No other flag fires, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
+**An eccentric orbit.** The next block moves the same planet to 0.05 au and stretches its orbit. The planet then comes closer to its star at periapsis, where the light is stronger and the star helps to lift the gas. `F_bol` is the mean over the orbit in time, so it grows with the eccentricity $e$ at a fixed semi-major axis. The last column switches the tide of the star off with `tidal = False`:
+
+```python
+--8<-- "examples/demo_dispatcher/demo_dispatcher.py:step4_orbit"
+```
+
+```text
+  e  F_bol [W/m2]  with the tide  without it  [kg/s]
+0.0     5.445e+05      5.386e+12   4.341e+12
+0.3     5.707e+05      5.800e+12   4.551e+12
+0.6     6.806e+05      7.998e+12   5.427e+12
+```
+
+Without the tide the climb is the same everywhere, so the rate follows the mean light: at $e = 0.6$ both are 1.25 times the values of the circular orbit. With the tide the rate grows by 1.48 times, because the climb is short where the light is strong. The dispatcher takes the limit at each of 64 points of the orbit and returns the [mean in time](../Explanations/regimes/energy_limit.md#an-eccentric-orbit).
+
+No other flag fires in the first dispatch of this step, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
 
 **Roche overflow.** A planet's gravity dominates the star's only out to the Hill radius. Gas that reaches beyond the Roche lobe, a smaller surface at about 0.70 Hill radii, is no longer bound to the planet. Take a puffier envelope, with $3\,M_\oplus$ and $1.7\,R_\oplus$, at $0.1\,\mathrm{W\,m^{-2}}$. It has contracted just past the boil-off threshold. A boil-off outflow is still computed for it, with an upper limit set by the heat escaping from the planet's interior (the interior heat flux of step 1). An outflow sustained by that heat is core-powered mass loss (CPML). Whether CPML continues once the envelope has contracted, with $\Lambda$ above 20, is disputed. Gupta & Schlichting (2019)[^cite-gupta2019] find that it persists for billions of years, while Tang et al. (2024)[^cite-tang2024] find that it removes at most 0.1% of the envelope once boil-off is modelled self-consistently. By default the dispatcher therefore reports this outflow but does not let it compete for the rate. The `residual_mode` setting lets it compete:
 
