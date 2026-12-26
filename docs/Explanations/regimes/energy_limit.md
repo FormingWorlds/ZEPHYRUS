@@ -115,11 +115,11 @@ Heat that the calculation does not know makes the limit too low:
 
 ### Close to the Roche lobe
 
-**The transfer through L1 uses 2 estimates of the lift.** Its [closed form](roche.md#the-transfer-through-l1) takes the mean potential over a surface that encloses a given volume, and the climb ends at L1. There is no climb left when the launch level fills the lobe. The limit takes the potential on the line to the star, from the surface to the Hill radius. The 2 disagree close to the lobe. For example, a planet of 3 Earth masses with a radius of 0.74 Hill radii fills its lobe, so the closed form has no climb, but the limit still asks for 6.9 MJ kg$^{-1}$ of lift.
+**The transfer through L1 uses 2 estimates of the lift.** Its [closed form](roche.md#the-transfer-through-l1) takes the mean potential over a surface that encloses a given volume, and the climb ends at L1. There is no climb left when the launch level fills the lobe. The limit takes the potential on the line to the star, from the surface to the Hill radius. The 2 disagree close to the lobe. For example, a planet of 3 Earth masses at 0.008 au from a star of 0.5 solar masses, with a radius of 0.74 Hill radii, fills its lobe, so the closed form has no climb, but the limit still asks for 6.9 MJ kg$^{-1}$ of lift.
 
 ### On an eccentric orbit
 
-**The orbit counts as a chain of steady flows.** The gas needs the time $R_\mathrm{Hill} / c_\mathrm{s}$ to cross the Hill radius. For 5 Earth masses at 0.05 au from the Sun and molecular hydrogen (H$_2$) at 800 K this is a fifth of the orbital period. Near the periapsis of a strongly eccentric orbit the light changes faster than that. The real flow can then lag behind the light, and Eq. (4) does not follow this. The temperature of the outflow is also 1 value for the whole orbit.
+**The orbit counts as a chain of steady flows.** The gas needs the time $R_\mathrm{Hill} / c_\mathrm{s}$ to cross the Hill radius. For 5 Earth masses at 0.05 au from the Sun and molecular hydrogen (H$_2$) at 800 K this is a fifth of the orbital period. Near the periapsis of a strongly eccentric orbit the light changes faster than that. The real flow can then lag behind the light, and Eq. (4) does not follow this. For boil-off the temperature of the outflow is also 1 value for the whole orbit.
 
 ### With a temperature inversion
 

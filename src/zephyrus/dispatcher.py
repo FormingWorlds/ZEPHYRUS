@@ -518,7 +518,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # the unguarded average is kept so the closed form stays comparable with
     # the primary's published rates.
     nozzle_budget, nozzle_ceiling = en.orbit_mean(
-        [(w, phase_budget(*gas), flow) for w, *gas, flow in noz.pop('phases')]
+        [
+            (w, phase_budget(sep, T_l1, c_l1), flow)
+            for w, sep, T_l1, c_l1, flow in noz.pop('phases')
+        ]
     )
     nozzle_rate = noz['rate_applicable_kg_s']
     nozzle_applicable = noz['applicable']
@@ -529,7 +532,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     noz['rho_launch'] = rho_nozzle
     # The lift power is reported against what the planet has, to show where the
     # isothermal assumption is strained.
-    noz['L_int_W'] = bolo_budget['L_int_W']
+    noz['L_int_W'] = 4.0 * math.pi * inputs.R_p**2 * inputs.F_int
     noz['L_bol_intercepted_W'] = math.pi * inputs.R_p**2 * inputs.F_bol
     diag['nozzle'] = dict(noz)
     diag['energy'] = dict(boiloff=bolo_budget, nozzle=nozzle_budget)
