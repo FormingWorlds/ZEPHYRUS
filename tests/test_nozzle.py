@@ -26,6 +26,7 @@ import pytest
 
 from zephyrus.constants import G, amu, kb
 from zephyrus.nozzle import (
+    GasColumn,
     curvature_a,
     eggleton_lobe_radius,
     isothermal_column_density,
@@ -231,6 +232,80 @@ def test_rate_invariant_under_launch_level_choice():
         rates.append(rate)
     assert rates[0] > 0.0
     assert math.isclose(rates[0], rates[1], rel_tol=1e-2, abs_tol=0.0)
+
+
+@pytest.mark.physics_invariant
+def test_transfer_follows_a_column_of_two_temperatures():
+    """The gas at L1 follows the column above the launch level.
+
+    An isothermal column returns the closed form to round-off, wherever its
+    last level sits. A column that drops from 1000 K to 500 K just above the
+    launch level is a 500 K transfer from the same launch pressure, twice
+    the launch density, so the closed form at 500 K is the known answer. On
+    this planet, whose barrier is 38 times the thermal energy at 1000 K, the
+    launch temperature carried to L1 would overstate the rate by 16 decades.
+    At lobe contact the launch gas itself crosses L1. Malformed columns
+    raise.
+    """
+    m_p, m_s, a, r_ph, rho = 6.0 * Me, Ms, 0.1 * AU, 2.5 * Re, 1e-4
+    mu = 2.3 * amu
+    args = (m_p, m_s, a, 0.0)
+    hot, d_hot = nozzle_candidate(*args, rho, r_ph, 1000.0, mu)
+    p0 = rho * kb * 1000.0 / mu
+    for p_top in (0.5 * p0, 1e-3 * p0, 1e-8 * p0):
+        p = [p0, math.sqrt(p0 * p_top), p_top]
+        column = GasColumn(p=p, T=[1000.0] * 3, mu_kg=[mu] * 3)
+        same, _ = nozzle_candidate(*args, rho, r_ph, 1000.0, mu, column=column)
+        assert same == pytest.approx(hot, rel=1e-10, abs=0.0)
+    drop = GasColumn(
+        p=[p0, p0 * (1.0 - 1e-9), 1e-3 * p0], T=[1000.0, 500.0, 500.0], mu_kg=[mu] * 3
+    )
+    cold, d_cold = nozzle_candidate(*args, rho, r_ph, 1000.0, mu, column=drop)
+    known, _ = nozzle_candidate(*args, 2.0 * rho, r_ph, 500.0, mu)
+    assert cold == pytest.approx(known, rel=1e-6, abs=0.0)
+    assert d_cold['T_K'] == pytest.approx(500.0, rel=1e-12)
+    assert d_cold['R_sonic'] == pytest.approx(2.0 * d_hot['R_sonic'], rel=1e-12)
+    assert cold < 1e-15 * hot
+    # At contact the barrier is zero, so L1 has the launch level's gas.
+    r_lobe = eggleton_lobe_radius(m_p / m_s, a)
+    full, d_full = nozzle_candidate(*args, rho, r_lobe, 1000.0, mu, column=drop)
+    assert d_full['saturated'] and d_full['T_K'] == pytest.approx(1000.0, rel=1e-12)
+    assert full == pytest.approx(
+        nozzle_candidate(*args, rho, r_lobe, 1000.0, mu)[0], rel=1e-12, abs=0.0
+    )
+    ok = dict(p=[2.0, 1.0], T=[900.0, 800.0], mu_kg=[mu, mu])
+    for bad, match in (
+        (dict(p=[1.0, 2.0]), 'decrease'),
+        (dict(T=[900.0]), 'level count'),
+        (dict(T=[900.0, -1.0]), 'positive'),
+        (dict(sigma_m2=[1e-19, math.nan]), 'positive'),
+        (dict(p=[], T=[], mu_kg=[]), 'level count'),
+    ):
+        with pytest.raises(ValueError, match=match):
+            GasColumn(**{**ok, **bad})
+
+
+@pytest.mark.physics_invariant
+def test_column_state_halfway_between_two_levels():
+    """Pressure, temperature, mass, and cross section are read at the same height.
+
+    Three levels one and two pressure e-folds apart differ in all of them.
+    Halfway up the climb of the second layer, each has its midpoint value.
+    The climb of a layer is kB T / mu at its mean over the two levels, per
+    e-fold of pressure; taking the lower level alone would miss it.
+    """
+    column = GasColumn(
+        p=[1.0, math.exp(-1.0), math.exp(-3.0)],
+        T=[1000.0, 600.0, 300.0],
+        mu_kg=[18.0 * amu, 10.0 * amu, 2.0 * amu],
+        sigma_m2=[1e-19, 2e-19, 4e-19],
+    )
+    c0, c1, c2 = (kb * t / (m * amu) for t, m in ((1000.0, 18.0), (600.0, 10.0), (300.0, 2.0)))
+    ln_p, temp, mu, sigma = column.at_barrier(0.5 * (c0 + c1) + 0.5 * (c1 + c2))
+    assert ln_p == pytest.approx(-2.0, rel=1e-12)
+    assert temp == pytest.approx(450.0, rel=1e-12)
+    assert mu == pytest.approx(6.0 * amu, rel=1e-12, abs=0.0)
+    assert sigma == pytest.approx(3e-19, rel=1e-12, abs=0.0)
 
 
 @pytest.mark.physics_invariant

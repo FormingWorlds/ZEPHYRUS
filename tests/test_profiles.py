@@ -24,7 +24,7 @@ import types
 import numpy as np
 import pytest
 
-from zephyrus.constants import G, amu, kb, m_p
+from zephyrus.constants import G, amu, kb
 from zephyrus.planets_parameters import Me, Mjup, Re, Rjup
 from zephyrus.profiles import (
     Profile,
@@ -209,19 +209,25 @@ def test_lopez_base_pressure_is_the_nanobar_level():
     scale guards: strictly positive and far below the 20 mbar level.
     """
     g = G * (0.7 * Mjup) / (1.4 * Rjup) ** 2
-    p_base = lopez_base_pressure(1.008 * amu, g)
+    p_base = lopez_base_pressure({'H': 1.0}, g)
     # One nanobar is 1e-4 Pa; allow a factor of a few for the mu convention.
     assert 3e-5 < p_base < 3e-4
     assert p_base > 0.0
     # Scale guard: eighty decades of headroom is a unit slip, five is right.
     assert p_base < 2000.0 * 1e-4
     # Linearity in gravity: doubling g doubles the base pressure.
-    assert lopez_base_pressure(1.008 * amu, 2 * g) == pytest.approx(
+    assert lopez_base_pressure({'H': 1.0}, 2 * g) == pytest.approx(
         2 * p_base, rel=1e-12, abs=0.0
     )
-    # The proton-mass convention differs from the atomic-weight convention
-    # by under a percent; both stay inside the pinned band.
-    assert lopez_base_pressure(m_p, g) == pytest.approx(p_base, rel=0.01, abs=0.0)
+    # Closed form for hydrogen at 20 eV, 6e-18 (20 / 13.6)^-3 cm^2.
+    sigma_h = 6e-22 * (20.0 / 13.6) ** -3
+    assert p_base == pytest.approx(1.008 * amu * g / sigma_h, rel=1e-3, abs=0.0)
+    # Atomized CO2 has 14.55 times the mass per atom and the 1e-17 cm^2 of
+    # the heavy front. The hydrogen cross section would give a base 5.3 times
+    # deeper, and the mass per molecule one 3 times deeper.
+    p_co2 = lopez_base_pressure({'C': 1.0 / 3.0, 'O': 2.0 / 3.0}, g)
+    m_co2 = (12.011 + 2 * 15.999) / 3.0 * amu
+    assert p_co2 == pytest.approx(m_co2 * g / 1e-21, rel=1e-6, abs=0.0)
 
 
 def test_wind_base_level_lopez_converges_and_clamps():
@@ -264,7 +270,7 @@ def test_wind_base_level_lopez_converges_and_clamps():
     assert lev_t['p_physical'] > lev_t['p']
     expected_thin = np.log10(lev_t['p_physical'] / 1e-6)
     assert flags_t['base_clamp_decades'] == pytest.approx(expected_thin, rel=1e-9, abs=0.0)
-    assert 2.0 < flags_t['base_clamp_decades'] < 4.0
+    assert 1.0 < flags_t['base_clamp_decades'] < 3.0
 
 
 def test_wind_base_level_fixed_pressure_method():

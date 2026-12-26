@@ -221,7 +221,7 @@ def test_dispatcher_example_verdict_closes_and_respects_limits(tutorial):
     # Scale guard: the wind rate on this planet is of order 1e6 kg/s, not
     # 1e0 (a dropped geometric factor) or 1e12 (a cgs slip).
     assert 1.0e5 < result.mdot < 1.0e8
-    assert result.regime == 'hydrodynamic:EL'
+    assert result.regime == 'hydrodynamic:RR'
     assert result.flags == {}
 
     quiet = dispatch(ns['build_state']('CO2', 1.0, 1.0, 0.0))
@@ -290,12 +290,12 @@ def test_dispatcher_example_rejects_a_malformed_state(tutorial):
     with pytest.raises(ValueError, match='F_xuv'):
         dispatch(state)
     state.F_xuv = 10.0
-    assert dispatch(state).regime == 'hydrodynamic:EL'
+    assert dispatch(state).regime == 'hydrodynamic:RR'
 
 
 @pytest.mark.physics_invariant
 def test_dispatcher_example_track_changes_regime_as_the_star_quiets(tutorial, tmp_path):
-    """Along a declining XUV history the label changes once, downward.
+    """Along a declining XUV history the wind weakens, then stops, once each.
 
     With the stellar lookup mocked, the same frozen atmosphere is
     dispatched at each age. The physical content is that the label belongs
@@ -310,9 +310,8 @@ def test_dispatcher_example_track_changes_regime_as_the_star_quiets(tutorial, tm
         run_sections(DATA_DEPENDENT, namespace)
     track = namespace['track']
     labels = [row['result'].regime for row in track]
-    assert labels[0] == 'hydrodynamic:EL'
-    assert labels[-1] == 'hydrostatic'
-    assert sum(1 for a, b in zip(labels[:-1], labels[1:]) if a != b) == 1
+    ordered = [label for i, label in enumerate(labels) if i == 0 or label != labels[i - 1]]
+    assert ordered == ['hydrodynamic:RR', 'hydrodynamic:EL', 'hydrostatic']
     # The flux declines and so does the rate, by orders of magnitude across
     # the crossing rather than by a small step.
     assert track[0]['F_xuv'] > 10.0 * track[-1]['F_xuv']

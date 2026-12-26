@@ -6,5 +6,6 @@
         - curvature_a
         - eggleton_lobe_radius
         - volume_averaged_potential
+        - GasColumn
         - nozzle_candidate
       show_source: true
