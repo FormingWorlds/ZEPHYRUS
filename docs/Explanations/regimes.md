@@ -21,7 +21,7 @@ Equations are numbered per page, and a reference to another page names the page.
 ![Animated schematic of the levels at which each escape rate is computed](../assets/dispatcher_levels_light.gif#only-light){ loading=lazy }
 ![Animated schematic of the levels at which each escape rate is computed](../assets/dispatcher_levels_dark.gif#only-dark){ loading=lazy }
 
-**Figure 1.** The levels at which each regime computes its rate, one sector per regime, built up one sector at a time (26 s, looping). Radii are not to scale, and the default settings are drawn. The interior heat flux $F_\mathrm{int}$ heats the envelope in a coupled run, where it shapes the profile and with it the photospheric level the boil-off rate reads. The default boil-off rate does not read $F_\mathrm{int}$ itself. The Roche sector draws the transfer through L1. The other reading of the `roche_overflow` label, a renamed bound flow, is not drawn. Schematic by Emma Postolec.
+**Figure 1.** The levels at which each regime computes its rate, one sector per regime, built up one sector at a time (26 s, looping). Radii are not to scale, and the default settings are drawn. The interior heat flux $F_\mathrm{int}$ heats the envelope in a coupled run, where it shapes the profile and with it the photospheric level the boil-off rate reads. The boil-off rate reads $F_\mathrm{int}$ through its [energy limit](regimes/energy_limit.md): the interior and the starlight together pay for the lift of the gas. The Roche sector draws the transfer through L1. The other reading of the `roche_overflow` label, a renamed bound flow, is not drawn. Schematic by Emma Postolec.
 
 Four levels of the atmosphere recur on every page:
 

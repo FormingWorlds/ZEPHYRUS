@@ -121,8 +121,8 @@ Any other string raises `ValueError`. After the loss step, inventories that fall
 |---|---|---|
 | `esc_rate_total` | kg s$^{-1}$ | Bulk rate |
 | `esc_rate_{e}` | kg s$^{-1}$ | One per element. Under the dispatcher these are its per-element rates, which sum to the bulk rate |
-| `esc_energy_ratio` | - | Rate over the energy limit where boil-off or the L1 transfer sets it: 1 at the limit, 0 for every other branch and where the heat of the gas pays for everything |
-| `esc_limit_interior` | kg s$^{-1}$ | Rate that the interior alone can pay for on the same rows, -1 where the heat of the gas pays for everything |
+| `esc_energy_ratio` | - | Rate over the energy limit where boil-off or the L1 transfer sets it: 1 at the limit, below 1 where the gas alone sets the rate on the whole orbit or a part of it, 0 for every other branch and where the heat of the gas pays for everything on the whole orbit |
+| `esc_limit_interior` | kg s$^{-1}$ | Rate that the interior alone can pay for on the same rows, -1 where the heat of the gas pays for everything on the whole orbit |
 | `esc_regime` | - | Regime label as a code: 1 `boiloff`, 2 `hydrodynamic:EL`, 3 `hydrodynamic:RR`, 4 `hydrodynamic:PL`, 5 `hydrostatic`, 6 `roche_overflow`, 0 not set |
 | `esc_rate_branch` | - | Code of the branch that set the rate: the producing branch under a geometric Roche relabel, `roche_overflow` when the L1 transfer wins, 0 not set |
 | `esc_kn_sonic` | - | Knudsen number at the sonic point, -1 when not evaluated |
