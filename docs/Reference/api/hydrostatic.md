@@ -5,6 +5,7 @@
       members:
         - volkov_flat_factor
         - jeans_effusion_velocity
+        - anchor_temperature
         - bates_extension
         - bates_state
         - find_exobase

@@ -270,10 +270,11 @@ def closure_per_species(
     atomized composition with the binary-diffusion library coefficients,
     and the number fluxes convert back to per-element mass rates that sum
     to the bulk rate. Rock-forming species (Na, Mg, Si, Fe) raise the
-    ``rock_former_bij`` flag: their coefficients sit in the widest
-    provenance class, and Na and Mg ionize where rock vapor exists while
-    these are neutral-gas coefficients. Elements with no kinetic diameter
-    (Al, P, Cl, K, Ca, Ti) take the coefficients of their nearest-mass
+    ``rock_former_bij`` flag: their coefficients are scaled from an
+    estimated diameter (class ``scaled*``), with no measured value for any
+    pair, and Na and Mg ionize where rock vapor exists while these are
+    neutral-gas coefficients. Elements with no kinetic diameter
+    (Al, P, Cl, K, Ca, Ti, V) take the coefficients of their nearest-mass
     covered substitute and raise the ``substituted_bij`` flag; their own
     masses still enter the closure.
 

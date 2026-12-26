@@ -68,6 +68,7 @@ R_ratio >= 0.498 only; the 0.001 lower bound comes from the separate
 unimpacted f_NF suite.
 
 Keys:
+
 - ``f_atm``: initial envelope mass fraction [dimensionless]
 - ``M_t_earth``: refractory target mass in Earth masses [M_E]
 - ``gamma``: impactor mass fraction M_i / (M_t^r + M_i) [dimensionless]
@@ -230,7 +231,7 @@ def _roche2026_fit(
     1. Roche M.J., Lock S.J., Carter P.J., Leinhardt Z.M. (2026).
        Giant impacts preferentially remove low-mass atmospheres:
        a generalised scaling law for impact-driven atmospheric loss.
-       arXiv:2610.06077 (accepted, ApJL); Zenodo doi:10.5281/zenodo.23192423.
+       ApJL 1011, L52, arXiv:2610.06077; Zenodo doi:10.5281/zenodo.23192423.
     """
     p = _ROCHE2026_PARAMS
 
@@ -726,7 +727,7 @@ def mass_loss_roche2026(
     1. Roche M.J., Lock S.J., Carter P.J., Leinhardt Z.M. (2026).
        Giant impacts preferentially remove low-mass atmospheres:
        a generalised scaling law for impact-driven atmospheric loss.
-       arXiv:2610.06077 (accepted, ApJL); Zenodo doi:10.5281/zenodo.23192423.
+       ApJL 1011, L52, arXiv:2610.06077; Zenodo doi:10.5281/zenodo.23192423.
     """
     frac, _, _ = _eval_roche2026(v_c, M_i, M_t, R_i, R_t, b, f_atm)
     return frac

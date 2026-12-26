@@ -13,9 +13,20 @@ Named after Zephyrus, the Greek god of the west wind and a messenger of spring. 
 
 ## Escape model
 
-The escape model is the regime dispatcher, `zephyrus.dispatch`. It takes one planetary state (mass, radius, orbit, stellar fluxes, and an atmosphere profile), decides which escape physics applies, and returns a regime label, the mass-loss rate, the rate of each element, flags, and diagnostics. The six regimes are boil-off, three limits on an XUV-driven hydrodynamic wind (energy-limited, recombination-limited, and photon-limited), hydrostatic Jeans escape with diffusion-limited supply, and Roche-lobe overflow. A hydrodynamic wind is split over species by a fractionation closure, so heavy species can lag the flow or stay behind.
+The escape model is the regime dispatcher, `zephyrus.dispatch`. It takes one planetary state: mass, radius, orbit, stellar and interior fluxes, photospheric opacity and an atmosphere profile. It decides which escape physics applies. It returns a regime label, the bulk mass-loss rate, the rate of each element, flags and diagnostics.
 
-`zephyrus.escape.EL_escape` applies the energy-limited rate alone, with an optional tidal correction after Erkaev et al. (2007), to every state without checking which regime applies. For giant impacts, `zephyrus.collision.impact_loss` returns the eroded fraction of the atmosphere from the scaling laws of Kegerreis et al. (2020) and Roche et al. (2026).
+The six regime labels are:
+
+- `boiloff`: a wind that the bolometric luminosity drives on a loosely bound planet.
+- `hydrodynamic:EL`, `hydrodynamic:RR` and `hydrodynamic:PL`: a wind that stellar XUV (X-ray and extreme ultraviolet) light drives. The supply of energy, recombination or photons limits it.
+- `hydrostatic`: Jeans escape, with the supply of gas limited by diffusion.
+- `roche_overflow`: tides let the gas escape through the Roche lobe or past the Hill radius.
+
+A fractionation closure splits a hydrodynamic wind over the elements, so a heavy element can lag the flow or stay behind.
+
+`zephyrus.escape.EL_escape` applies the energy-limited rate alone, with an optional tidal correction after Erkaev et al. (2007). It does not check which regime applies.
+
+For giant impacts, `zephyrus.collision.impact_loss` uses the scaling law of Kegerreis et al. (2020) or of Roche et al. (2026). It returns an `ImpactLossResult` with the eroded fraction of the atmosphere (`.fraction`), validity flags and diagnostics.
 
 ## Documentation
 
@@ -29,6 +40,8 @@ Full documentation is at **[proteus-framework.org/ZEPHYRUS](https://proteus-fram
 
 ## Installation
 
+ZEPHYRUS requires Python 3.12 or newer.
+
 ```console
 pip install fwl-zephyrus
 ```
@@ -38,17 +51,17 @@ Or, for development:
 ```console
 git clone https://github.com/FormingWorlds/ZEPHYRUS.git
 cd ZEPHYRUS
-pip install -e .[develop,docs]
+pip install -e '.[develop,docs]'
 ```
 
 The `docs` extra pulls in [Zensical](https://zensical.org/) so you can build this documentation locally with `zensical serve`.
 
 ### Input data
 
-ZEPHYRUS uses [MORS](https://proteus-framework.org/MORS/) for the stellar XUV flux, which needs a set of stellar evolution tracks from the [OSF repository](https://osf.io/9u3fb/). Set the `FWL_DATA` environment variable to the directory where the data should live, then download the tracks:
+`dispatch`, `EL_escape` and `impact_loss` take their inputs as arguments and need no data files. The tutorials that follow the history of a star use [MORS](https://proteus-framework.org/MORS/), which is installed with ZEPHYRUS. MORS needs its stellar evolution tracks. It downloads them from Zenodo, with DataverseNL as the fallback. Set `FWL_DATA` first if you want a folder other than the default, then download the tracks:
 
 ```console
-export FWL_DATA=/your/local/path/FWL_DATA   # add to ~/.bashrc to persist
+export FWL_DATA=/your/local/path/FWL_DATA   # optional; add to ~/.bashrc or ~/.zshrc to keep it
 mors download all
 ```
 
@@ -73,7 +86,7 @@ state = EscapeInputs(
     F_bol=Ls / (4 * math.pi * a**2),             # bolometric flux [W m-2]
     F_int=1.0,                                   # interior heat flux [W m-2]
     kappa_photo=0.01,                            # grey photospheric opacity [m2 kg-1]
-    profile=isothermal_profile(Me, Re, T_eq, {'CO2': 1.0}, 1e7, 1e-5),
+    profile=isothermal_profile(Me, Re, T_eq, {'CO2': 1.0}, p_surf=1e7, p_top=1e-5),  # [Pa]
 )
 result = dispatch(state)
 print(result.regime, f'{result.mdot:.3e} kg/s')   # hydrodynamic:EL 2.348e+06 kg/s
@@ -84,4 +97,4 @@ The [dispatcher tutorial](https://proteus-framework.org/ZEPHYRUS/Tutorials/dispa
 
 ## License
 
-[Apache License 2.0](LICENSE.md). ZEPHYRUS is part of the [PROTEUS framework](https://proteus-framework.org/).
+[Apache License 2.0](https://github.com/FormingWorlds/ZEPHYRUS/blob/main/LICENSE.md). ZEPHYRUS is part of the [PROTEUS framework](https://proteus-framework.org/).

@@ -15,4 +15,7 @@
         - sonic_scale_height
         - kn_sonic
         - effective_threshold
+        - KN_BAND
+        - LARICCHIUTA_PAIRS
+        - FALLBACK_VDW_RADIUS_A
       show_source: true

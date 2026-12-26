@@ -52,7 +52,7 @@ The energy-limited function takes scalars only. The dispatcher also needs the st
 - The sonic point, where such a wind reaches the speed of sound.
 - The exobase, above which particles rarely collide and escape one at a time.
 
-A state is therefore a set of scalars plus a `Profile` of pressure, temperature, radius, and composition. `build_state` assembles one, and every later step calls it:
+A state is therefore a set of scalars plus a `Profile`. The profile holds pressure, radius, temperature, the volume mixing ratio of each species (`vmr`), and the mean molecular mass (`mmw`, in kg per particle) at each level. The levels go from the base to the top, so pressure must decrease and radius must increase. `build_state` assembles a state, and every later step calls it:
 
 ```python
 --8<-- "examples/demo_dispatcher/demo_dispatcher.py:step1"
@@ -70,7 +70,7 @@ reservoirs  C 1.406e+18 kg, O 3.744e+18 kg
 In a coupled run the atmosphere module supplies the profile. Here `isothermal_profile` builds an isothermal atmosphere in hydrostatic balance, at the equilibrium temperature, from $100\,\mathrm{bar}$ up to $0.1\,\mathrm{nbar}$. That is crude, but it is enough to reach every branch of the dispatcher. Four choices in `build_state` change results, not only labels:
 
 - The top pressure, $0.1\,\mathrm{nbar}$. The XUV wind base sits near $1\,\mathrm{nbar}$ for hydrogen and at a few tens of nanobar for carbon dioxide ($33\,\mathrm{nbar}$ on this planet, step 5). If the profile stops below the wind base, the code clamps the base: a clamp, in the code's terms, replaces a value outside the range the code can evaluate with the nearest value inside it. Here the base would be placed at the profile top, and the flags `base_clamped` and `base_clamp_decades` would report it and how many decades of pressure it moved.
-- The photospheric opacity, $0.01\,\mathrm{m^2\,kg^{-1}}$. It sets the level the boil-off outflow of step 4 starts from, and the boil-off rate scales as its inverse. The value is a typical grey opacity, not a computed one. A coupled run should pass the mean opacity that the atmosphere model (AGNI, in PROTEUS) finds at the photospheric level.
+- The photospheric opacity, $0.01\,\mathrm{m^2\,kg^{-1}}$. The rate at which gas alone can boil off (step 4) scales as its inverse. It does not set the level where that outflow starts: this is the photospheric level, at the pressure `P_photo` ($2000\,\mathrm{Pa}$ by default). The value is a typical grey opacity, not a computed one. A coupled run should pass the mean opacity that the atmosphere model (AGNI, in PROTEUS) finds at the photospheric level.
 - The orbit. At $0.0775\,\mathrm{au}$ from a star of one solar luminosity, the equilibrium temperature is $1000\,\mathrm{K}$. Deriving the temperature and the bolometric flux from the orbit keeps the three consistent.
 - The interior heat flux, $1\,\mathrm{W\,m^{-2}}$. Together with the starlight it pays for the lift of the gas, so it is a part of the energy limit in step 4. The starlight gives far more on this planet, so the interior changes that limit by less than 0.01%.
 
@@ -183,7 +183,7 @@ These rates vanish because heavy molecules on an Earth-mass planet are tightly b
 
 ## Step 4: boil-off and Roche overflow
 
-Two labels did not appear in the sweep, because neither depends on the XUV flux.
+Three of the six labels did not appear in the sweep: `boiloff`, `roche_overflow`, and `hydrodynamic:PL`. This step shows all three, on lighter gas and larger planets.
 
 **Boil-off.** A hot, inflated hydrogen envelope can flow away on its own thermal energy, before stellar XUV matters. The dispatcher tests for this with the restricted Jeans parameter $\Lambda$, the gravitational binding energy of a gas particle divided by its thermal energy, at the photosphere. Below a threshold of 20 the envelope boils off:
 
@@ -202,11 +202,44 @@ flags      ['energy_limited']
 
 At $1\,M_\oplus$ and $1.5\,R_\oplus$, this hydrogen and helium envelope has $\Lambda = 2.89$, far below 20, and loses $2.0 \times 10^{12}\,\mathrm{kg\,s^{-1}}$. Boil-off is the regime of the first few million years, while young planets are still hot and inflated. The threshold itself has a literature range of 15 to 35, printed beside it.
 
-The flag `energy_limited` says what sets this rate. The gas alone would flow out faster, but it needs energy to climb out of the planet's gravity, and star and interior give only so much power. The dispatcher returns the largest rate that they can pay for, the [energy limit](../Explanations/regimes/energy_limit.md). Without the limit (`bolometric_limit = False`) the loss would be 67 times faster. The limited rate rests on the starlight, which does not reach the deepest layers of a thick envelope, so the true rate can be much lower ([what the limit gets wrong](../Explanations/regimes/energy_limit.md#what-the-limit-gets-wrong)).
+The flag `energy_limited` says what sets this rate. The gas alone would flow out faster, but it needs energy to climb out of the planet's gravity, and star and interior give only so much power. The dispatcher returns the largest rate that they can pay for, the [energy limit](../Explanations/regimes/energy_limit.md). This block compares the rates:
 
-No other flag fires here, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
+```python
+--8<-- "examples/demo_dispatcher/demo_dispatcher.py:step4_power"
+```
 
-**Roche overflow.** A planet's gravity dominates the star's only out to the Hill radius. Gas that reaches beyond the Roche lobe, a smaller surface at about 0.70 Hill radii, is no longer bound to the planet. Take a puffier envelope, with $3\,M_\oplus$ and $1.7\,R_\oplus$, at $0.1\,\mathrm{W\,m^{-2}}$. It has contracted just past the boil-off threshold. A boil-off outflow is still computed for it, with an upper limit set by the heat escaping from the planet's interior (the interior heat flux of step 1). An outflow sustained by that heat is core-powered mass loss (CPML). Whether CPML continues once the envelope has contracted, with $\Lambda$ above 20, is disputed. Gupta & Schlichting (2019)[^cite-gupta2019] find that it persists for billions of years, while Tang et al. (2024)[^cite-tang2024] find that it removes at most 0.1% of the envelope once boil-off is modelled self-consistently. By default the dispatcher therefore reports this outflow but does not let it compete for the rate. The `residual_mode` setting lets it compete:
+```text
+gas alone           1.348e+14 kg/s
+star and interior   2.006e+12 kg/s
+interior alone      3.194e+07 kg/s
+energy per kg       3.601e+07 J/kg
+starlight disc      1.053 planet radii
+```
+
+Without the limit the loss would be 67 times faster. The setting `bolometric_limit = False` gives that rate. The line `interior alone` tells you how far to trust the limited rate. Here the interior could pay for only $3.2 \times 10^{7}\,\mathrm{kg\,s^{-1}}$, over 4 orders of magnitude less, so the rate rests on the starlight. In a thick envelope starlight does not reach the deepest layers, and the true rate can then be much lower. The limit can also be too low. The atmosphere of this example is isothermal, so the gas has little heat of its own to give. The hot, deep envelope of a real young planet gives more, and star and interior then have less to pay.
+
+No other flag fires in the first dispatch of this step, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
+
+**An eccentric orbit.** The next block moves the same planet to 0.05 au and stretches its orbit. The planet then comes closer to its star at periapsis, where the light is stronger and the star helps to lift the gas. `F_bol` is the mean over the orbit in time, so it grows with the eccentricity $e$ at a fixed semi-major axis. The temperatures and the XUV flux stay as they are. So the gas flow of boil-off stays the same, and only its energy limit changes the boil-off rate. The last column switches the tide of the star off with `tidal = False`:
+
+```python
+--8<-- "examples/demo_dispatcher/demo_dispatcher.py:step4_orbit"
+```
+
+```text
+  e  F_bol [W/m2]  with the tide  without it  [kg/s]
+0.0     5.445e+05      5.386e+12   4.341e+12
+0.3     5.707e+05      5.800e+12   4.551e+12
+0.6     6.806e+05      7.998e+12   5.427e+12
+```
+
+Without the tide the climb is the same everywhere, so here the rate follows the mean light: at $e = 0.6$ both are 1.25 times the values of the circular orbit. With the tide the rate grows by 1.49 times, because the climb is short where the light is strong. The dispatcher takes the limit at each point of the orbit and returns the [mean in time](../Explanations/regimes/energy_limit.md#an-eccentric-orbit). At $e = 0.6$ the planet comes so close to its star that the sonic radius, where the outflow reaches the speed of sound, lies outside the Hill radius at periapsis. The [Roche screen](../Explanations/regimes/roche.md#the-roche-screen) then changes the label to `roche_overflow`, and the rate is still the one of boil-off.
+
+**Roche overflow.** A planet's gravity dominates the star's only out to the Hill radius. Gas that reaches beyond the Roche lobe, a smaller surface at about 0.70 Hill radii, is no longer bound to the planet.
+
+Take a hydrogen and helium planet with $3\,M_\oplus$ and $1.7\,R_\oplus$, at an XUV flux of $0.1\,\mathrm{W\,m^{-2}}$. Its gas is more tightly bound than in the boil-off example, with $\Lambda = 20.9$, just above the threshold of 20. The dispatcher still computes a boil-off outflow for it, with an upper limit set by the heat escaping from the planet's interior (the interior heat flux of step 1).
+
+An outflow sustained by that heat is core-powered mass loss (CPML). Whether CPML continues once the envelope has contracted, with $\Lambda$ above 20, is disputed. Gupta & Schlichting (2019)[^cite-gupta2019] find that it persists for billions of years, while Tang et al. (2024)[^cite-tang2024] find that it removes at most 0.1% of the envelope once boil-off is modelled self-consistently. By default the dispatcher therefore reports this outflow but does not let it compete for the rate. The `residual_mode` setting lets it compete:
 
 ```python
 --8<-- "examples/demo_dispatcher/demo_dispatcher.py:step4_overflow"
@@ -239,7 +272,7 @@ L1 transfer       6.749e+08 kg/s, competes: False (R_sonic / R_L1 = 0.957)
 
 The XUV wind now sets the rate, at $4.2 \times 10^{4}\,\mathrm{kg\,s^{-1}}$, two hundred times below the admitted outflow. The suffix PL means the rate is limited by the number of ionising photons arriving (step 6). The wind reaches 0.82 Hill radii. That is past the Roche lobe, at about 0.70 Hill radii, but the Roche-overflow label tests the flow radius against the Hill radius, not against the Roche lobe, so the state keeps its label and carries the `near_roche` warning. The other 3 flags describe the wind base and the sonic point of the XUV wind.
 
-The last line is a third candidate. L1, the inner Lagrange point, is the point between planet and star where their gravity balances. Gas can flow through it towards the star as through a nozzle. The dispatcher computes that transfer on every call. The printed $6.7 \times 10^{8}\,\mathrm{kg\,s^{-1}}$ is `rate_full_orbit_kg_s`, the closed form without any condition. The transfer competes only when the wind's sonic point reaches L1. Here the sonic point stops just short of it (`R_sonic / R_L1` = 0.957), so a spherical wind forms first and the transfer rate does not count.
+The last line is a third candidate. L1, the inner Lagrange point, is the point between planet and star where their gravity and the centrifugal force of the orbit balance. Gas can flow through it towards the star as through a nozzle. The dispatcher computes that transfer on every call. The printed $6.7 \times 10^{8}\,\mathrm{kg\,s^{-1}}$ is `rate_full_orbit_kg_s`, the closed form without any condition. The transfer competes only under 2 conditions: the sonic point of the gas at its launch level reaches L1, and the gas at L1 is dense enough to be a fluid. The launch level is the photosphere by default, so this sonic point is not the one of the XUV wind. Here it stops just short of L1 (`R_sonic / R_L1` = 0.957), so a spherical wind forms first and the transfer rate does not count.
 
 ---
 
@@ -276,9 +309,13 @@ What each answer says:
 
 - The switch. A Knudsen number of 0.083 is about 12 times below the threshold, and the label is the same at both edges of the band. A value within a few times of the threshold, or edge labels that differ, means the label depends on a choice within the criterion's range.
 - The rate. The hydrodynamic wind rate is the smallest of three limits: energy-limited (EL), recombination-limited (RR), and photon-limited (PL). All three are computed, so you can see the margin. `T_wind` is the wind temperature set by the balance of heating and cooling, $7903\,\mathrm{K}$ here. The barometric factor is the fraction of the gas density at the wind base that survives to the sonic point. When an RR rate wins, it tells you whether recombination at the base or the climb to the sonic point limited the wind (see the [escape regimes](../Explanations/regimes/wind.md) page).
-- The heating. $Q_\mathrm{net}/Q_\mathrm{c}$ compares the absorbed heating with the power needed to drive a flow through the sonic point (Johnson et al. 2013[^cite-johnson2013]). Below 1, no wind is possible whatever a rate formula returns. At 10 there is an order of magnitude to spare.
-- Other classifications. Papers classify escape with different quantities, and printing them lets a reader check the verdict in their own terms. Three are Jeans parameters, each the gravitational binding energy of a particle over its thermal energy, taken at a different place. `lambda_exo` is taken at the exobase with the exobase temperature, the form that sets the Jeans escape flux (Volkov et al. 2011b[^cite-volkov2011b]). `lambda_rp` is taken at the planet radius with the equilibrium temperature, the restricted Jeans parameter of Fossati et al. (2017)[^cite-fossati2017], here with the mean molecular mass as in Guo (2024)[^cite-guo2024]. `lambda_star` is that parameter corrected for the star's tides, which Guo (2024)[^cite-guo2024] uses to tell thermally, tidally, and XUV-driven escape apart. The gravitational potential, `log10(-phi)`, is what Salz et al. (2016)[^cite-salz2016] use to separate winds from stable upper atmospheres. The exobase value of 301 is why the hydrostatic rates of step 3 vanish: the Jeans flux falls as $e^{-301}$.
-- Self-consistency. The fluid check reports the largest Knudsen number anywhere below the sonic point, 0.124. The inventory check is the sharp one: at this rate the planet empties one Earth atmosphere in $7 \times 10^{4}\,\mathrm{yr}$, against the age of $100\,\mathrm{Myr}$ supplied with the state. The state is valid input but cannot have lasted. A grid point that fails this check is a problem with the grid, not with the code.
+- The heating. $Q_\mathrm{net}/Q_\mathrm{c}$ compares the absorbed heating with the power needed to drive a flow through the sonic point (Johnson et al. (2013)[^cite-johnson2013]). Below 1, no wind is possible whatever a rate formula returns. At 10 there is an order of magnitude to spare.
+- Other classifications. Papers classify escape with different quantities, and printing them lets a reader check the verdict in their own terms. Three are Jeans parameters: the gravitational binding energy of a particle divided by its thermal energy, each taken at a different place.
+    - `lambda_exo` is taken at the exobase with the exobase temperature, the form that sets the Jeans escape flux (Volkov et al. (2011b)[^cite-volkov2011b]). Its value of 301 is why the hydrostatic rates of step 3 vanish: the Jeans flux falls as $e^{-301}$.
+    - `lambda_rp` is taken at the planet radius with the equilibrium temperature. It is the restricted Jeans parameter of Fossati et al. (2017)[^cite-fossati2017], here with the mean molecular mass as in Guo (2024)[^cite-guo2024].
+    - `lambda_star` is `lambda_rp` corrected for the star's tides. Guo (2024) uses it to tell thermally, tidally, and XUV-driven escape apart.
+    - `log10(-phi)` is the logarithm of the gravitational potential $G M_\mathrm{p} / R_\mathrm{p}$ in cgs units ($\mathrm{erg\,g^{-1}}$). Salz et al. (2016)[^cite-salz2016] use it to separate winds (below 13.11) from stable upper atmospheres (above about 13.6). Their models are hydrogen-dominated, so read this verdict with care on a $\mathrm{CO_2}$ planet.
+- Self-consistency. The fluid check reports the largest Knudsen number on the levels of the profile below the sonic point, 0.124. The profile here ends at 1.09 Earth radii, well below the sonic point, and `diagnostics['fluid_check']['truncated_at_profile_top']` says so. The inventory check is the sharp one: at this rate the planet empties one Earth atmosphere in $7 \times 10^{4}\,\mathrm{yr}$, against the age of $100\,\mathrm{Myr}$ supplied with the state. The state is valid input but cannot have lasted. A grid point that fails this check is a problem with the grid, not with the code.
 - Provenance. The wind base was found inside the profile, so it was not clamped. The collision cross sections come from the tabulated collision integrals of Laricchiuta et al. (2009)[^cite-laricchiuta2009] for both elements. Where those tables lack a pair, a weaker fallback is used and named here.
 
 ---
@@ -304,7 +341,7 @@ At $2\,\mathrm{W\,m^{-2}}$ the $\mathrm{CO_2}$ planet sits inside the band of st
 
 ### The exobase temperature
 
-The hydrostatic branch does not compute the exobase temperature. It takes a prescribed value, `T_exo_value`, $1000\,\mathrm{K}$ by default, and the Jeans flux depends on it exponentially. A Mars-mass planet ($0.107\,M_\oplus$, $0.53\,R_\oplus$) with 1% hydrogen in its $\mathrm{CO_2}$ shows what that does:
+By default the hydrostatic branch does not compute the exobase temperature (the setting `T_exo_mode = 'thermostat'` estimates it from heating and cooling at the profile top). It takes a prescribed value, `T_exo_value`, $1000\,\mathrm{K}$ by default, and the Jeans flux depends on it exponentially. A Mars-mass planet ($0.107\,M_\oplus$, $0.53\,R_\oplus$) with 1% hydrogen in its $\mathrm{CO_2}$ shows what that does:
 
 ```python
 --8<-- "examples/demo_dispatcher/demo_dispatcher.py:step6_texo"
@@ -320,7 +357,7 @@ H2 at 4000 K: lambda_exo 0.282, Jeans flux / diffusion supply 56.7
 
 From $1000$ to $4000\,\mathrm{K}$ the bulk rate rises by a factor of 4.6, while the carbon rate rises by more than 11 orders of magnitude. The two elements are limited differently. Hydrogen escapes easily (its exobase Jeans parameter is 0.28 at $4000\,\mathrm{K}$), and its Jeans flux is 57 times what diffusion through the $\mathrm{CO_2}$ can supply from below. So the supply sets its rate, which changes by only 2.5% across the sweep. Carbon and oxygen are limited by the Jeans flux itself and carry the full exponential. The hydrostatic rate combines the two limits per species (Yelle 2024[^cite-yelle2024]), so a bulk rate can hide two very different mechanisms.
 
-The sweep starts at $1000\,\mathrm{K}$ because that is the temperature at the top of this profile. A lower prescription would describe an upper atmosphere that cools with height, so the dispatcher clamps it to the profile top temperature and flags it.
+The sweep starts at $1000\,\mathrm{K}$ because that is the temperature at the top of this isothermal profile. A lower value would describe an upper atmosphere that cools with height, so the dispatcher replaces it with the temperature of the profile top and flags it. On a profile that is not isothermal, this temperature is the mean over the top 3 decades of pressure (setting `T_anchor_decades`).
 
 ### The heating efficiency and the three wind limits
 
@@ -431,7 +468,7 @@ Each call receives the previous rate branch, as a time-stepping run would, so th
 - Move the planet. Run the track at $0.1$ and at $0.4\,\mathrm{au}$, and find the distance inside which the planet never leaves the wind regime.
 - Change the composition at fixed mass and radius: replace the hydrogen with water, or remove it, and see how the crossing age and the rate after it respond.
 - Sweep the exobase temperature on pure $\mathrm{CO_2}$ at $0.01\,\mathrm{W\,m^{-2}}$. At $1\,M_\oplus$ the rate stays below the rate floor up to $3000\,\mathrm{K}$ and clears it only near $4000\,\mathrm{K}$. A Mars-mass planet ($0.107\,M_\oplus$, $0.53\,R_\oplus$) clears it at every temperature from $1000\,\mathrm{K}$ up.
-- Print the whole container with `pprint(result.diagnostics)` and read the groups this page skipped, such as `bolometric`, `thermostat`, and `documentation`, which carries the criterion bands so a stored result describes itself.
+- Print the whole container with `from pprint import pprint` and `pprint(result.diagnostics)`. Read the groups this page skipped, such as `thermostat`, `closure`, and `erkaev_tc_K`. The group `documentation` holds the bands of the criteria, so a stored result describes itself.
 - Break a state on purpose: give the profile a pressure that increases outward, or a negative mass, and check that `dispatch` raises `ValueError`.
 
 ## Where to go next

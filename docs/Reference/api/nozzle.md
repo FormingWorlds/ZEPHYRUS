@@ -5,6 +5,10 @@
       members:
         - curvature_a
         - eggleton_lobe_radius
+        - l1_distance
+        - isothermal_column_density
         - volume_averaged_potential
         - nozzle_candidate
+        - orbit_nodes
+        - starlight_deficit
       show_source: true

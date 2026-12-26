@@ -8,7 +8,7 @@ PROTEUS calls ZEPHYRUS in one of two schemes, set by `escape.zephyrus.scheme`. T
 
 ## Selecting an escape module
 
-PROTEUS exposes four escape backends, selected by `config.escape.module`:
+PROTEUS offers four choices for escape, selected by `config.escape.module`:
 
 | `module` | Behaviour |
 |---|---|
@@ -17,13 +17,20 @@ PROTEUS exposes four escape backends, selected by `config.escape.module`:
 | `"zephyrus"` | Calls `zephyrus.dispatch` (`scheme = "dispatcher"`, the default) or `zephyrus.escape.EL_escape` (`scheme = "el"`). |
 | `"boreas"` | Calls the separate BOREAS module (no longer actively used). |
 
-Any other value raises `ValueError` at the top of `proteus.escape.wrapper.run_escape`.
+PROTEUS refuses any other value when it reads the configuration.
 
 ---
 
 ## Configuring the ZEPHYRUS module
 
-The PROTEUS configuration block for ZEPHYRUS lives under `[escape]` and `[escape.zephyrus]` in the input config file. Most settings of the dispatcher have a key of the same name, with pressures in bar, and unset they take the ZEPHYRUS defaults listed on the [parameter reference](../Reference/parameters.md). The exceptions: the prescribed exobase temperature is `T_exo` (`T_exo_value` in ZEPHYRUS), the fixed-pressure wind base is `Pxuv` (`P_base_fixed`), the photospheric opacity `kappa_photo`, an input of each ZEPHYRUS call, is a PROTEUS setting, and `gamma_bates` and `gamma_wind` keep their ZEPHYRUS values. The most used ones:
+The PROTEUS configuration block for ZEPHYRUS lives under `[escape]` and `[escape.zephyrus]` in the input config file. Most settings of the dispatcher have a key of the same name, with pressures in bar. Unset, they take the ZEPHYRUS defaults listed on the [parameter reference](../Reference/parameters.md). The exceptions are:
+
+- `T_exo` is the prescribed exobase temperature (`T_exo_value` in ZEPHYRUS).
+- `Pxuv` is the pressure of the fixed-pressure wind base (`P_base_fixed` in ZEPHYRUS).
+- `kappa_photo`, the photospheric opacity, is a setting in PROTEUS and an input of each call in ZEPHYRUS.
+- `gamma_bates` and `gamma_wind` have no key in PROTEUS and keep their ZEPHYRUS defaults.
+
+The most used settings are:
 
 ```toml
 [escape]
@@ -46,7 +53,7 @@ The PROTEUS configuration block for ZEPHYRUS lives under `[escape]` and `[escape
 | `escape.hill_clamp` | bool | - | Clip the XUV radius at the Hill radius. Unset, it is off under the dispatcher, whose Roche screen and L1 overflow rate treat that geometry, and on under `"el"`. |
 | `escape.zephyrus.efficiency` | float | - | Heating efficiency $\epsilon$ of the energy-limited rate. Zero is allowed under `"el"` only. |
 | `escape.zephyrus.Pxuv` | float | bar | XUV level of `"el"`, read by the atmosphere module to find $R_\mathrm{XUV}$. Under the dispatcher it is the wind base of `base_method = "fixed_pressure"`. |
-| `escape.zephyrus.P_photo` | float | bar | Photospheric level of the dispatcher: the radius of its energy-limited rate and the boil-off launch level. |
+| `escape.zephyrus.P_photo` | float | bar | Photospheric level of the dispatcher. It sets the radius of the energy-limited and photon-limited rates, the level of the boil-off test and launch, and the launch level of the L1 transfer (with `nozzle_temperature = "photospheric"`, the default). |
 | `escape.zephyrus.kappa_photo` | float | m$^2$ kg$^{-1}$ | Grey photospheric opacity of the boil-off rate. PROTEUS passes this constant, not an opacity from its atmosphere model. |
 | `escape.zephyrus.T_exo` | float | K | Exobase temperature of the hydrostatic branch when `T_exo_mode = "prescribed"`. |
 
@@ -61,7 +68,7 @@ flowchart TD
     Start([<b>Start of escape step</b>])
 
     Column["Atmosphere column of the <b>last converged</b> climate solve<br/>(an isothermal column at <code>T_eqm</code> with the dummy atmosphere<br/>or before the first converged solve)"]
-    Pull["Planetary state from <code>hf_row</code><br/>(<code>M_planet</code>, <code>R_int</code>, orbit, <code>T_eqm</code>, <code>F_xuv</code>, <code>F_ins</code>, <code>F_int</code>,<br/>age, atmospheric element masses, previous <code>esc_rate_branch</code>)"]
+    Pull["Planetary state from <code>hf_row</code><br/>(<code>M_planet</code>, <code>R_int</code>, orbit, <code>T_eqm</code>, <code>T_surf</code>, <code>F_xuv</code>, <code>F_ins</code>, <code>F_int</code>,<br/>age, atmospheric element masses, previous <code>esc_rate_branch</code>)"]
 
     Call["Call <b><code>zephyrus.dispatch</code></b>"]
 
@@ -92,12 +99,14 @@ flowchart TD
     Outgas --> Done
 ```
 
-The climate step runs after escape in the PROTEUS loop, so escape at step $n$ reads the column solved at step $n - 1$, as the energy-limited scheme reads $R_\mathrm{XUV}$. A rejected climate solve leaves the column of the last converged one in place. The branch that set the previous rate (`esc_rate_branch`) is passed back as the hysteresis memory of the Knudsen switch, so an evolving track does not alternate between the hydrodynamic and hydrostatic branches. On the first escape step, and on resume from a helpfile without the column, the switch is sharp.
+PROTEUS writes one row per time step to its output table, the helpfile. In the diagram, `hf_row` is the row of the current step. The climate step runs after escape in the PROTEUS loop, so escape at step $n$ reads the atmosphere column solved at step $n - 1$, as the energy-limited scheme reads $R_\mathrm{XUV}$. A rejected climate solve leaves the column of the last converged one in place.
 
-PROTEUS passes the interior heat flux `F_int`, floored at 10$^{-10}$ W m$^{-2}$. The dispatcher reads it only for the bolometric rate past the boil-off threshold, which is off by default (`residual_mode = "off"`).
+The dispatcher also receives the branch that set the previous rate (`esc_rate_branch`), as the hysteresis memory of the Knudsen switch. It widens the threshold on the side of that branch, so an evolving track does not alternate between the hydrodynamic and hydrostatic branches. On the first escape step, and on resume from a helpfile without the field `esc_rate_branch`, there is no memory and the switch is sharp.
+
+PROTEUS passes 4 inputs for the [energy limit](regimes/energy_limit.md) of boil-off and of the L1 transfer: the bolometric flux `F_ins`, the interior heat flux `F_int` (0 where the interior takes up heat), the surface temperature `T_surf`, and the heat capacity column when the atmosphere module is AGNI. The setting `escape.zephyrus.bolometric_limit` switches the limit. 2 [helpfile columns](#helpfile-fields-written-by-zephyrus) record it.
 
 !!! info "A frozen mantle"
-    While the mantle is molten, the outgassing step that follows escape re-forms the atmospheric gases from the element totals. Once it has solidified, no step does, so PROTEUS takes each escaping element out of the gases that hold it. Each gas loses the smallest retained fraction among its elements. Oxygen, hydrogen, nitrogen, and sulfur left over form O2, H2, N2, and S2. Leftover carbon pairs with oxygen into CO, then with hydrogen into CH4, and otherwise condenses as graphite. Water that loses its hydrogen therefore leaves O2 behind. Rock vapours keep their masses, so the step cap and the escaping shares count only the elements the gases can lose.
+    While the mantle is molten, the outgassing step that follows escape re-forms the atmospheric gases from the element totals. Once it has solidified, no step does, so PROTEUS takes each escaping element out of the gases that hold it. Each element keeps a fraction of its mass, and each gas keeps the smallest of these fractions among its elements. Oxygen, hydrogen, nitrogen, and sulfur left over form O2, H2, N2, and S2. Leftover carbon pairs with oxygen into CO, then with hydrogen into CH4, and otherwise condenses as graphite. Water that loses its hydrogen therefore leaves O2 behind. Rock vapours keep their masses, so the step cap and the escaping shares count only the elements the gases can lose.
 
 ---
 
@@ -107,7 +116,7 @@ PROTEUS passes the interior heat flux `F_int`, floored at 10$^{-10}$ W m$^{-2}$.
 
 | `reservoir` | Description |
 |---|---|
-| `"pxuv"` | The per-element rates of the dispatcher, set by the composition at the wind base and the diffusion closure. The atmosphere is the reservoir. Requires the dispatcher, and is its only reservoir. |
+| `"pxuv"` | The per-element rates of the dispatcher. For a hydrodynamic wind, the composition at the wind base and the diffusion closure set them. For the hydrostatic branch, the Jeans escape and the diffusive supply of each species set them. Boil-off, the L1 transfer, and a wind with `fractionate = false` use the element mass fractions of the atmosphere. The atmosphere is the reservoir. Requires the dispatcher, and is its only reservoir. |
 | `"outgas"` | Element mass fractions of the atmosphere. `"el"` and the dummy module only. |
 | `"bulk"` | Element mass fractions of the whole planet. `"el"` and the dummy module only. |
 
@@ -121,6 +130,8 @@ Any other string raises `ValueError`. After the loss step, inventories that fall
 |---|---|---|
 | `esc_rate_total` | kg s$^{-1}$ | Bulk rate |
 | `esc_rate_{e}` | kg s$^{-1}$ | One per element. Under the dispatcher these are its per-element rates, which sum to the bulk rate |
+| `esc_energy_ratio` | - | Rate over the energy limit where boil-off or the L1 transfer sets it: 1 at the limit, below 1 where the gas alone sets the rate on the whole orbit or a part of it, 0 for every other branch and where the heat of the gas pays for everything on the whole orbit |
+| `esc_limit_interior` | kg s$^{-1}$ | Rate that the interior alone can pay for on the same rows, -1 where the heat of the gas pays for everything on the whole orbit |
 | `esc_regime` | - | Regime label as a code: 1 `boiloff`, 2 `hydrodynamic:EL`, 3 `hydrodynamic:RR`, 4 `hydrodynamic:PL`, 5 `hydrostatic`, 6 `roche_overflow`, 0 not set |
 | `esc_rate_branch` | - | Code of the branch that set the rate: the producing branch under a geometric Roche relabel, `roche_overflow` when the L1 transfer wins, 0 not set |
 | `esc_kn_sonic` | - | Knudsen number at the sonic point, -1 when not evaluated |
@@ -130,7 +141,7 @@ Any other string raises `ValueError`. After the loss step, inventories that fall
 | `esc_f_ion_exo` | - | Ionisation fraction at the exobase, -1 when not evaluated |
 | `esc_base_clamp_dex` | - | Decades between the wind base and the profile level used, when the base lay outside the profile, 0 otherwise |
 | `esc_profile_source` | - | Column read: 1 the latest solve, 2 an earlier converged solve, 3 an isothermal column, 0 not set |
-| `p_xuv`, `R_xuv` | bar, m | Wind base under the dispatcher. Under `"el"`, `p_xuv` is `Pxuv` and `R_xuv` is re-populated by the atmosphere module |
+| `p_xuv`, `R_xuv` | bar, m | Pressure and radius of the wind base under the dispatcher. This is not the radius at `P_photo` that its energy-limited rate uses. Under `"el"`, `p_xuv` is `Pxuv` and `R_xuv` is re-populated by the atmosphere module |
 | `{e}_kg_total` | kg | Updated by `calc_new_elements` after time-integrating the loss over `dt` |
 
 The dispatcher flags of each step are written to the PROTEUS log.
@@ -147,7 +158,7 @@ With `scheme = "el"`, PROTEUS calls `EL_escape` with the tidal flag, the orbit, 
 !!! info "Oxygen"
     Oxygen is debited like every other element. The outgassing module can reset `O_kg_total` on its next call, because the prescribed mantle redox state (`outgas.fO2_shift_IW`) sets it.
 
-The lid seal of PROTEUS (`outgas.lid_seal`) requires an unfractionated reservoir, and so this scheme with ZEPHYRUS, because a held step scales the atmosphere uniformly.
+The lid seal of PROTEUS (`outgas.lid_seal.enabled = true`) holds dissolved volatiles in the melt below a closed crust. It requires an unfractionated reservoir, `"outgas"` or `"bulk"`, because a step with a closed seal scales the atmosphere uniformly. With ZEPHYRUS, the lid seal therefore needs `scheme = "el"`.
 
 ---
 
@@ -161,23 +172,23 @@ PROTEUS can be configured to terminate a run when the surface pressure drops bel
     p_stop  = 5.0       # Stop when surface pressure drops below this value [bar]
 ```
 
-This works the same way for ZEPHYRUS, dummy, and BOREAS backends.
+This works the same way for the ZEPHYRUS, dummy, and BOREAS modules.
 
 ---
 
 ## Giant-impact atmosphere loss
 
-Alongside the continuous escape channel above, ZEPHYRUS provides `collision.impact_loss`, which evaluates one of the two giant-impact erosion laws described on the [giant impacts](impacts.md) page: Kegerreis et al. (2020)[^cite-kegerreis2020] for thin atmospheres and Roche et al. (2026)[^cite-roche2026] for envelopes of 1% to 20% of the planet mass. It is a standalone function of the collision parameters and returns the fraction of the target's atmosphere removed by one impact, for a caller that models giant impacts during accretion. Under both laws the speed is taken at first contact, and the masses and radii exclude the atmosphere, with radii at its base. The Kegerreis law also takes the bulk densities of the atmosphere-free bodies, and the Roche law the target's atmospheric mass fraction.
+Alongside the continuous escape channel above, ZEPHYRUS provides `collision.impact_loss`, which evaluates one of the two giant-impact erosion laws described on the [giant impacts](impacts.md) page: Kegerreis et al. (2020)[^cite-kegerreis2020] for thin atmospheres and Roche et al. (2026)[^cite-roche2026] for envelopes of 1% to 20% of the planet mass. It is a standalone function of the collision parameters, for a caller that models giant impacts during accretion. It returns an `ImpactLossResult`. The field `fraction` is the fraction of the target's atmosphere removed by one impact, and `law`, `flags`, and `diagnostics` hold the details. Under both laws the speed is taken at first contact, and the masses and radii exclude the atmosphere, with radii at its base. The Kegerreis law also takes the bulk densities of the atmosphere-free bodies, and the Roche law the target's atmospheric mass fraction.
 
 ---
 
 ## Caveats
 
 !!! warning "Unit handling at the wrapper boundary"
-    PROTEUS converts the stellar mass from `config.star.mass`, which is in solar masses, to kilograms (`config.star.mass * M_sun`), and the dispatcher pressures from bar to Pa, before calling ZEPHYRUS. If you call ZEPHYRUS yourself with PROTEUS-style inputs, replicate these conversions (see the [first-run tutorial](../Tutorials/first_run.md)).
+    ZEPHYRUS takes SI units at every boundary: masses in kg, lengths in m, pressures in Pa, fluxes in W m$^{-2}$, times in s, and the mean molecular mass of a profile in kg per particle. Before calling ZEPHYRUS, PROTEUS converts the stellar mass from `config.star.mass`, which is in solar masses, to kilograms (`config.star.mass * M_sun`). For the dispatcher it also converts the pressures of the settings from bar to Pa, and the stellar age and the time step from years to seconds. If you call ZEPHYRUS yourself with PROTEUS-style inputs, replicate these conversions. The [first-run tutorial](../Tutorials/first_run.md) shows a call of `EL_escape`, and the [dispatcher tutorial](../Tutorials/dispatch.md) a call of `zephyrus.dispatch`.
 
 !!! warning "The column top"
-    The `lopez` wind base sits near a nanobar for hydrogen and above it for heavier gases. The PROTEUS default top of the atmosphere (`atmos_clim.p_top`) is 1e-10 bar, which keeps the base inside the column for most planets. A base above the top is clamped to the top level (`base_out_of_range = "clamp"`), with the distance recorded in `esc_base_clamp_dex`, or the column is extended above the top with the Bates upper structure of the hydrostatic branch (`"extend"`).
+    The `lopez` wind base sits at a pressure near 1 nanobar (1e-9 bar) for hydrogen, and at a higher pressure, deeper in the column, for heavier gases. The PROTEUS default top of the atmosphere (`atmos_clim.p_top`) is 1e-10 bar, which keeps the base inside the column for most planets. Where the pressure of the base is lower than `p_top`, the base lies above the top of the column. It is then clamped to the top level (`base_out_of_range = "clamp"`), with the distance recorded in `esc_base_clamp_dex`, or the column is extended above the top with the Bates upper structure of the hydrostatic branch (`"extend"`).
 
 !!! warning "An unbound envelope"
     A hot, light envelope can be too weakly bound for a hydrostatic column to exist: the isothermal radius diverges before the photospheric level. The climate model then returns a column whose radius at the photosphere grows with its number of levels, and the boil-off rate the dispatcher derives from it follows. The boil-off verdict holds whatever the resolution, but its rate is uncertain by orders of magnitude, and the escape step cap of PROTEUS sets the pace of the loss. Without a climate column, PROTEUS gives such an envelope a short isothermal column out to twice the surface radius, which the dispatcher also reads as boil-off.

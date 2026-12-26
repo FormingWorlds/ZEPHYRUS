@@ -10,11 +10,11 @@ from zephyrus.planets_parameters import *
 
 ########################### Initialization #####################################
 
-M_star                   = 1.0              # Star mass in solar mass                [M_sun, kg]
-Omega_sun                = 1.0              # Solar rotation rate                    [rad s-1]
+M_star                   = 1.0              # Star mass                              [M_sun]
+Omega_sun                = 1.0              # Rotation rate at 1 Myr                 [solar rotation rate]
 semi_major_axis_cm       = a_earth*au2cm    # Planetary semi-major axis              [cm]
 
-tidal_contribution       = False            # Tidal correction factor                [dimensionless]
+tidal_contribution       = False            # Include the tidal correction           [True or False]
 semi_major_axis          = a_earth*au2m     # Planetary semi-major axis              [m]
 eccentricity             = e_earth          # Planetary eccentricity                 [dimensionless]
 M_planet                 = Me               # Planetary mass                         [kg]

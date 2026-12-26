@@ -1,20 +1,36 @@
 # Energy-limited escape
 
-Energy-limited (EL) escape is one of the three limits on the hydrodynamic wind of the [escape-regime dispatcher](regimes.md), valid when the atmosphere sustains a collisional, XUV-driven fluid wind. It is also available on its own through the entry point `zephyrus.escape.EL_escape`, which applies it to every state without checking the regime. This page defines the prescription itself, its radius scaling, and its tidal correction.
+Energy-limited (EL) escape describes a gas flow that the X-ray and extreme-ultraviolet (XUV) light of the star drives. It holds while the upper atmosphere is a collisional fluid. In the [escape-regime dispatcher](regimes.md) it is one of three limits on [the hydrodynamic wind](regimes/wind.md), next to the recombination limit and the photon limit. It is also available on its own through the entry point `zephyrus.escape.EL_escape`, which applies it to every state without checking the regime. This page defines the formula, its radius scaling, its tidal correction, and when it applies. The [energy limit](regimes/energy_limit.md) of boil-off is a different limit, which starlight and interior heat set.
 
-The physical idea is an energy budget. The stellar X-ray and extreme-ultraviolet (XUV) flux absorbed high in the atmosphere heats the gas. If a fixed fraction of that power goes into lifting gas out of the planet's gravitational well, the mass-loss rate follows from dividing the absorbed power by the escape energy per unit mass (Watson et al. 1981[^cite-watson1981]; Lammer et al. 2003[^cite-lammer2003]). The rate is computed as
+The physical idea is an energy budget. The XUV flux absorbed high in the atmosphere heats the gas. If a fixed fraction of that power goes into lifting gas out of the planet's gravitational well, the mass-loss rate follows from dividing the absorbed power by the escape energy per unit mass (Watson et al. 1981[^cite-watson1981]; Lammer et al. 2003[^cite-lammer2003]). The rate is computed as
 
 $$\dot{M}_\mathrm{EL} = \frac{\epsilon\,\pi\,R^3\,F_\mathrm{XUV}}{G\,M_\mathrm{p}\,K_\mathrm{tide}} \tag{1}$$
 
-where $\epsilon$ is the escape efficiency (the fraction of intercepted XUV power converted into work against gravity), $R^3$ is the radius term selected below, $F_\mathrm{XUV}$ is the XUV flux received at the planet's orbit (supplied by [MORS](https://proteus-framework.org/MORS) in coupled runs), $G$ is the gravitational constant, $M_\mathrm{p}$ is the planetary mass, and $K_\mathrm{tide}$ is the tidal correction of Eq. (2).
+with these quantities, all in SI units (the argument of `EL_escape` in brackets):
 
-Canonical efficiencies for rocky planets lie between 0.1 and 0.3. The dispatcher's settings accept any $\epsilon \in (0, 1]$ and reject values outside it, while `EL_escape` evaluates the formula for whatever efficiency it is given. Hydrodynamic simulations find that for strongly bound planets the effective efficiency collapses far below the canonical band, reaching of order $10^{-2}$ above a threshold gravitational potential near $\log_{10}(G M_\mathrm{p} / R_\mathrm{p}) \approx 12.9$ to $13.2$ in cgs units (Caldiroli et al. 2022[^cite-caldiroli2022]). The threshold is on the untidal specific binding energy, which is the convention the screen in the diagnostics uses and the one Salz et al. (2016)[^cite-salz2016] share, and the tidal factor enters the rate, not the potential the threshold is quoted against. The dispatcher offers that fitted efficiency as an option, while the entry point itself treats $\epsilon$ as an input.
+- $\dot{M}_\mathrm{EL}$ is the mass-loss rate (kg s$^{-1}$).
+- $\epsilon$ (`epsilon`) is the escape efficiency, the fraction of intercepted XUV power converted into work against gravity (dimensionless).
+- $R^3$ is the radius term selected below (m$^3$).
+- $F_\mathrm{XUV}$ (`Fxuv`) is the XUV flux received at the planet's orbit (W m$^{-2}$). In coupled runs it comes from the stellar model [MORS](https://proteus-framework.org/MORS).
+- $G$ is the gravitational constant, and $M_\mathrm{p}$ (`Mp`) is the planetary mass (kg).
+- $K_\mathrm{tide}$ is the tidal correction of Eq. (2) (dimensionless).
 
-Two radii enter the problem. $R_\mathrm{p}$ is the planetary (interior) radius. $R_\mathrm{XUV}$ is the radius at which the atmosphere becomes optically thick to XUV photons. In PROTEUS it is recomputed at each time step from the atmospheric structure at the pressure set by `escape.zephyrus.Pxuv` (default $5 \times 10^{-5}$ bar). The dispatcher takes it instead at its photospheric working level, 20 mbar by default, the photosphere-type level of Baumeister et al. (2023)[^cite-baumeister2023]. Either level is a bookkeeping radius for the intercepting area: the XUV heating is actually deposited, and the wind launched, at the far lower pressure (of order a nanobar) where the gas first reaches unit optical depth to ionising photons (Lopez 2017[^cite-lopez2017]), and the [escape-regime dispatcher](regimes.md) locates that launching level on the profile when it needs it.
+## Escape efficiency
+
+Canonical efficiencies for rocky planets lie between 0.1 and 0.3. The dispatcher's settings accept any $\epsilon \in (0, 1]$ and reject values outside it, while `EL_escape` evaluates the formula for whatever efficiency it is given. Hydrodynamic simulations find that for strongly bound planets the effective efficiency collapses far below the canonical band, reaching of order $10^{-2}$ above a threshold gravitational potential near $\log_{10}(G M_\mathrm{p} / R_\mathrm{p}) \approx 12.9$ to $13.2$ in cgs units (Caldiroli et al. 2022[^cite-caldiroli2022]). This threshold is on the untidal potential, as is the one of Salz et al. (2016)[^cite-salz2016]. `diagnostics['potential_screens']` of the dispatcher uses the same convention.
+
+The efficiency that Caldiroli et al. fit to their simulations is different: it takes the tidally reduced potential $K_\mathrm{tide}\, G M_\mathrm{p} / R_\mathrm{p}$. The dispatcher uses this fit under `efficiency_mode = 'caldiroli'` and converts it to its own radius term ([the energy-limited rate](regimes/wind.md#the-energy-limited-rate)). `EL_escape` takes $\epsilon$ as an input.
 
 ## Radius scaling
 
-The cubic radius term in Eq. (1) is selected at runtime by the `scaling` argument of `EL_escape`:
+Two radii enter the problem. $R_\mathrm{p}$ (`Rp`, in m) is the planetary (interior) radius. $R_\mathrm{XUV}$ (`Rxuv`, in m) is the effective radius for the area that intercepts XUV light. The two schemes read it from the atmosphere profile at different pressures.
+
+- The dispatcher, which [PROTEUS](proteus.md) runs by default, uses its photospheric working level. The setting `P_photo` gives the pressure, 2000 Pa (20 mbar) by default, after Baumeister et al. (2023)[^cite-baumeister2023].
+- The `"el"` scheme of PROTEUS, which calls `EL_escape`, uses the pressure `escape.zephyrus.Pxuv` (default $5 \times 10^{-5}$ bar) at each time step.
+
+The dispatcher measures the escape energy from $R_\mathrm{p}$. The PROTEUS `"el"` scheme uses $R_\mathrm{XUV}$ for the escape energy and the tidal correction. The dispatcher locates the [wind base](regimes/wind.md#the-wind-base) separately. The gas typically reaches unit optical depth to ionising photons at a much lower pressure, of order a nanobar (Lopez 2017[^cite-lopez2017]).
+
+The `scaling` argument of `EL_escape` selects the cubic radius term in Eq. (1). Any value other than 2 or 3 raises a `ValueError`. The dispatcher has no such setting and always uses the form of `scaling=2`.
 
 | `scaling` | $R^3$ | Description |
 |---|---|---|
@@ -33,15 +49,27 @@ with the periapsis Hill radius
 
 $$R_\mathrm{Hill} = a\,(1-e)\,\left(\frac{M_\mathrm{p}}{3\,M_\star}\right)^{1/3} \tag{3}$$
 
-where $a$ is the semi-major axis, $e$ the orbital eccentricity, and $M_\star$ the stellar mass. The radius $R$ in $\xi$ is the one that appears linearly in the $R^3$ term of Eq. (1): $R_\mathrm{p}$ for `scaling=2` (the convention of Erkaev et al. 2007, whose own $\xi$ is the Roche-lobe distance over the planetary radius) and $R_\mathrm{XUV}$ for `scaling=3`, where the XUV radius is the only radius in the problem.
+where $a$ (`a`) is the semi-major axis (m), $e$ (`e`) the orbital eccentricity, and $M_\star$ (`Ms`) the stellar mass (kg). Convert astronomical units and solar masses first: a value in the wrong unit raises no error if it makes the Hill radius too large. The radius $R$ in $\xi$ is the one that appears linearly in the $R^3$ term of Eq. (1): $R_\mathrm{p}$ for `scaling=2` (the convention of Erkaev et al. 2007, whose own $\xi$ is the Roche-lobe distance over the planetary radius) and $R_\mathrm{XUV}$ for `scaling=3`, where the XUV radius is the only radius in the problem.
 
-Factoring the numerator gives $K_\mathrm{tide} = (\xi - 1)^2\,(2\xi + 1) / (2\xi^3)$, non-negative for every $\xi > 0$ with a double root at $\xi = 1$. In the physical regime $\xi > 1$ it lies in $(0, 1)$, rising toward 1 for $\xi \gg 1$ (the escape level deep inside the Hill sphere) and falling toward 0 as the atmosphere expands toward the Roche lobe at $\xi = 1$. Because the rate divides by $K_\mathrm{tide}$, the tidal correction enhances escape and diverges at the Roche lobe, so the tidally corrected rate is defined only for $\xi > 1$: `EL_escape` raises a `ValueError` for $\xi \le 1$, where the atmosphere reaches the Roche lobe and the energy-limited approximation no longer applies. When `tidal_contribution` is `False`, $K_\mathrm{tide} = 1$. The [dispatcher](regimes.md) handles the $\xi \le 1$ geometry itself, as the `roche_overflow` label.
+Factoring the numerator gives $K_\mathrm{tide} = (\xi - 1)^2\,(2\xi + 1) / (2\xi^3)$, non-negative for every $\xi > 0$ with a double root at $\xi = 1$. In the physical regime $\xi > 1$ it lies in $(0, 1)$, rising toward 1 for $\xi \gg 1$ (the escape level deep inside the Hill sphere) and falling toward 0 as the atmosphere expands toward the Roche lobe at $\xi = 1$. Because the rate divides by $K_\mathrm{tide}$, tides enhance escape, and the rate diverges as $\xi$ falls to 1.
+
+The two entry points treat $\xi \le 1$ differently:
+
+- `EL_escape` raises a `ValueError`, because the energy-limited approximation no longer applies there. When `tidal_contribution` is `False`, $K_\mathrm{tide} = 1$ and $\xi$ is not checked.
+- The [dispatcher](regimes.md) sets $K_\mathrm{tide}=1$ in the energy-limited rate and labels the state `roche_overflow`. It raises `k_tide_undefined` only when the tidal correction is on (`tidal = True`, the default).
 
 ## When the prescription applies
 
-The EL form is appropriate in the high-irradiation, collisional-wind regime that dominates the loss during roughly the first $10^6$ to $10^8$ years of a close-in planet's evolution (Watson et al. 1981[^cite-watson1981]; Lammer et al. 2003[^cite-lammer2003]). Outside it, at lower XUV flux or for a less extended atmosphere, particle-by-particle (nonthermal and Jeans) escape becomes comparable or dominant and the bulk EL prescription no longer applies. The [dispatcher](regimes.md) classifies each state before choosing a rate. When using `EL_escape` alone, verify that the XUV-driven loss genuinely dominates (for scale, present-day nonthermal rates for an Earth-mass planet are of order $10^4$ to $10^5$ kg s$^{-1}$, Kislyakova et al. 2014[^cite-kislyakova2014]).
+The EL form is appropriate in the high-irradiation, collisional-wind regime that dominates the loss during roughly the first $10^6$ to $10^8$ years of a close-in planet's evolution (Watson et al. 1981[^cite-watson1981]; Lammer et al. 2003[^cite-lammer2003]). Other processes set the rate outside it:
 
-Bulk removal is the second assumption. When the escaping particle flux drops below the critical value needed to drag a heavy species along, the outflow fractionates: hydrogen escapes preferentially and the residual atmosphere is enriched in heavy species (Wordsworth et al. 2018[^cite-wordsworth2018]; Cherubim et al. 2024[^cite-cherubim2024]). For scale, the critical flux for water in a hydrogen background is about $1.9 \times 10^{5}$ kg s$^{-1}$ (Yoshida et al. 2022[^cite-yoshida2022]). `EL_escape` removes everything in bulk, and the [fractionation](fractionation.md) page describes the closure that resolves the partition when the regime framework confirms a wind.
+- **Low XUV flux or a compact atmosphere.** Particle-by-particle (nonthermal and Jeans) escape becomes comparable or dominant.
+- **High XUV flux.** The gas radiates the energy away when it recombines, and the [recombination limit](regimes/wind.md#the-recombination-limited-rate) lies below the EL rate.
+- **A shallow gravity well.** The star does not supply enough ionising photons, and the [photon limit](regimes/wind.md#the-photon-limited-rate) lies below the EL rate.
+- **A loosely bound atmosphere or a very close orbit.** [Boil-off](regimes/boiloff.md) or the [flow to the star](regimes/roche.md) can be faster than the XUV wind.
+
+The [dispatcher](regimes.md) tests these conditions before it chooses a rate. `EL_escape` does not, so check first that the XUV-driven loss dominates. For scale, simulations of the Kepler-11 super-Earths give nonthermal loss of ionised hydrogen of about $1 \times 10^4$ to $7 \times 10^4$ kg s$^{-1}$, a few percent of the thermal loss (Kislyakova et al. 2014[^cite-kislyakova2014]).
+
+`EL_escape` also assumes that the gas leaves in bulk: it returns one total rate and no rate per species. When the escaping particle flux drops below the critical value needed to drag a heavy species along, the outflow fractionates: hydrogen escapes preferentially and the residual atmosphere is enriched in heavy species (Wordsworth et al. 2018[^cite-wordsworth2018]; Cherubim et al. 2024[^cite-cherubim2024]). For scale, the critical mass-loss rate for water in a hydrogen background is about $1.9 \times 10^{5}$ kg s$^{-1}$ (Yoshida et al. 2022[^cite-yoshida2022]). When the dispatcher confirms a wind, it splits the rate over the elements with the closure of the [fractionation](fractionation.md) page.
 
 [^cite-watson1981]: A. J. Watson, T. M. Donahue, J. C. G. Walker, *[The dynamics of a rapidly escaping atmosphere: Applications to the evolution of Earth and Venus](https://doi.org/10.1016/0019-1035(81)90101-9)*, Icarus, 48, 150-166, 1981. [SciX](https://scixplorer.org/abs/1981Icar...48..150W/abstract).
 

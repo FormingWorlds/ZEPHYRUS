@@ -7,7 +7,7 @@
     </a>
 </h1>
 
-ZEPHYRUS is the atmospheric escape module of <b>PROTEUS</b> (/ˈproʊtiəs, PROH-tee-əs), a modular Python framework that simulates the coupled evolution of the atmospheres and interiors of rocky planets and exoplanets. A schematic of PROTEUS components and corresponding modules can be found below. Its coupling to ZEPHYRUS is explained [here](Explanations/proteus.md).
+ZEPHYRUS is the atmospheric escape module of <b>PROTEUS</b> (/ˈproʊtiəs/, PROH-tee-uhs), a modular Python framework that simulates the coupled evolution of the atmospheres and interiors of rocky planets and exoplanets. See [ZEPHYRUS in PROTEUS](Explanations/proteus.md) for how the two codes couple. The schematic below shows the PROTEUS components and their modules.
 <br>
 <br>
 Click any module in the diagram to open its documentation, or navigate to it from the sidebar.

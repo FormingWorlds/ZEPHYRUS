@@ -5,7 +5,7 @@
 [![Integration Tests](https://img.shields.io/github/actions/workflow/status/FormingWorlds/ZEPHYRUS/nightly.yml?branch=main&label=Integration%20Tests&color=brightgreen)](https://github.com/FormingWorlds/ZEPHYRUS/actions/workflows/nightly.yml)
 [![tests](https://img.shields.io/endpoint?url=https://proteus-framework.org/ZEPHYRUS/badges/tests-total.json)](https://proteus-framework.org/testing)
 
-Tests verify that the code does what was written; physical correctness is judged by data, not by tests. The suite catches regressions in the energy-limited mass-loss formula, the tidal correction, the radius-scaling selection, and the MORS stellar-flux coupling, but it cannot certify that those formulae match nature. That judgement belongs to the validation runs and the published comparisons the model is built on.
+The suite catches changes of existing behaviour. It also compares the code with analytical limits and published results (see [Reference-pinned validation](#reference-pinned-validation)). A passing test shows that the code agrees with its reference, not that the reference describes every real planet.
 
 This page describes the suite as a whole and how to run it.
 
@@ -29,7 +29,7 @@ Every test in the suite carries a tier marker, applied at module level (`pytestm
 |---|---|---|---|
 | `unit` | Python logic: the closed-form mass-loss rate, the tidal factor, the radius-scaling branches, the MORS-flux hand-off with the stellar lookup mocked. No real MORS download. | < 100 ms | PR + nightly |
 | `smoke` | Real dependency on a minimal input. | < 30 s | PR + nightly |
-| `integration` | The real MORS-coupled escape: downloads the stellar-evolution tracks and drives the escape formula end to end. | minutes | Nightly only |
+| `integration` | The real MORS-coupled escape: downloads the stellar-evolution tracks and runs the escape formula on them. | minutes | Nightly only |
 | `slow` | Long parameter sweeps and convergence studies. | up to an hour | Nightly only |
 | `skip` | Placeholder, deliberately disabled. | n/a | Never |
 
@@ -50,7 +50,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 | `integration` | 300 s |
 | `slow` | 3600 s |
 
-The timeout is a defensive ceiling, not a target. A unit test that takes 25 s of wall time has either picked the wrong tier or has a leak somewhere; the ceiling catches future regressions that introduce a hang. Per-function markers (for example `@pytest.mark.parametrize`) are additive and do not replace the module-level marker.
+The timeout is a defensive ceiling, not a target. A unit test that takes 25 s of wall time has either picked the wrong tier or has a leak somewhere; the ceiling catches future regressions that introduce a hang. Per-function markers such as `@pytest.mark.parametrize` add to the module-level marker and do not replace it. For this reason, a test in such a file cannot carry a second tier marker or `@pytest.mark.skip`. Put a test of another tier in a separate file.
 
 ## Physics-invariant tiering
 
@@ -61,11 +61,14 @@ Every physics source (the fourteen modules listed in `PHYSICS_SOURCES` of `tools
 - **Monotonicity or symmetry**: the rate is linear in the XUV flux at fixed geometry; it scales as `1 / Mp`; it is larger with the tidal correction than without (`K_tide < 1`) for a close-in orbit; it is zero when the flux is zero.
 - **Pinned numeric value with a discrimination guard**: a closed-form value pinned via `pytest.approx`, plus explicit assertions that a wrong exponent, a wrong scaling branch, a sign flip, or a unit slip would each differ from the correct value by more than the tolerance.
 
-For the collision law the same families read: for Kegerreis et al. (2020)[^cite-kegerreis2020], the loss fraction is bounded in `[0, 1]` and capped at 1 for total erosion, vanishes at grazing incidence and at zero contact speed, never decreases with contact speed, and its closed-form pins carry guards against the wrong mass-ratio denominator, wrong exponents, and a wrong gravitational constant; for Roche et al. (2026)[^cite-roche2026], the loss fraction is bounded in `[0, 1]`, $X_\mathrm{FF}$ at $b = 1$ equals $X_\mathrm{FF,zero}$ (0 when $\psi_1 + \psi_3 \le 0$), zero-energy far-field loss is recorded in `diagnostics['X_FF_zero_energy']` and flagged when non-zero, near-field loss $X_\mathrm{NF}$ is held at its $v_\mathrm{esc}$ value below $v_\mathrm{esc}$, and the loss fraction is non-decreasing with contact speed within the stability box.
+The two giant-impact laws in `collision.py` have their own checks. The impact parameter $b$ is 0 for a head-on and 1 for a grazing impact, and $v_\mathrm{esc}$ is the mutual escape speed of the two bodies.
+
+- **Kegerreis et al. (2020)[^cite-kegerreis2020]**: the loss fraction stays in `[0, 1]` and is 1 for total erosion. It is zero at grazing impact and at zero contact speed, and never decreases with contact speed. The pinned values would fail for a wrong mass-ratio denominator, wrong exponents or a wrong gravitational constant.
+- **Roche et al. (2026)[^cite-roche2026]**: the law splits the loss into a near-field part $X_\mathrm{NF}$ (close to the impact site) and a far-field part $X_\mathrm{FF}$. The loss fraction stays in `[0, 1]` and never decreases with contact speed inside the parameter range where the code evaluates the fit. Below $v_\mathrm{esc}$, $X_\mathrm{NF}$ keeps its value at $v_\mathrm{esc}$. At $b = 1$, $X_\mathrm{FF}$ equals its value at zero impact energy, $X_\mathrm{FF,zero}$. This value is 0 when the sum of the fit terms $\psi_1 + \psi_3$ is at or below 0. The code records it in `diagnostics['X_FF_zero_energy']` and flags it when it is above 0.
 
 Tests that meet one or more of these are tagged `@pytest.mark.physics_invariant`. The marker is per-function, not module-level: an error-contract test (an unsupported `scaling` raising `ValueError`) does not carry it.
 
-The physics sources in ZEPHYRUS are `atomic_data.py`, `boiloff.py`, `collision.py`, `diagnostics.py`, `diffusion.py`, `dispatcher.py`, `energy.py`, `fractionation.py`, `hydrodynamic.py`, `hydrostatic.py`, `knudsen.py`, `nozzle.py`, `profiles.py`, and `thermostat.py`. The utility sources (`__init__.py`, `composition.py`, `constants.py`, `escape.py`, which re-exports `EL_escape` from `hydrodynamic.py`, and `planets_parameters.py`) are exempt from the invariant requirement but remain subject to the anti-happy-path rules.
+The physics sources in ZEPHYRUS are `atomic_data.py`, `boiloff.py`, `collision.py`, `diagnostics.py`, `diffusion.py`, `dispatcher.py`, `energy.py`, `fractionation.py`, `hydrodynamic.py`, `hydrostatic.py`, `knudsen.py`, `nozzle.py`, `profiles.py`, and `thermostat.py`. The utility sources (`__init__.py`, `composition.py`, `constants.py`, `escape.py`, which re-exports `EL_escape` from `hydrodynamic.py`, and `planets_parameters.py`) and the plotting module `plot.py` do not need `physics_invariant` or `reference_pinned` tests. Their tests must still pass the test-quality linter.
 
 ## Reference-pinned validation
 
@@ -115,7 +118,7 @@ Each source module with executable content has a same-named companion in `tests/
 Cross-cutting and companion tests are the documented exception, not the rule:
 
 - `tests/test_mors_coupling.py`: the MORS-to-escape flux hand-off with the stellar lookup mocked, so the coupling recipe runs in the fast unit tier without a download.
-- `tests/test_earth.py`: an Earth-analogue regression that spans the real MORS lookup and the escape formula end to end. It carries the `integration` tier because it downloads the stellar-evolution tracks.
+- `tests/test_earth.py`: an Earth-analogue regression that runs the real MORS lookup and the escape formula together. It carries the `integration` tier because it downloads the stellar-evolution tracks.
 - `tests/test_escape_properties.py`: the Hypothesis-driven property sweeps for `escape.py`, kept in their own module so the `pytest.importorskip('hypothesis')` skip applies only to these tests and the closed-form pins in `tests/test_escape.py` still run when the develop-extra dependency is absent.
 - `tests/test_collision_properties.py`: the same pattern for `collision.py`: boundedness, speed monotonicity, angle monotonicity at equal densities, and the exact reduction of the interacting mass to the interacting volume.
 - `tests/test_fractionation_ensembles.py`: randomised ensembles of the fractionation closure, in the smoke tier because they take seconds rather than milliseconds.
@@ -123,7 +126,7 @@ Cross-cutting and companion tests are the documented exception, not the rule:
 - `tests/test_tutorial_track.py`: the tutorial step that needs the real stellar tracks, in the integration tier.
 - `tests/test_nightly_workflow.py`: the data cache steps of `.github/workflows/nightly.yml`.
 
-`__init__.py` holds only the package version string and has no dedicated test file.
+`__init__.py` sets the package version and re-exports `collision`, `dispatcher`, `escape`, `dispatch`, `DispatchSettings`, `EscapeInputs` and `EscapeResult`. It has no test file of its own.
 
 ## AST test-quality linter
 
@@ -134,15 +137,15 @@ Cross-cutting and companion tests are the documented exception, not the rule:
 | `missing_module_pytestmark` | Test file with no module-level `pytestmark` (a tier marker is required). |
 | `missing_docstring` | Test function with no docstring. |
 | `single_assert` | Function with exactly one assertion (a single assert is rarely enough to discriminate the correct formula from plausible wrong ones). |
-| `no_assertions` | Function with zero assertions (only valid for a test that exercises an exception path with `pytest.raises`). |
+| `no_assertions` | Function with zero assertions. The linter counts `pytest.raises`, `pytest.warns`, `pytest.deprecated_call`, `pytest.fail`, `mock.assert_*` calls and `np.testing.assert_*` as one assertion each, and `match=` as one more. A test with only a bare `pytest.raises` block therefore breaks `single_assert`. |
 | `weak_assert_*` | Standalone `assert result is not None`, `assert result > 0`, `assert len(result) > 0`, or `assert isinstance(...)` as the sole meaningful check. A weak assertion alongside a strong primary one (the sign guard in a discrimination pattern, for example) is not flagged. |
 | `float_eq_literal` | `==` adjacent to a non-zero float literal in a test body (use `pytest.approx`). |
-| `missing_importorskip` | An optional dependency (`hypothesis`) imported at module top without a preceding `pytest.importorskip('<name>')`. The PR image uses `pip install --no-deps`; without `importorskip`, collection fails. |
+| `missing_importorskip` | An optional dependency (`hypothesis`) imported at module top without a preceding `pytest.importorskip('<name>')`. Without `importorskip`, test collection fails where the `develop` extra is not installed. |
 
-The linter runs in two blocking modes:
+The linter has two main modes:
 
 - `python tools/check_test_quality.py --baseline` walks the suite and writes the per-rule violation counts to `tools/test_quality_baseline.json`. This is the floor. Regenerate it only after a deliberate reduction in violations.
-- `python tools/check_test_quality.py --check` (CI mode) walks the suite, compares the current counts to the baseline, and exits non-zero if any rule's count exceeds the baseline.
+- `python tools/check_test_quality.py --check` (CI mode) walks the suite and compares the counts with the baseline. It exits non-zero if the count of any rule, or the total, exceeds the baseline. It also fails if a `docs/Validation/` page names a `tests/test_*.py::test_*` function that does not exist.
 
 The baseline ratchets one way. Override with `ZEPHYRUS_TEST_QUALITY_ALLOW_REGRESS=1` only when a new rule was added that surfaces pre-existing violations.
 
@@ -152,6 +155,14 @@ Two advisory modes report gaps without failing CI:
 - `python tools/check_test_quality.py --physics-invariant-status`: lists physics-source tests that assert no invariant and are not tagged `@pytest.mark.physics_invariant`.
 
 ## Local commands
+
+Install the test and linter tools first:
+
+```console
+pip install -e '.[develop]'
+```
+
+Then run the tiers you need:
 
 ```console
 pytest -m unit                              # fast unit tests
@@ -179,7 +190,7 @@ pytest --cov=zephyrus --cov-report=html -m "not skip"   # htmlcov/
 Lint and structure:
 
 ```console
-bash tools/validate_test_structure.sh         # module-level marker validator
+bash tools/validate_test_structure.sh         # one tier or skip marker per test
 python tools/check_test_quality.py --check     # AST linter against baseline
 python tools/check_test_quality.py --reference-pinned-status
 python tools/check_test_quality.py --physics-invariant-status
@@ -214,12 +225,13 @@ The example script is tested another way. The dispatcher tutorial includes each 
 
 `.github/workflows/tests.yaml` runs on every push and pull request to `main`, and on manual `workflow_dispatch`. Draft PRs run only `ubuntu-latest` with Python 3.12; non-draft events run the full matrix (`ubuntu-latest`, `macos-latest` x Python 3.12). The step sequence:
 
-1. **Validate test structure** (`bash tools/validate_test_structure.sh`): rejects any test file without a module-level `pytestmark`.
+1. **Validate test structure** (`bash tools/validate_test_structure.sh`): rejects a test without a tier or `skip` marker (on the function, class or module), with more than one tier marker, or with both a tier marker and `skip`.
 2. **Run test-quality lint** (`python tools/check_test_quality.py --check`): blocking; rejects regression against `tools/test_quality_baseline.json`.
-3. **Pre-flight fail_under ratchet check**: rejects any PR that drops `[tool.coverage.report].fail_under` below `min(base, 90.0)`.
-4. **Run unit + smoke tests**: `pytest -m "(unit or smoke) and not skip" --cov=zephyrus --cov-fail-under=${FAST_FAIL_UNDER}`, where `FAST_FAIL_UNDER` is read live from `[tool.zephyrus.coverage_fast].fail_under`.
+3. **Check agent instruction files** (`python tools/agents/check_agents_md.py`): checks `AGENTS.md`, `tests/AGENTS.md` and their `CLAUDE.md` files, which hold instructions for coding agents.
+4. **Pre-flight fail_under ratchet check**: rejects any PR that drops `[tool.coverage.report].fail_under` below `min(base, 90.0)`.
+5. **Run unit + smoke tests**: `pytest -m "(unit or smoke) and not skip" --cov=zephyrus --cov-fail-under=${FAST_FAIL_UNDER}`, where `FAST_FAIL_UNDER` is read live from `[tool.zephyrus.coverage_fast].fail_under`.
 
-Steps 1 to 3 are gated to `ubuntu-latest, python 3.12` to avoid redundant runs; step 4 runs across the full matrix.
+Steps 1 to 4 run only on `ubuntu-latest` with Python 3.12, to avoid repeated runs. Step 5 runs on the full matrix.
 
 Nightly (`.github/workflows/nightly.yml`) runs the full suite, uploads coverage to Codecov, and enforces `--cov-fail-under=90`.
 

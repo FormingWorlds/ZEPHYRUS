@@ -12,7 +12,9 @@ the ratio of a particle's gravitational binding energy to its thermal energy, ev
 
 The level matters. The threshold below is calibrated at the photosphere. In a coupled run $R_\mathrm{p}$ is the interior radius, which on an inflated envelope sits well below the photosphere, and a parameter built there would end boil-off while the wind is still running.
 
-The mean mass differs from the source. Fossati et al. write their parameter with the atomic hydrogen mass in place of $\mu_\mathrm{ph}$, so their $\Lambda$ and this one differ by the factor $\mu_\mathrm{ph} / m_\mathrm{H}$, and their numbers cannot be compared with these without that conversion. The composition mean mass makes the threshold one number for every composition. For isothermal gas at $T_\mathrm{eq}$, $\Lambda = 2 R_\mathrm{B}' / R_\mathrm{ph}$ identically, where $R_\mathrm{B}' = G M_\mathrm{p} \mu_\mathrm{ph} / (2 k_\mathrm{B} T_\mathrm{eq})$ is the Bondi radius at that temperature. Owen & Wu (2016)[^cite-owenwu2016] find that boil-off ends when the photosphere sits at a tenth of the Bondi radius, which is therefore $\Lambda = 20$ whatever the composition. That threshold $\Lambda_\mathrm{c}$ (`lambda_crit`) is the default, and the literature spread of 15 to 35 is reported as its band. Its calibration on hydrogen-rich envelopes is an assumption, which the [limitations page](../limitations.md) states.
+The mean mass differs from the source. Fossati et al. write their parameter with the mass $m_\mathrm{H}$ of the hydrogen atom in place of $\mu_\mathrm{ph}$. Multiply their values by $\mu_\mathrm{ph} / m_\mathrm{H}$ before you compare them with Eq. (1).
+
+With $\mu_\mathrm{ph}$ the threshold $\Lambda_\mathrm{c}$ is one number for every composition. For isothermal gas at $T_\mathrm{eq}$, $\Lambda = 2 R_\mathrm{B}' / R_\mathrm{ph}$ identically, where $R_\mathrm{B}' = G M_\mathrm{p} \mu_\mathrm{ph} / (2 k_\mathrm{B} T_\mathrm{eq})$ is the Bondi radius at that temperature. Owen & Wu (2016)[^cite-owenwu2016] find that boil-off ends when the photosphere sits at a tenth of the Bondi radius, which is therefore $\Lambda = 20$ whatever the composition. The setting `lambda_crit` holds $\Lambda_\mathrm{c}$ and is 20 by default. The diagnostics report the literature spread of 15 to 35 as its band. The value is calibrated on hydrogen-rich envelopes, and its use for other gases is an assumption ([limitations](../limitations.md)).
 
 ## The bolometric wind
 
@@ -26,7 +28,9 @@ The rate is the closed-form transonic Parker wind of Owen & Wu (2016)[^cite-owen
 
 $$\dot{M}_\mathrm{P} \;=\; \frac{4\pi\,G\,M_\mathrm{p}\,\mathcal{M}}{\kappa\,c_\mathrm{B}}, \qquad \mathcal{M} = \sqrt{-W_0\!\left(-x^{-4}\,e^{\,3 - 4/x}\right)}, \qquad x = \frac{R_\mathrm{ph}}{R_\mathrm{B}} \tag{3}$$
 
-where $\mathcal{M}$ is the Mach number at the launch level and $W_0$ the principal branch of the Lambert function. The rate is $4\pi R_\mathrm{ph}^2 \rho u$ at a launch level of unit optical depth, where the pressure is $g/\kappa$, which is why it scales as $1/\kappa$. In a coupled run $\kappa$ should be the mean opacity the atmosphere model finds at the photospheric level. The exact form is used rather than their small-$x$ approximation, which absorbs an order-unity prefactor.
+where $\mathcal{M}$ is the Mach number at the launch level and $W_0$ the principal branch of the Lambert function. The code uses this exact form and not the approximation of Owen & Wu for small $x$, which absorbs an order-unity prefactor.
+
+The rate scales as $1/\kappa$, with $\kappa$ the opacity (m² kg⁻¹). It is the mass flux through the launch sphere, $4\pi R_\mathrm{ph}^2\, \rho\, \mathcal{M}\, c_\mathrm{B}$, with $\rho$ the gas density there. Eq. (3) takes the launch level at unit optical depth, where the pressure is the local gravity over the opacity, $G M_\mathrm{p} / (R_\mathrm{ph}^2\, \kappa)$, so a larger $\kappa$ gives a thinner gas. In a coupled run $\kappa$ should be the mean opacity the atmosphere model finds at the photospheric level.
 
 At $x = 1$ the launch level is sonic and $\mathcal{M} = 1$. A launch level outside the Bondi radius is clamped to $x = 1$ and flagged `bondi_inflated`. For small $x$ the Mach number, and with it the rate, falls exponentially, which is the physical end of boil-off.
 
@@ -44,7 +48,7 @@ Against the Parker rate the cap is
 
 $$\frac{\dot{M}_\mathrm{B}}{\dot{M}_\mathrm{P}} = \tau_\mathrm{ph}\, \frac{T_\mathrm{B}}{T_\mathrm{ph}}\, \exp\!\left(\frac{1}{2} - \frac{\mathcal{M}^2}{2}\right), \qquad \tau_\mathrm{ph} = \frac{\kappa P_\mathrm{ph} R_\mathrm{ph}^2}{G M_\mathrm{p}}$$
 
-with $\tau_\mathrm{ph}$ the plane-parallel optical depth of the launch level to the supplied opacity. The cap therefore binds only on a launch level optically thin to that opacity, below an optical depth of about 0.6 on a level at the wind temperature. `tau_launch` and `binding_cap` in `diagnostics['bolometric']` say which case a state is in.
+with $\tau_\mathrm{ph}$ the plane-parallel optical depth of the launch level to the supplied opacity. The Bondi cap reduces the Parker rate when the ratio is below 1. The transition depends on optical depth, temperature and Mach number. For $T_\mathrm{ph}=T_\mathrm{B}$ and small $\mathcal{M}$, it occurs near $\tau_\mathrm{ph}=e^{-1/2}\simeq 0.6$. `tau_launch` and `binding_cap` in `diagnostics['bolometric']` say which case a state is in.
 
 ## After boil-off
 
@@ -57,7 +61,7 @@ with the tidal factor $K$ of [Eq. (2) of the overview](../regimes.md#tidal-geome
 The candidate is reported in `diagnostics['bolometric']` on every call, and `binding_cap` there names the term that sets it. Whether the residual competes for the rate is the `residual_mode` setting:
 
 - `'off'` (default): it is reported and does not compete.
-- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`. Where the [energy limit](energy_limit.md) lowers its rate, the result also carries `energy_limited`.
+- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`. Where $\dot{M}_\mathrm{E}$ sets its rate the result also carries `luminosity_capped`, and where the [energy limit](energy_limit.md) does, `energy_limited`.
 
 `residual_mode` in the same diagnostics group gives the setting, and `competes` says whether the candidate took part in the comparison.
 
@@ -68,9 +72,11 @@ Whether a bolometric wind persists after contraction is disputed, and the defaul
 - Gupta & Schlichting (2019)[^cite-gupta2019] find that a bolometric wind fed by the cooling interior, core-powered mass loss, persists for gigayears, at the smaller of the Bondi-limited rate and the cooling-luminosity rate of Eq. (5).
 - Tang et al. (2024)[^cite-tang2024] find that once boil-off is initialised self-consistently, the same wind removes at most 0.1% of the envelope over gigayears. They attribute the persistent rate to coupling the wind to the core luminosity, to a missing energy-loss term in the wind, and to initial conditions set before boil-off.
 
-Here the dispute matters only in a narrow range past the threshold, where the closed-form rate of Eq. (3) has not yet shut off ([measured below](#measured-behaviour)). The default follows Tang et al.: it reports the residual and does not dispatch it. The boil-off criterion is then a jump in the dispatched rate wherever the bolometric rate is still the larger one at the threshold, and continuous where the XUV wind has already overtaken it. A run that wants the rate continuous sets `residual_mode = 'luminosity_capped'`, and the two settings differ by the candidate rate that the diagnostics print either way.
+Here the dispute matters only in a narrow range past the threshold, where the closed-form rate of Eq. (3) has not yet shut off ([measured below](#measured-behaviour)). Following Tang et al., the default mode reports the residual and excludes it from the rate comparison. The rate drops at the threshold if the bolometric wind exceeds every candidate that remains. A faster L1 transfer can hide the transition.
 
-The termination timescale of Tang et al. (their Eq. (8)) is computed on the closed-form wind $\min(\dot{M}_\mathrm{P}, \dot{M}_\mathrm{B})$, before the luminosity cap and the energy limit, since that cap and their cooling time are set by the same luminosity. It is reported beside the rate and never used as a criterion, so whichever setting is in force, the reader can see how long the wind would survive under their criterion.
+With `residual_mode = 'luminosity_capped'` the residual competes up to the cap of Eq. (5). If the cap binds, the dispatcher takes the largest of the capped rate and the other admitted rates. The settings differ only where the residual wins.
+
+**When boil-off ends according to Tang et al.** Their Eq. (8) ends boil-off once the time to lose the envelope reaches the time to cool it. `diagnostics['tang_timescale']` reports both times (`t_mdot_s`, `t_cool_s`) and the verdict `terminated` when the total mass in `reservoirs` and the wind rate are positive. Otherwise it holds only `evaluated: False`. The loss time uses the closed-form wind $\min(\dot{M}_\mathrm{P}, \dot{M}_\mathrm{B})$, before the luminosity cap and the energy limit, because that cap and the cooling time follow from the same luminosity. The dispatcher never uses the verdict as a criterion.
 
 ## The energy limit
 
@@ -82,14 +88,14 @@ The bolometric candidate is this rate or the [energy limit](energy_limit.md), wh
 
 ## Competition with the XUV wind
 
-While $\Lambda < \Lambda_\mathrm{c}$, the [hydrodynamic wind](wind.md) competes with the bolometric wind and the larger rate is dispatched with its own label. Owen & Schlichting (2024)[^cite-owen2024] give the mass loss to photoevaporation when XUV photons are absorbed inside the Bondi radius and drive the stronger outflow, and to the bolometric wind otherwise. The dispatcher applies the rate comparison and does not test where the photons are absorbed, a simplification the [limitations page](../limitations.md) states. The collisionality switch is not applied while the criterion holds, because a bolometric outflow is penetrated by XUV photons before it turns collisionless (their Eq. (7)).
+While $\Lambda < \Lambda_\mathrm{c}$, the [hydrodynamic wind](wind.md) competes with the bolometric wind and the larger rate competes with any applicable L1 transfer. The Roche screen can change the final label. Owen & Schlichting (2024)[^cite-owen2024] give the mass loss to photoevaporation when XUV photons are absorbed inside the Bondi radius and drive the stronger outflow, and to the bolometric wind otherwise. The dispatcher applies the rate comparison and does not test where the photons are absorbed, a simplification the [limitations page](../limitations.md) states. The collisionality switch is not applied while the criterion holds, because a bolometric outflow is penetrated by XUV photons before it turns collisionless (their Eq. (7)).
 
 ## Measured behaviour
 
-Numbers measured with this code, on the states named:
+Numbers measured with this code, on isothermal envelopes of 90% H$_2$ and 10% He with a requested pressure range of $10^7$ to $10^{-5}$ Pa. The profile stops early if the next level would have a Jeans parameter below 2.2. The planets have a circular orbit around a star of 1 solar mass, $\kappa = 0.01$ m² kg⁻¹, and default settings unless stated. The interior heat flux is at least 6 W m⁻², so that Eq. (5) does not bind near the threshold, and the energy limit does not bind either.
 
-- On a 3 Earth-mass hydrogen envelope at 0.1 au under $F_\mathrm{XUV} = 10$ W m⁻², the residual is set by the Parker rate of Eq. (3) almost everywhere past the threshold, since the closed form is still shutting off. It exceeds the XUV rate only while $\Lambda$ stays below about 21 to 23 (lower for a cooler envelope), by up to a factor of about 10 just past the threshold at 1000 to 1500 K, and has fallen to 3% to 7% of it at $\Lambda = 25$.
-- At the threshold itself, on a 3 Earth-mass hydrogen and helium envelope at 1000 K and 0.0775 au, the default setting makes the dispatched rate drop by a factor of 5.4 under $F_\mathrm{XUV} = 10$ W m⁻² and 543 under 0.1 W m⁻², where the XUV rate is small (3.0 and 303 with `photon_limit = False`).
+- On a 3 Earth-mass envelope at 0.1 au under $F_\mathrm{XUV} = 10$ W m⁻², the residual is set by the Parker rate of Eq. (3) almost everywhere past the threshold, since the closed form is still shutting off. It exceeds the XUV rate only while $\Lambda$ stays below about 21 to 23 (lower for a cooler envelope), by up to a factor of about 10 just past the threshold at 1000 to 1500 K, and has fallen to 3% to 7% of it at $\Lambda = 25$.
+- At the threshold itself, on a 3 Earth-mass envelope at 1000 K and 0.0775 au, the default setting makes the dispatched rate drop by a factor of 5.4 under $F_\mathrm{XUV} = 10$ W m⁻² and 543 under 0.1 W m⁻², where the XUV rate is small (3.0 and 303 with `photon_limit = False`).
 
 [^cite-fossati2017]: L. Fossati, N. V. Erkaev, H. Lammer, P. E. Cubillos, P. Odert, I. Juvan, K. G. Kislyakova, M. Lendl, D. Kubyshkina, S. J. Bauer, *[Aeronomical constraints to the minimum mass and maximum radius of hot low-mass planets](https://doi.org/10.1051/0004-6361/201629716)*, Astronomy & Astrophysics, 598, A90, 2017. [SciX](https://scixplorer.org/abs/2017A%26A...598A..90F/abstract).
 

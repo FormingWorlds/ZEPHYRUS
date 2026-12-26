@@ -2,7 +2,7 @@
 
 A giant collision removes part of the target planet's atmosphere in a single event: a shock launched by the impact accelerates atmosphere past the escape velocity, locally near the impact site and globally through ground motion. This is the second mass-loss channel of ZEPHYRUS, physically and numerically separate from the continuous escape of the [dispatcher](regimes.md): it is applied per collision rather than per time step, and its rate question ("what fraction is lost in this event") replaces the continuous channel's ("how fast is mass leaving"). A regime label, `impact`, is reserved for it, and the caller invokes the channel directly rather than through the dispatcher.
 
-ZEPHYRUS provides two scaling laws for the eroded fraction, selected with `zephyrus.collision.impact_loss(law=...)`, where `law` is `'kegerreis2020'` (thin atmospheres) or `'roche2026'` (envelopes of 1% to 20% of the planet mass). The function returns an `ImpactLossResult` dataclass with `fraction`, `flags`, and `diagnostics`. Each law is also callable directly, as `mass_loss` and `mass_loss_roche2026`.
+ZEPHYRUS provides two scaling laws for the eroded fraction through `zephyrus.collision.impact_loss(law, ...)`. The first argument, `law`, is `'kegerreis2020'` (thin atmospheres) or `'roche2026'` (envelopes of 1% to 20% of the planet mass). All other arguments are passed by keyword. Each is a single number in SI units, not an array. The function returns an `ImpactLossResult` dataclass with `law`, `fraction`, `flags`, and `diagnostics`. Each law is also callable directly, as `mass_loss` and `mass_loss_roche2026`, which return the fraction alone. The [collision API reference](../Reference/api/collision.md) lists every argument.
 
 ## The Kegerreis et al. (2020) law
 
@@ -14,11 +14,13 @@ where $X$ is the fraction of the target's atmosphere removed (capped at 1 for to
 
 $$v_\mathrm{esc} \;=\; \sqrt{\frac{2\,G\,(M_\mathrm{t} + M_\mathrm{i})}{R_\mathrm{t} + R_\mathrm{i}}} \tag{2}$$
 
-with $R_\mathrm{t}$ and $R_\mathrm{i}$ the body radii at the base of any atmosphere, and $f_M(b)$ is the fractional interacting mass of the pair (their Eq. B1), built from density-weighted spherical caps of common height $d = (R_\mathrm{t} + R_\mathrm{i})(1 - b)$:
+where $G$ is the gravitational constant, and $R_\mathrm{t}$ and $R_\mathrm{i}$ are the body radii at the base of any atmosphere. $f_M(b)$ is the fractional interacting mass of the pair (their Eq. B1), built from density-weighted spherical caps of common height $d = (R_\mathrm{t} + R_\mathrm{i})(1 - b)$:
 
 $$f_M \;=\; \frac{\rho_\mathrm{t}\, V^\mathrm{cap}_\mathrm{t} + \rho_\mathrm{i}\, V^\mathrm{cap}_\mathrm{i}}{\rho_\mathrm{t}\, V_\mathrm{t} + \rho_\mathrm{i}\, V_\mathrm{i}}, \qquad V^\mathrm{cap}_\mathrm{t,i} = \frac{\pi}{3}\, d^2 \left(3 R_\mathrm{t,i} - d\right) \tag{3}$$
 
 where $V_\mathrm{t,i}$ are the full body volumes. At equal bulk densities $f_M$ reduces to the fractional interacting volume of their Eq. B2. The common-height caps are a linearised bookkeeping: outside the fitted geometry, for a much denser and much smaller impactor near head-on, the raw $f_M$ can leave $[0, 1]$ and vary non-monotonically with $b$, so ZEPHYRUS clamps $f_M$ to $[0, 1]$. Within the fitted domain the clamp never engages.
+
+All inputs are in SI units: the speed in m s$^{-1}$, the masses in kg, the densities in kg m$^{-3}$, and the radii in m. Masses, radii, and densities must be positive and finite. $b$ must lie in $[0, 1]$, and $v_\mathrm{c}$ must be at least 0 and below the speed of light. Any other value raises `ValueError`.
 
 Three input conventions follow the paper, and the caller must honour them. The speed $v_\mathrm{c}$ is the speed at first contact, not the relative speed at infinity. The masses and radii exclude any atmosphere, with radii taken at the base of the atmosphere. The densities are bulk values of the atmosphere-free bodies.
 
@@ -28,7 +30,11 @@ The law is constrained by simulations spanning target masses of roughly 0.3 to 3
 
 ## The Roche et al. (2026) law
 
-Roche et al. (2026)[^cite-roche2026] generalise atmospheric erosion scaling to account explicitly for envelope mass fraction $f_\mathrm{atm} \equiv M_\mathrm{atm} / M_\mathrm{t}^\mathrm{tot}$. The scaling law splits atmospheric loss into near-field erosion ($X_\mathrm{NF}$, loss near the impact site) and far-field erosion ($X_\mathrm{FF}$, loss through ground motion):
+Roche et al. (2026)[^cite-roche2026] generalise atmospheric erosion scaling to account explicitly for envelope mass fraction $f_\mathrm{atm} \equiv M_\mathrm{atm} / M_\mathrm{t}^\mathrm{tot}$, the share of the atmosphere in the total target mass.
+
+In this law the argument `M_t` is the refractory target mass $M_\mathrm{t}^\mathrm{r}$: core plus mantle, without the atmosphere. The code computes the total mass $M_\mathrm{t}^\mathrm{tot} = M_\mathrm{t}^\mathrm{r} / (1 - f_\mathrm{atm})$ itself, so do not pass the total mass. `f_atm` must lie in $[0, 1)$.
+
+The scaling law splits atmospheric loss into near-field erosion ($X_\mathrm{NF}$, loss near the impact site) and far-field erosion ($X_\mathrm{FF}$, loss through ground motion):
 
 $$X_\mathrm{atm} \;=\; X_\mathrm{NF} + X_\mathrm{FF} \tag{4}$$
 
@@ -38,13 +44,22 @@ $$f_\mathrm{NF} \;=\; \frac{\zeta_4}{\left(1 + \zeta_6 \exp\!\left(\zeta_3 \left
 
 clamped to $[0, 1]$, and the far-field envelope fraction is $f_\mathrm{FF} = 1 - f_\mathrm{NF}$. Here $R_\mathrm{t}^\mathrm{r}$ and $R_\mathrm{i}^\mathrm{r}$ are the refractory (atmosphere-free) core-plus-mantle radii.
 
-Near-field loss $X_\mathrm{NF}$ is described by:
+Near-field loss $X_\mathrm{NF}$ starts from the expression
 
-$$X_\mathrm{NF} \;=\; f_\mathrm{NF} \left(\xi_1 - \xi_2\, (b + \xi_3)^2\right) \tag{6}$$
+$$\tilde{X}_\mathrm{NF} \;=\; f_\mathrm{NF} \left(\xi_1 - \xi_2\, (b + \xi_3)^2\right) \tag{6}$$
 
-with a velocity floor at $v_\mathrm{c} / v_\mathrm{esc} = 1.0$, clamped to $[\max(0, X_\mathrm{NF}(v_\mathrm{c} = v_\mathrm{esc})), f_\mathrm{NF}]$.
+whose coefficients $\xi_i$ depend on the speed ratio $v_\mathrm{c} / v_\mathrm{esc}$ through Eq. (8). The code then limits it to a range:
 
-Each coefficient vector ($\boldsymbol{\zeta}$, $\boldsymbol{\xi}$, $\boldsymbol{\psi}$) is evaluated as an empirical function combining power-law, polynomial, and logarithmic dependencies on impact parameter $b$, envelope mass fraction $f_\mathrm{atm}$, refractory target mass $M_\mathrm{t}^\mathrm{r} / M_\oplus$, and refractory impactor mass fraction $\gamma \equiv M_\mathrm{i}^\mathrm{r} / (M_\mathrm{i}^\mathrm{r} + M_\mathrm{t}^\mathrm{r})$:
+$$X_\mathrm{NF} \;=\; \min\!\left\{\max\!\left[\tilde{X}_\mathrm{NF}(v_\mathrm{c}),\; \tilde{X}_\mathrm{NF}(v_\mathrm{esc}),\; 0\right],\; f_\mathrm{NF}\right\}$$
+
+The near-field loss therefore never falls below its value at $v_\mathrm{c} = v_\mathrm{esc}$ (the velocity floor), and never exceeds the near-field share of the atmosphere.
+
+In Eq. (5), $\zeta_5$ and $\zeta_6$ are fitted constants. The other coefficients are empirical functions of the impact: $\zeta_1$ to $\zeta_4$ of Eq. (5), $\xi_1$ to $\xi_3$ of Eq. (6), and $\psi_1$ to $\psi_4$ of the far-field loss, Eq. (10). They combine power-law, polynomial, and logarithmic dependencies on these quantities:
+
+- the impact parameter $b$ and the envelope mass fraction $f_\mathrm{atm}$,
+- the refractory target mass in Earth masses, $M_\mathrm{t}^\mathrm{r} / M_\oplus$,
+- the speed ratio $v_\mathrm{c} / v_\mathrm{esc}$, with the mutual escape speed of Eq. (11),
+- the refractory impactor mass fraction $\gamma \equiv M_\mathrm{i}^\mathrm{r} / (M_\mathrm{i}^\mathrm{r} + M_\mathrm{t}^\mathrm{r})$.
 
 $$\zeta_i \;=\; q_{i1} + q_{i2}\, b + q_{i3}\, b^{q_{i4}} + q_{i5}\, f_\mathrm{atm} + q_{i6}\, f_\mathrm{atm}^2 + q_{i7}\left(\frac{M_\mathrm{t}^\mathrm{r}}{M_\oplus}\right)^{q_{i8}} \tag{7}$$
 
@@ -66,9 +81,24 @@ with $Q'_\mathrm{R}$ expressed in $\mathrm{MJ\,kg^{-1}}$. Part of the far-field 
 | 0.10 | $\gamma \ge 0.447$ | never | never | never |
 | 0.20 | never | never | never | never |
 
-Below $f_\mathrm{atm} = 0.01$ this positive zero-energy region expands. Consequently, the `'X_FF_zero_energy'` diagnostic flag can be raised for scenarios within the fitted range, as in two of the authors' reference impacts: one with $\gamma = 0.5$ at $f_\mathrm{atm} = 0.01$ on a $1\,M_\oplus$ target and one with $\gamma = 0.4$ at $f_\mathrm{atm} = 0.05$ on a $0.35\,M_\oplus$ target. ZEPHYRUS evaluates the authors' fit and reports this zero-energy far-field contribution in `diagnostics['X_FF_zero_energy']` and the `'X_FF_zero_energy'` flag. For the authors' own Moon-forming impact scenarios (Table D1 of Roche et al. 2026, evaluated with radii scaling as $M^{1/4}\,R_\oplus$), the law gives the following loss fractions at $f_\mathrm{atm} = 10^{-4}$: CA01 0.208, R12 0.310, CS12 0.467, C12 0.466, LS18a 0.613, and LS18b 0.363. For $f_\mathrm{atm}$ from $10^{-4}$ to $10^{-6}$ the law gives CA01 0.208 to 0.296 and LS18a 0.613 to 0.764. Roche et al. (2026, Sect. 4.3) estimate about 20% to 30% for the canonical impact (CA01) and about 70% to 80% for the most energetic synestia-forming scenario (Lock et al. 2018[^cite-lock2018]) for an atmosphere of 100 bar or less. The law reaches 0.70 for LS18a between $f_\mathrm{atm} = 10^{-5}$ and $10^{-6}$ (0.688, 0.764), yielding 0.613 at $10^{-4}$. For CA01 at $f_\mathrm{atm} = 10^{-4}$, the zero-energy far-field part is 0.057 of 0.208 (27.5% of the loss, 75% of the far-field part). Over the 790 fitting rows, the mean and maximum absolute misfits against simulation data are 0.0396 and 0.2224.
+Below $f_\mathrm{atm} = 0.01$ this positive zero-energy region expands. ZEPHYRUS evaluates the authors' fit and reports the zero-energy far-field loss in `diagnostics['X_FF_zero_energy']`. It raises the `'X_FF_zero_energy'` flag wherever this loss is positive, which can happen inside the fitted range. Two of the authors' reference impacts show this: one with $\gamma = 0.5$ at $f_\mathrm{atm} = 0.01$ on a $1\,M_\oplus$ target, and one with $\gamma = 0.4$ at $f_\mathrm{atm} = 0.05$ on a $0.35\,M_\oplus$ target.
 
-The equations here follow the authors' code for Fig. 3. In the paper, Roche et al. (2026) give $\zeta_3 R - \zeta_2$ in the exponent of their Eq. (6) and $M_\mathrm{t}^\mathrm{tot}$ in the mass ratio of their Eq. (10). Only the code imposes the $X_\mathrm{NF}$ floor at $v_\mathrm{c} = v_\mathrm{esc}$. The [precision of the coefficients](#coefficient-origin) also affects the predicted loss.
+For the authors' own Moon-forming impact scenarios (Table D1 of Roche et al. 2026), the law gives the loss fractions $X_\mathrm{atm}$ below. The refractory radius of a body of mass $M$ is taken as $(M / M_\oplus)^{1/4}\,R_\oplus$, with $R_\oplus$ the Earth radius (`zephyrus.planets_parameters.Re`).
+
+| Scenario | $f_\mathrm{atm} = 10^{-4}$ | $f_\mathrm{atm} = 10^{-5}$ | $f_\mathrm{atm} = 10^{-6}$ |
+|---|---|---|---|
+| CA01 | 0.208 | 0.252 | 0.296 |
+| R12 | 0.310 | 0.360 | 0.407 |
+| LS18b | 0.363 | 0.411 | 0.458 |
+| C12 | 0.466 | 0.516 | 0.565 |
+| CS12 | 0.467 | 0.554 | 0.639 |
+| LS18a | 0.613 | 0.688 | 0.764 |
+
+Roche et al. (2026, Sect. 4.3) give estimates for an atmosphere of 100 bar or less. They expect a loss of about 20% to 30% for the canonical impact (CA01). For the most energetic synestia-forming scenario (LS18a, Lock et al. 2018[^cite-lock2018]) they expect about 70% to 80%. The law reaches 0.70 for LS18a between $f_\mathrm{atm} = 10^{-5}$ and $10^{-6}$. For CA01 at $f_\mathrm{atm} = 10^{-4}$, the zero-energy far-field part is 0.057 of 0.208 (27.5% of the loss, 75% of the far-field part).
+
+Over the 790 simulated impacts of the fit (see [coefficient origin](#coefficient-origin)), the simulated and predicted loss fractions differ by 0.0396 on average and by 0.2224 at most, in absolute value.
+
+The equations here follow the authors' code for Fig. 3. The printed equations of Roche et al. (2026) differ in two places. Their Eq. (6), which is Eq. (5) here, has $\zeta_3 R - \zeta_2$ in the exponent, with $R = R_\mathrm{i}^\mathrm{r} / R_\mathrm{t}^\mathrm{r}$. Their Eq. (10) has $M_\mathrm{t}^\mathrm{tot}$ in the mass ratio, where Eq. (10) here has $M_\mathrm{t}^\mathrm{r}$. Only the code imposes the $X_\mathrm{NF}$ floor at $v_\mathrm{c} = v_\mathrm{esc}$. The [precision of the coefficients](#coefficient-origin) also affects the predicted loss.
 
 ### Impact energy and escape speed definitions
 
@@ -85,6 +115,8 @@ where $\mu \equiv M_\mathrm{i}^\mathrm{r} M_\mathrm{t}^\mathrm{tot} / (M_\mathrm
 $$\alpha \;=\; \frac{3 R_\mathrm{i}^\mathrm{r} l^2 - l^3}{4\,(R_\mathrm{i}^\mathrm{r})^3}$$
 
 with $l \equiv R_\mathrm{t}^\mathrm{r} + R_\mathrm{i}^\mathrm{r} - (R_\mathrm{t}^\mathrm{r} + R_\mathrm{i}^\mathrm{r}) b$ if $(R_\mathrm{t}^\mathrm{r} + R_\mathrm{i}^\mathrm{r}) b + R_\mathrm{i}^\mathrm{r} > R_\mathrm{t}^\mathrm{r}$, and $\alpha = 1$ when the impactor is completely intercepted.
+
+With masses in kg and $v_\mathrm{c}$ in m s$^{-1}$, these expressions give $Q'_\mathrm{R}$ in J kg$^{-1}$. Eq. (10) takes it in MJ kg$^{-1}$, so divide by $10^6$. `zephyrus.collision.specific_impact_energy` does this and returns MJ kg$^{-1}$.
 
 ### Symbols and units
 
@@ -107,7 +139,12 @@ with $l \equiv R_\mathrm{t}^\mathrm{r} + R_\mathrm{i}^\mathrm{r} - (R_\mathrm{t}
 The scaling coefficients comprise 61 stored values (Roche et al. 2026, Appendix C):
 
 - The 23 near-field mass coefficients ($q_{ij}$, $\zeta_5$, $\zeta_6$) are fitted to a separate suite of initialised SPH planets without impacts (radius ratios 0.1 to 1.0 in steps of 0.1 plus 0.001, $M_\mathrm{t}^\mathrm{r} \in [0.01, 5.0]\,M_\oplus$, $f_\mathrm{atm} \in [0.01, 0.2]$). The exponents $q_{14} = q_{34} = 2$ are fixed. The impact dataset reaches a radius ratio of 1.015.
-- Roche et al. (2026) fit the 38 loss coefficients ($k_{ij}$, $s_{ij}$) to the 790 rows of `scaling_law.csv`. The nominal mass or fraction is the value specified for the simulation. The realised value can differ slightly. The table includes 296 of the 300 new simulations at a nominal refractory target mass of $1\,M_\oplus$ (96 at nominal $f_\mathrm{atm} = 0.01$, 100 at 0.1 and 100 at 0.2). At nominal $f_\mathrm{atm} = 0.05$, 56 of the 494 rows repeat another row exactly, leaving 438 distinct rows. Roche et al. (2025)[^cite-roche2025] report 479 simulations at this fraction. The reason for the difference is unknown. The smallest radius ratio $R_\mathrm{i}^\mathrm{r} / R_\mathrm{t}^\mathrm{r}$ in the loss fit is about 0.498. The 0.001 lower bound of the radius-ratio range comes from the separate $f_\mathrm{NF}$ planet-initialisation suite. The near-field terms share a velocity exponent ($k_{15} = k_{25} = k_{35}$). Away from $1\,M_\oplus$, the impact data cover only $f_\mathrm{atm} = 0.05$.
+- Roche et al. (2026) fit the 38 loss coefficients ($k_{ij}$, $s_{ij}$) to the 790 rows of `scaling_law.csv`, their table of simulated impacts. The near-field terms share a velocity exponent ($k_{15} = k_{25} = k_{35}$). The smallest radius ratio $R_\mathrm{i}^\mathrm{r} / R_\mathrm{t}^\mathrm{r}$ in this fit is about 0.498. The 0.001 lower bound of the radius-ratio range comes from the separate $f_\mathrm{NF}$ suite above.
+
+The rows of `scaling_law.csv` fall into two groups. The nominal mass or fraction is the value specified for the simulation, and the realised value can differ slightly.
+
+- **Nominal refractory target mass $1\,M_\oplus$:** 296 of the 300 new simulations of Roche et al. (2026), 96 at nominal $f_\mathrm{atm} = 0.01$, 100 at 0.1, and 100 at 0.2.
+- **Nominal $f_\mathrm{atm} = 0.05$:** 494 rows, of which 56 repeat another row exactly, leaving 438 distinct rows. Roche et al. (2025)[^cite-roche2025] report 479 simulations at this fraction. The reason for the difference is unknown. Away from $1\,M_\oplus$, the impact data cover only this fraction.
 
 Tables C1 to C3 of Roche et al. (2026)[^cite-roche2026] give rounded coefficients, typically to four significant figures. The terms involving $q_{41}$ and $\zeta_5$, $s_{11}$ and $s_{14}$, and $s_{31}$ and $s_{32}$ nearly cancel in pairs. As a result, using the printed values for the 12 [reference impacts](../Validation/collision.md) changes $X_\mathrm{atm}$ by up to 0.35. ZEPHYRUS uses all 61 values at the precision of the [published dataset](https://doi.org/10.5281/zenodo.23192423). The fixed entries are $q_{14} = q_{34} = 2$, $q_{37} = q_{48} = 1$ and the zeros listed in the tables.
 
@@ -122,12 +159,21 @@ The simulation suite constrains the law over the following parameter space:
 - Radius ratio: $R_\mathrm{i}^\mathrm{r} / R_\mathrm{t}^\mathrm{r} \in [0.001, 1.015]$ (from the 0.001 lower bound of the initialised suite to the 1.015 maximum of the impact data)
 - Contact velocity: $v_\mathrm{c} \in [1.0, 3.0]\,v_\mathrm{esc}$
 
-To support planetary evolution and accretion calculations where conditions cross these empirical boundaries, `zephyrus.collision.impact_loss` handles inputs outside the calibrated domain as follows:
+Planetary evolution and accretion runs can cross these empirical boundaries. `impact_loss(law='roche2026', ...)` and `mass_loss_roche2026` handle inputs outside the calibrated domain in the same way (points 2 to 4). Only `impact_loss` reports flags (point 1). With `law='kegerreis2020'`, `impact_loss` always returns `flags=()`.
 
-1. Diagnostic range flags. When inputs fall outside the calibrated range with a 1% relative tolerance ($f_\mathrm{atm} \notin [0.01, 0.2]$, $M_\mathrm{t}^\mathrm{r} \notin [0.35, 5.0]\,M_\oplus$, $\gamma \notin [0.1, 0.5]$, $b > 0.9$, $R_\mathrm{i}^\mathrm{r} / R_\mathrm{t}^\mathrm{r} \notin [0.001, 1.015]$, or $v_\mathrm{c} / v_\mathrm{esc} > 3.0$), the loss fraction is computed and the out-of-range parameter names are recorded in `ImpactLossResult.flags` (`'f_atm'`, `'M_t_earth'`, `'gamma'`, `'b'`, `'R_ratio'`, `'v_ratio'`). Where a stability bound equals a fitted bound (such as $\gamma = 0.5$), the 1% relative tolerance does not apply: any clamped value is flagged. Additional diagnostic flags record physical regimes: `'v_sub_escape'` triggers when contact speed falls below 0.99 mutual escape speed ($v_\mathrm{c} < 0.99\,v_\mathrm{esc}$, where the near-field velocity floor evaluates at $v_\mathrm{esc}$), and `'X_FF_zero_energy'` triggers when the zero-energy far-field loss exceeds zero ($X_\mathrm{FF,zero} > 0$, which can occur inside the fitted range). In PROTEUS the atmosphere fraction is typically $10^{-5}$ to $10^{-3}$, 1 to 3 decades below the calibrated 0.01, so `'f_atm'` is flagged. Over a 400-impact grid in the fitted box ($M_\mathrm{t}^\mathrm{r} \in \{0.35, 1, 2, 5\}\,M_\oplus$, $\gamma \in \{0.1, 0.2, 0.3, 0.4, 0.5\}$, $b \in \{0, 0.2, 0.4, 0.6, 0.8\}$, $v_\mathrm{c} / v_\mathrm{esc} \in \{1, 1.5, 2, 3\}$, radii from equal bulk density), $X_\mathrm{NF}$ reaches $f_\mathrm{NF}$ in 172/400 impacts at $f_\mathrm{atm} = 10^{-2}$, 300/400 at $10^{-3}$, and 400/400 at $10^{-4}$, while $X$ keeps rising through the far-field term (for CA01, $X$ evaluates to 0.056 at $10^{-2}$, 0.131 at $10^{-3}$, 0.208 at $10^{-4}$, 0.252 at $10^{-5}$, and 0.296 at $10^{-6}$). An airless target ($f_\mathrm{atm} = 0$) returns no flags.
+1. Diagnostic range flags. The loss fraction is computed for inputs outside the calibrated range too. `ImpactLossResult.flags` then names each parameter that lies outside its range by more than 1% of the bound: `'f_atm'`, `'M_t_earth'`, `'gamma'`, `'b'`, `'R_ratio'`, or `'v_ratio'` ($v_\mathrm{c} / v_\mathrm{esc}$, at the upper bound only). A value that point 2 clamps is always flagged, without the 1% tolerance, for example any $\gamma > 0.5$. An airless target ($f_\mathrm{atm} = 0$) returns no flags. Two more flags record physical regimes:
+    - `'v_sub_escape'`: the contact speed is below 0.99 mutual escape speed ($v_\mathrm{c} < 0.99\,v_\mathrm{esc}$). The velocity floor of the near-field loss then applies.
+    - `'X_FF_zero_energy'`: the zero-energy far-field loss exceeds zero. This can occur inside the fitted range.
 2. Stability clamping. The bounds match the parameter range where Roche et al. (2026, Sect. 4.1) verified numerical stability ($f_\mathrm{atm} \in [10^{-6}, 0.4]$, $M_\mathrm{t}^\mathrm{r} \in [10^{-3}, 10]\,M_\oplus$, $\gamma \in [10^{-3}, 0.5]$). Clamped parameter values enter only the empirical fit arguments ($\boldsymbol{\zeta}, \boldsymbol{\xi}, \boldsymbol{\psi}$). Physical quantities ($v_\mathrm{esc}$, $v_\mathrm{c} / v_\mathrm{esc}$, $Q'_\mathrm{R}$) and the far-field mass ratio use the physical input masses and radii. `diagnostics['gamma']` reports the raw impactor mass fraction. Applied bounds are recorded in `diagnostics['clamped']`.
 3. Zero atmosphere. When $f_\mathrm{atm} = 0.0$, the function returns $X = 0.0$ immediately.
-4. Grazing collisions. The scaling law is calibrated for impact parameters $b \in [0.0, 0.9]$. At $b = 1$ the geometry factor is 0, so the bracket of Eq. (10) is $\psi_1 + \psi_3$ and $X_\mathrm{FF}$ evaluates to the zero-energy value $f_\mathrm{FF}\operatorname{clip}(\psi_1 + \psi_3, 0, 1)$ (0 in the benchmark case $M_\mathrm{t}^\mathrm{r} = 1.0\,M_\oplus$, $\gamma = 0.3$, $f_\mathrm{atm} = 0.01$, $v_\mathrm{c} / v_\mathrm{esc} = 1.5$, and 0.080 at $f_\mathrm{atm} = 10^{-4}$ with $R_\mathrm{i}^\mathrm{r} / R_\mathrm{t}^\mathrm{r} = (\gamma / (1 - \gamma))^{1/3}$). At $b = 1$ the loss fraction is $X = X_\mathrm{NF} + X_\mathrm{FF,zero}$ (0.0315 for the benchmark case), and collisions with $b > 0.9$ trigger the `'b'` diagnostic flag.
+4. Grazing collisions. The scaling law is calibrated for impact parameters $b \in [0.0, 0.9]$, and with the 1% tolerance the `'b'` flag appears above $b = 0.909$. At $b = 1$ the code sets the factor $(1 - b)^{\psi_4}$ of Eq. (10) to 0, whatever the sign of $\psi_4$. The exponential is then 1, and $X_\mathrm{FF}$ takes its zero-energy value $f_\mathrm{FF}\operatorname{clip}(\psi_1 + \psi_3, 0, 1)$. Take a benchmark case with $M_\mathrm{t}^\mathrm{r} = 1.0\,M_\oplus$, $\gamma = 0.3$, $v_\mathrm{c} / v_\mathrm{esc} = 1.5$, and $R_\mathrm{i}^\mathrm{r} / R_\mathrm{t}^\mathrm{r} = (\gamma / (1 - \gamma))^{1/3}$. At $f_\mathrm{atm} = 0.01$ and $b = 1$, $X_\mathrm{FF}$ is 0 and the loss fraction $X_\mathrm{atm} = X_\mathrm{NF} + X_\mathrm{FF}$ is 0.0315. At $f_\mathrm{atm} = 10^{-4}$, $X_\mathrm{FF}$ is 0.080.
+
+**Thin atmospheres.** In PROTEUS the atmosphere fraction is typically $10^{-5}$ to $10^{-3}$, 1 to 3 decades below the calibrated 0.01, so `'f_atm'` is flagged. A grid of 400 impacts shows how the law behaves there. It takes the following values from the fitted box, with radii from equal bulk density:
+
+- $M_\mathrm{t}^\mathrm{r} \in \{0.35, 1, 2, 5\}\,M_\oplus$ and $\gamma \in \{0.1, 0.2, 0.3, 0.4, 0.5\}$,
+- $b \in \{0, 0.2, 0.4, 0.6, 0.8\}$ and $v_\mathrm{c} / v_\mathrm{esc} \in \{1, 1.5, 2, 3\}$.
+
+The near-field loss $X_\mathrm{NF}$ reaches its maximum $f_\mathrm{NF}$ in 172 of the 400 impacts at $f_\mathrm{atm} = 10^{-2}$, in 300 at $10^{-3}$, and in all 400 at $10^{-4}$. The total loss $X_\mathrm{atm}$ keeps rising through the far-field term. For CA01 it is 0.056 at $10^{-2}$ and 0.131 at $10^{-3}$, and it reaches 0.296 at $10^{-6}$ (see the table of scenarios above).
 
 ### Physical caveats
 

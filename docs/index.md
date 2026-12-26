@@ -8,7 +8,7 @@
 
 **ZEPHYRUS** is the atmospheric escape module of the [PROTEUS](https://proteus-framework.org/PROTEUS) coupled atmosphere-interior evolution framework. Named after the Greek god of the west wind and messenger of spring, it models the atmospheric mass loss of rocky and sub-Neptune exoplanets through two channels:
 
-- **Continuous thermal escape**, in six regimes with per-species fractionation: boil-off, energy-limited, recombination-limited, and photon-limited winds, hydrostatic Jeans escape, and Roche-lobe overflow. The regime dispatcher decides which regime applies to each planetary state.
+- **Continuous thermal escape**, in six regimes: boil-off, energy-limited, recombination-limited, and photon-limited winds, hydrostatic Jeans escape, and Roche-lobe overflow. The regime dispatcher decides which regime applies to each planetary state and returns the rate of each element. A fractionation closure separates the elements in the hydrodynamic winds. Jeans escape is computed for each molecule. Boil-off and the transfer through the first Lagrange point (L1) split the rate by element mass fraction.
 - **Impulsive erosion** by giant impacts during accretion.
 
 Start with [the ZEPHYRUS model](Explanations/model.md) for the complete picture.
@@ -17,9 +17,11 @@ Start with [the ZEPHYRUS model](Explanations/model.md) for the complete picture.
 ![ZEPHYRUS banner](assets/ZEPHYRUS_logo_black.png#only-dark)
 
 !!! info "PROTEUS framework"
-    ZEPHYRUS is the atmospheric escape model integrated into the PROTEUS framework,  a modular Python framework that simulates the coupled evolution of the atmospheres and interiors of rocky planets and exoplanets. The documentation for PROTEUS can be found [here](https://proteus-framework.org/PROTEUS). 
+    ZEPHYRUS runs on its own or inside the [PROTEUS framework](https://proteus-framework.org/PROTEUS), which models the coupled evolution of the atmospheres and interiors of rocky and sub-Neptune planets. See [ZEPHYRUS in PROTEUS](Explanations/proteus.md) for the coupling.
 
-If you plan to contribute to ZEPHYRUS, please read our [Code of Conduct](Community/CODE_OF_CONDUCT.md). If you are running into problems, please do not hesitate to raise an [Issue](https://github.com/FormingWorlds/ZEPHYRUS/issues).
+To contribute to ZEPHYRUS, read the [contributing guidelines](Community/CONTRIBUTING.md) and the [Code of Conduct](Community/CODE_OF_CONDUCT.md).
+
+If you have a problem or a question, open an [issue](https://github.com/FormingWorlds/ZEPHYRUS/issues).
 
 
 !!! tip "New to ZEPHYRUS?"

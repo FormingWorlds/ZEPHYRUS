@@ -422,7 +422,7 @@ def test_parker_rate_absolute_normalization():
 
     The shape tests all survive a wrong prefactor, so this pins the scale.
     With the launch level at the Bondi radius the Mach number is 1 and Owen
-    & Wu (2016, ApJ 817, 107) Eq. (9) reduces to
+    & Wu (2016, ApJ 817, 107) Eq. (6) reduces to
     ``Mdot = 4 pi G M_p / (kappa c_s)``, evaluated from the constants rather
     than by calling the function, so a changed factor fails. The result at
     one Earth mass and 1000 K is within an order of magnitude of the onset

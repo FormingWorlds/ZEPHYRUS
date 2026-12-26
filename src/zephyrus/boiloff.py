@@ -232,8 +232,9 @@ def tang_timescale_check(
     ``L = 4 pi R_p^2 F_int`` (their Eq. 9 with the envelope concentration
     factor at 1 and the radiative-convective boundary at ``R_p``, both
     stated approximations). Returns ``{'evaluated': False}`` when no
-    reservoir masses are supplied; otherwise the two timescales and the
-    verdict. Diagnostic only: it never gates the rate.
+    reservoir masses are supplied, or when their sum or ``mdot`` is not
+    positive; otherwise the two timescales and the verdict. Diagnostic
+    only: it never gates the rate.
     """
     if not reservoirs:
         return {'evaluated': False}

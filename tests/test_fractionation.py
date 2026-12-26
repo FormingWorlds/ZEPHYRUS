@@ -400,8 +400,9 @@ def test_hunten_anchors_earth_mars_venus():
     Their Earth (crossover mass 140 amu at reference flux 8.1e13
     cm^-2 s^-1), Mars (130 amu, 2.9e13), and Venus (2e11 giving crossover
     mass 1.35 amu) numbers follow from the threshold relation with their
-    stated b, g, and T = 400 K; the solver's own activation threshold on a
-    trace heavy over pure light gas reproduces each within 1 percent.
+    stated b, g, and T = 400 K to 2 percent; the solver's own activation
+    threshold on a trace heavy over pure light gas reproduces the relation
+    within 1 percent.
     """
     kt400 = kb_cgs * 400.0
     f1_earth = (140 - 1) * AMU_G * 2e19 * 980 / kt400
