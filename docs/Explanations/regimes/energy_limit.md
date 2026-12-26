@@ -4,7 +4,7 @@ How fast can a planet lose its gas before star and interior run out of power to 
 
 Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the outflow does not cool the gas while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at points along the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result where the limit lowers the rate, on the whole orbit or on a part of it.
 
-**The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.76 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.5 years. Star and interior pay for 6.1 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 60 years.
+**The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.77 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.6 years. Star and interior pay for 5.4 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 75 years.
 
 ## What 1 kg of gas costs
 
@@ -45,18 +45,18 @@ $\Phi$ is the potential of planet and star on the line between them. In an envel
 
 ## A worked example
 
-These are the numbers at the start of the loss for the young planet of the opening. It has 0.76 Earth masses and 0.93 Earth radii, a surface at 3149 K and an outflow at 635 K:
+These are the numbers at the start of the loss for the young planet of the opening. It has 0.77 Earth masses and 0.93 Earth radii, a surface at 3100 K and an outflow at 639 K:
 
 | Term | Value |
 |---|---|
-| Lift | 46.8 MJ kg$^{-1}$ |
-| Speed | 1.1 MJ kg$^{-1}$ |
-| Heat of the gas | 32.7 MJ kg$^{-1}$ |
-| Energy to supply, $q$ | 15.2 MJ kg$^{-1}$ |
-| Disc of the starlight | 2.76 planet radii |
-| Power of the star | 4.1 × 10$^{19}$ W |
-| Power of the interior | 5.1 × 10$^{19}$ W |
-| Largest rate, $\dot{M}_\mathrm{max}$ | 6.1 × 10$^{12}$ kg s$^{-1}$ |
+| Lift | 47.43 MJ kg$^{-1}$ |
+| Speed | 1.09 MJ kg$^{-1}$ |
+| Heat of the gas | 32.06 MJ kg$^{-1}$ |
+| Energy to supply, $q$ | 16.46 MJ kg$^{-1}$ |
+| Disc of the starlight | 2.61 planet radii |
+| Power of the star | 3.65 × 10$^{19}$ W |
+| Power of the interior | 5.25 × 10$^{19}$ W |
+| Largest rate, $\dot{M}_\mathrm{max}$ | 5.4 × 10$^{12}$ kg s$^{-1}$ |
 
 ## An eccentric orbit
 
