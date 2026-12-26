@@ -11,8 +11,9 @@ Invariants checked here:
   bolometric-limited run.
 - Bounds: the disc of the starlight lies between the surface, the photosphere and
   the Hill radius; the limit never raises a rate and never changes other branches.
-- An eccentric orbit: the L1 nozzle keeps to the power of each orbital phase, and its
-  reported limit covers the phases on which it applies.
+- An eccentric orbit: boil-off and the L1 nozzle keep to the power of each orbital phase,
+  and the reported limit covers the phases on which gas leaves.
+- Without the tide of the star the limit depends on the light and not on the distance.
 - With ``bolometric_limit`` off, both rates are the ones that the gas alone sets.
 
 See ``docs/How-to/run_tests.md`` for the tier and marker conventions.
@@ -90,10 +91,11 @@ def _first_law(inp, T_out, heat=None, disc=None, F_bol=None, r_photo=math.inf):
     Its heat pays the lift to the radius y R_p, at most the Hill radius, with y the root of
     ``h y^3 / 2 + (H R_p / G M - 1 - h / 2) y + 1`` with ``h = (R_p / r_H)^3``.
     ``heat`` [J/kg], ``disc`` [m] and ``F_bol`` [W/m2] replace the right values, and
-    ``r_photo`` [m] is an upper bound of the disc.
+    ``r_photo`` [m] is an upper bound of the disc. Without a tide r_H is infinite.
     """
     r_hill = inp.a * (1.0 - inp.e) * (inp.M_p / (3.0 * inp.M_star)) ** (1.0 / 3.0)
     r_hill = max(r_hill, inp.R_p)  # a planet that fills its Hill sphere lifts nothing
+    r_hill = r_hill if inp.settings.tidal else math.inf
     well, x = G * inp.M_p / inp.R_p, inp.R_p / r_hill
     if heat is None:
         heat = 3.5 * kb / MU_H2 * (inp.profile.T[0] - T_out)
@@ -440,6 +442,29 @@ def test_without_the_tide_the_gas_climbs_out_of_the_whole_well():
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('T_base', [1500.0, 3000.0], ids=['small disc', 'large disc'])
+def test_without_the_tide_equal_light_gives_an_equal_loss(T_base):
+    """``tidal=False`` leaves no trace of the distance, circular or eccentric, in 2 limits.
+
+    The Hill radius is an effect of the tide. At 0.006 au it is 1.3 planet radii, and a disc
+    of the starlight that ends there loses 7 percent less gas, or 6 times less where the
+    heat of the gas reaches higher. Reference: the first law with an infinite Hill radius.
+    For the L1 nozzle only the limit has to stay, because L1 itself moves with the distance.
+    """
+    state = dict(M_star=Ms, T_base=T_base, settings=DispatchSettings(tidal=False))
+    far = dispatch(_state(a=au2m, **state))
+    wind, r_photo = far.diagnostics['bolometric'], far.diagnostics['nozzle']['r_launch']
+    law, need = _first_law(_state(a=au2m, **state), wind['T_wind'], r_photo=r_photo)
+    assert need > 0.0 and far.rate_branch == 'boiloff'
+    assert far.mdot == pytest.approx(law, rel=1e-6)
+    for a, e in ((0.006, 0.0), (0.03, 0.0), (0.03, 0.6), (1.0, 0.6)):
+        near = dispatch(_state(a=a * au2m, e=e, **state))
+        assert near.diagnostics['bolometric']['rate_kg_s'] == pytest.approx(far.mdot, rel=1e-9)
+        if e == 0.0:
+            assert near.diagnostics['energy'] == far.diagnostics['energy']
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('branch, state', OUTFLOWS, ids=['boil-off', 'L1'])
 def test_the_rate_is_continuous_where_the_limit_begins(branch, state):
     """At the flux where the star pays for exactly the gas flow, the rate has no jump."""
@@ -596,6 +621,65 @@ def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
         assert noz[f'power_{power}_W'] == pytest.approx(mean, rel=1e-6)
 
 
+# Semi-major axis [m] where the Hill radius of the default planet is 5 planet radii.
+TIDE = 5.0 * Re * (3.0 * 0.5 * Ms / (0.8 * Me)) ** (1.0 / 3.0)
+# Eccentric boil-off: the limit holds on the whole orbit, or not near periapsis, where the light
+# is strong or the heat of the gas pays for the lift.
+HELD_ORBIT = dict(a=TIDE, e=0.6, T_base=1500.0)
+STRONG_LIGHT = HELD_ORBIT | dict(F_bol=1e6)
+HEAT_PAYS = HELD_ORBIT | dict(T_base=2500.0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state, held',
+    [(HELD_ORBIT, 1.0), (STRONG_LIGHT, 0.82), (HEAT_PAYS, 0.87)],
+    ids=['held everywhere', 'strong light at periapsis', 'heat pays at periapsis'],
+)
+def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
+    """Over an orbit the rate is the mean of the smaller of gas flow and first law.
+
+    Reference: circular orbits at 64 separations, weighted with 1 - e cos E (Kepler), each
+    with its own light and Hill radius. ``held`` is the part of the time at the limit. One
+    limit from the mean light and the periapsis, a mean without the weight, and the smaller
+    of gas flow and mean limit all miss by over 5 percent where they differ.
+    """
+    inp = _state(**state)
+    res = dispatch(inp)
+    wind, budget = res.diagnostics['bolometric'], res.diagnostics['energy']['boiloff']
+    gas = min(wind['mdot_parker'], wind['mdot_bondi'])
+    column = dict(T_out=wind['T_wind'], r_photo=res.diagnostics['nozzle']['r_launch'])
+    w, circles = _phases(inp)
+    laws, needs = np.array([_first_law(c, **column) for c in circles]).T
+    limits = np.where(needs > 0.0, laws, math.inf)
+    assert np.average(limits < gas, weights=w) == pytest.approx(held, abs=0.01)
+    expected = np.average(np.minimum(gas, limits), weights=w)
+    assert res.rate_branch == 'boiloff' and res.flags['energy_limited'] is True
+    assert wind['binding_cap'] == 'energy' and wind['rate_kg_s'] == res.mdot
+    assert res.mdot == pytest.approx(expected, rel=1e-6)
+
+    law, need = _first_law(inp, **column)
+    assert abs(min(gas, law if need > 0.0 else math.inf) / expected - 1.0) > 0.05
+    assert abs(np.mean(np.minimum(gas, limits)) / expected - 1.0) > 0.05
+    mean_limit = np.average(np.where(needs > 0.0, laws, gas), weights=w)
+    assert held > 0.8 or min(gas, mean_limit) > 1.05 * expected
+    assert budget['rate_limit_kg_s'] == pytest.approx(mean_limit, rel=1e-6)
+    alone = [_first_law(c, **column, F_bol=0.0)[0] for c in circles]
+    interior = np.average(np.where(needs > 0.0, alone, gas), weights=w)
+    assert budget['rate_interior_kg_s'] == pytest.approx(interior, rel=1e-6)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('state', [STRONG_LIGHT, HEAT_PAYS], ids=['strong light', 'heat pays'])
+def test_the_switch_leaves_the_flow_of_an_eccentric_wind_alone(state):
+    """Off, an eccentric boil-off has the rate of the gas, bit for bit, and the same budget."""
+    on, off = dispatch(_state(**state)), dispatch(_state(settings=OFF, **state))
+    wind = off.diagnostics['bolometric']
+    assert wind['rate_kg_s'] == min(wind['mdot_parker'], wind['mdot_bondi'])
+    assert wind['binding_cap'] != 'energy' and 'energy_limited' not in off.flags
+    assert off.diagnostics['energy']['boiloff'] == on.diagnostics['energy']['boiloff']
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('e', [0.0, 0.002, 0.0099, 0.02, 0.05])
 def test_a_limited_nozzle_runs_at_the_orbit_mean_of_its_limits(e):
@@ -726,9 +810,7 @@ def test_the_power_check_covers_only_the_phases_that_lose_gas(monkeypatch, state
         dispatch(_state(**state))
 
 
-# Stellar mass, orbit [au] and eccentricity of 6 boil-off states: 2 with the tide of the star and
-# a Hill radius of 5 planet radii at the semi-major axis, 4 without a tide.
-TIDE = 5.0 * Re * (3.0 * 0.5 * Ms / (0.8 * Me)) ** (1.0 / 3.0)
+# 4 boil-off states without the tide of the star.
 NO_TIDE = dict(M_star=Ms, R_p=1.5 * Re, T_base=1500.0, F_int=1.0)
 NO_TIDE |= dict(settings=DispatchSettings(tidal=False))
 
@@ -931,12 +1013,21 @@ def test_a_rate_above_the_power_stops_the_run():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('branch, state', OUTFLOWS, ids=['boil-off', 'L1'])
+@pytest.mark.parametrize(
+    'branch, state',
+    [
+        *OUTFLOWS,
+        ('boiloff', dict(e=0.3)),
+        ('boiloff', dict(e=0.3, T_base=3700.0)),
+        ('boiloff', dict(e=0.3, T_base=4500.0)),
+    ],
+    ids=['boil-off', 'L1', 'eccentric', 'heat pays at periapsis', 'heat pays everywhere'],
+)
 def test_the_dispatcher_checks_the_power_of_the_rate_it_returns(monkeypatch, branch, state):
     """A fault between the limit and the result raises instead of passing on.
 
-    Here the selection doubles the rate that it hands on. With the limit off nothing is
-    checked.
+    Here the selection doubles the rate that it hands on. Where the heat of the gas pays, the
+    ceiling is the flow of the gas. With the limit off nothing is checked.
     """
     real = dispatcher.select
 
