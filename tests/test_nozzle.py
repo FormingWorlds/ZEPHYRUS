@@ -24,7 +24,7 @@ import math
 
 import pytest
 
-from zephyrus.constants import G, amu, kb
+from zephyrus.constants import G, amu, au2m, kb
 from zephyrus.nozzle import (
     GasColumn,
     curvature_a,
@@ -420,6 +420,22 @@ def test_collisionality_at_l1_gates_each_phase():
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=bad)
         with pytest.raises(ValueError, match='kn_crit'):
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=sigma, kn_crit=bad)
+
+
+@pytest.mark.physics_invariant
+def test_a_limit_counts_only_where_the_gas_would_cross_l1():
+    """Beyond the arc where the sonic surface reaches L1 no gas flows, so no limit acts there.
+
+    The sonic surface of this planet lies outside L1 near periapsis and inside it at apoapsis.
+    """
+    a = 0.02 * au2m
+    r_ph = 0.8 * eggleton_lobe_radius(Me / Ms, a)
+    state = (Me, Ms, a, 0.4, 1e-6, r_ph, 1500.0, 2.0 * amu)
+    free = nozzle_candidate(*state)[1]
+    shut = nozzle_candidate(*state, rate_limit=lambda *phase: 0.0)[1]
+    assert free['R_sonic_over_R_L1'] > 1.0 > free['R_sonic_over_R_L1_apoapsis']
+    assert 0.0 < free['applicable_orbit_fraction'] < 1.0
+    assert shut['energy_limited_orbit_fraction'] == free['applicable_orbit_fraction']
 
 
 def test_curvature_rejects_unphysical_mass_ratio():
