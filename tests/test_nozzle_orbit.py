@@ -154,7 +154,7 @@ def test_a_transfer_on_a_part_of_the_orbit_has_its_mean_in_time(planet):
     """The rate is within 1 percent of the mean over circular orbits at all distances.
 
     On these orbits the transfer opens, closes or meets the energy limit at some distance. A sum
-    over 64 phases counts whole phases there, and is wrong by 5 to 35 percent.
+    over 64 phases counts whole phases there. It is wrong by 5 to 35 percent for the first 10.
     """
     inp = _planet(*planet)
     res, circular = _dispatched(inp)
@@ -199,3 +199,55 @@ def test_the_mean_does_not_jump_with_the_surface_temperature():
         rates.append(res.diagnostics['nozzle']['rate_kg_s'])
         assert rates[-1] == pytest.approx(_mean_in_time(circular, inp.a, inp.e), rel=1e-2)
     assert rates[0] == pytest.approx(rates[1], rel=1e-3)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_mean_over_the_orbit_replaces_a_sum_over_phases(validation_plot):
+    """The rate stays within 1 percent of the reference at 8 eccentricities up to 0.8.
+
+    The 11 planets keep their mean light at each eccentricity. Reference: the integral over the
+    rate on circular orbits, split where the transfer opens or closes. Discrimination: the sum
+    over 64 phases with the same circular orbits is wrong by over 5 percent for 10 of them.
+    """
+    eccentricity = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8]
+    code, phases, worst = [], [], []
+    for e_0, *planet in PLANETS:
+        first = len(phases)
+        for e in eccentricity:
+            inp = _planet(e, *planet)
+            inp = dataclasses.replace(inp, a=inp.a * ((1.0 - e_0**2) / (1.0 - e**2)) ** 0.25)
+            res, circular = _dispatched(inp)
+            mean = _mean_in_time(circular, inp.a, e)
+            if mean == 0.0:  # no gas crosses L1 on this orbit
+                assert res.diagnostics['nozzle']['rate_kg_s'] == 0.0
+                continue
+            w = 1.0 - e * np.cos((np.arange(32) + 0.5) * math.pi / 32)
+            total = np.average([circular(inp.a * x) for x in w], weights=w)
+            code.append((e, abs(res.diagnostics['nozzle']['rate_kg_s'] / mean - 1.0)))
+            phases.append((e, abs(total / mean - 1.0)))
+        worst.append(max(error for _, error in phases[first:]))
+    assert sum(error > 0.05 for error in worst) == 10
+    assert len(code) > 30 and max(error for _, error in code) < 0.01
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.4))
+        for shift, marker, name, points in (
+            (0.985, 's', 'Sum over 64 phases', phases),
+            (1.015, 'o', 'Code', code),
+        ):
+            e, error = np.array(points).T
+            ax.loglog(shift * e, np.maximum(error, 1e-6), marker, label=name, alpha=0.7)
+        ax.axhline(0.01, ls='--', color='C2', label='Tolerance')
+        ax.set_xticks(eccentricity, [f'{e:g}' for e in eccentricity])
+        ax.minorticks_off()
+        ax.set_xlabel('Eccentricity $e$')
+        ax.set_ylabel('Relative error of the L1 rate')
+        fig.legend(loc='outside upper center', ncols=3)
+        fig.canvas.draw()
+        assert not fig.legends[0].get_window_extent().overlaps(ax.get_window_extent())
+        return fig
+
+    validation_plot(figure, 'nozzle_orbit_mean')

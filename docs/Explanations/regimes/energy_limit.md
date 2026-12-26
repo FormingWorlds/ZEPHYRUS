@@ -80,7 +80,7 @@ $$
 
 The limit of boil-off only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow sets the rate from periapsis up to at most 1 point of the orbit, and the limit sets it beyond that point. The dispatcher finds this point, where there is one, and integrates the limit from there to apoapsis. If $q$ is almost 0 at periapsis, the limit has a narrow peak there. The steps of the integral start very short at this end and grow outwards, so they follow the peak.
 
-The transfer through L1 does not use this integral. It takes the smaller rate at each of [64 orbital phases](roche.md#the-orbit-average) and then their mean in time.
+The transfer through L1 has [its own integral](roche.md#the-orbit-average), because its gas flow changes along the orbit and can stop. It also takes the smaller rate at each point before the mean.
 
 ### The budget of an orbit
 

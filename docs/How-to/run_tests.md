@@ -116,6 +116,7 @@ Each source module with executable content has a same-named companion in `tests/
 Cross-cutting and companion tests are the documented exception, not the rule:
 
 - `tests/test_mors_coupling.py`: the MORS-to-escape flux hand-off with the stellar lookup mocked, so the coupling recipe runs in the fast unit tier without a download.
+- `tests/test_nozzle_orbit.py`: the orbit mean of the transfer through L1, with whole planets through the dispatcher and a reference integral of its own.
 - `tests/test_earth.py`: an Earth-analogue regression that spans the real MORS lookup and the escape formula end to end. It carries the `integration` tier because it downloads the stellar-evolution tracks.
 - `tests/test_escape_properties.py`: the Hypothesis-driven property sweeps for `escape.py`, kept in their own module so the `pytest.importorskip('hypothesis')` skip applies only to these tests and the closed-form pins in `tests/test_escape.py` still run when the develop-extra dependency is absent.
 - `tests/test_energy_properties.py`: the same pattern for `energy.py`: no loss above the gas flow or above the power of star and interior, a budget that closes, and a limit that more power never lowers and more distance never raises.
