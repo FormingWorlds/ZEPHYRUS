@@ -217,8 +217,9 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> dict:
     Parameters
     ----------
     phases : list of tuple
-        Time weight, budget and gas flow [kg s^-1] of each phase, at or below its limit or
-        not. The flow is ``None`` where the outflow is closed.
+        Time weight, budget and gas flow [kg s^-1] of each phase. The flow can be above the
+        limit of its budget. It is ``None`` where the outflow is closed. A phase of weight 0
+        counts only for the smallest limit.
 
     Returns
     -------
@@ -235,6 +236,7 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> dict:
     keys = [key for key in phases[0][1] if key not in RATES]
     mean = {key: math.fsum(w * b[key] for w, b, _ in phases) / total for key in keys}
     losing = [phase for phase in phases if phase[2]]
+    losing = losing if any(w for w, _, _ in losing) else []
     for key in RATES:
         if not losing:
             mean[key] = min(b[key] for _, b, _ in phases)

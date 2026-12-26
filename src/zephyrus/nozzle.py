@@ -374,14 +374,16 @@ def orbit_phases(
 
     @functools.cache
     def at(s):
-        """Time per angle, separation, and state at the angle s."""
+        """Time per angle up to a constant factor, separation, and state at the angle s."""
         near, far = stretch * math.cos(0.5 * s) ** 2, math.sin(0.5 * s) ** 2
         x = 1.0 - e + 2.0 * e * far / (near + far)
         return x / (near + far), x, state_at(x)
 
     def integrands(angles):
         """The time per angle, and the rates times this time, 1 row for each angle."""
-        return np.array([[w, *(w * rate for rate in rates(st))] for w, _, st in map(at, angles)])
+        return np.array(
+            [[w, *(w * rate for rate in rates(st))] for w, _, st in map(at, angles)]
+        )
 
     steps = np.linspace(0.0, math.pi, 33).tolist()
     switches = switch_angles(lambda s: conditions(at(s)[2]), steps, rtol=1e-5)
@@ -521,8 +523,6 @@ def nozzle_candidate(
         _positive(name, value)
     if not math.isfinite(rho_ph) or rho_ph < 0.0:
         raise ValueError(f'rho_ph must be non-negative and finite, got {rho_ph!r}')
-    if not math.isfinite(e) or not 0.0 <= e < 1.0:
-        raise ValueError(f'e must satisfy 0 <= e < 1, got {e!r}')
     if sigma_m2 is not None:
         _positive('sigma_m2', sigma_m2)
     _positive('kn_crit', kn_crit)
@@ -533,7 +533,6 @@ def nozzle_candidate(
         )
     q = M_p / M_star
     a_curv = curvature_a(q)
-
     known = {} if known is None else known
 
     @functools.cache
@@ -550,9 +549,8 @@ def nozzle_candidate(
         sonic = st['R_sonic'] >= st['R_L1']
         st['is_open'] = sonic and _collisional(st, kn_crit)
         # The limit counts also where it leaves too little gas for a fluid.
-        closed_form = st | {'flow': st['rate']}
-        lowered = st['flow'] < st['rate']
-        st['is_limited'] = sonic and lowered and _collisional(closed_form, kn_crit)
+        would_flow = sonic and _collisional(st | {'flow': st['rate']}, kn_crit)
+        st['is_limited'] = would_flow and st['flow'] < st['rate']
         st['switches'] = (
             *(st[key] for key in ('is_open', 'is_limited', 'saturated')),
             *(limit < bound for limit in st['limits'] for bound in (st['rate'], math.inf)),
@@ -602,7 +600,7 @@ def nozzle_candidate(
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
         kn_L1=_kn_l1(n_l1, h_l1, peri['sigma_m2']),
-        applicable=any(st['is_open'] for _, _, st in phases),
+        applicable=any(w and st['is_open'] for w, _, st in phases),
         applicable_orbit_fraction=mean(lambda st: st['is_open']),
         saturated_orbit_fraction=mean(lambda st: st['saturated']),
         energy_limited_orbit_fraction=mean(lambda st: st['is_limited']),
