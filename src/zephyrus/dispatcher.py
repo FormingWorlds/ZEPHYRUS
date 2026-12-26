@@ -372,16 +372,24 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         k_tide=k_factor,
         residual_mode=st.residual_mode,
     )
+
+    @functools.cache
+    def boiloff_budget(w):
+        """Power of star and interior for boil-off at ``w`` semi-major axes from the star."""
+        return _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], inputs.a * w)
+
     # The gas flow is 1 value for the orbit; light and Hill radius belong to each phase.
-    orbit = nz.orbit_nodes(inputs.a, inputs.e) if inputs.e > 0.0 else [(1.0, inputs.a)]
-    phases = [
-        (w, _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], d), bolo_rate)
-        for w, d in orbit
-    ]
-    bolo_budget, bolo_ceiling = en.orbit_mean(phases)
-    held = [min(flow, budget['rate_limit_kg_s']) for _, budget, flow in phases]
-    if st.bolometric_limit and min(held) < bolo_rate:
-        bolo_rate = float(np.average(held, weights=[w for w, _ in orbit]))
+    nodes = nz.orbit_nodes(1.0, inputs.e)
+    bolo_budget, _ = en.orbit_mean([(w, boiloff_budget(w), None) for w, _ in nodes])
+    held, limit = en.orbit_limit(
+        lambda w: boiloff_budget(w)['rate_limit_kg_s'], bolo_rate, inputs.e
+    )
+    _, interior = en.orbit_limit(
+        lambda w: boiloff_budget(w)['rate_interior_kg_s'], bolo_rate, inputs.e
+    )
+    bolo_budget.update(rate_limit_kg_s=limit, rate_interior_kg_s=interior)
+    if st.bolometric_limit and held < bolo_rate:
+        bolo_rate = held
         bolo.update(rate_kg_s=bolo_rate, binding_cap='energy')
         bolo['flags'].pop('luminosity_capped', None)
         bolo['flags']['energy_limited'] = True
@@ -775,7 +783,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     if tot > 0.0 and rate > 0.0 and abs(tot - rate) / rate > 1e-9:
         per_species = {el: v * rate / tot for el, v in per_species.items()}
     if st.bolometric_limit and winner in ('boiloff', 'residual', 'nozzle'):
-        en.check_rate(rate, nozzle_ceiling if winner == 'nozzle' else bolo_ceiling)
+        en.check_rate(rate, nozzle_ceiling if winner == 'nozzle' else held)
     return EscapeResult(
         regime=label,
         rate_branch=branch,
@@ -798,13 +806,13 @@ def _power_budget(
     The starlight and the Hill radius are those at the orbital ``separation`` [m].
     """
     # The mean of (a / d)^2 over the orbit in time is 1 / sqrt(1 - e^2).
-    share = (inputs.a / separation) ** 2 * math.sqrt(1.0 - inputs.e**2)
+    flux_factor = (inputs.a / separation) ** 2 * math.sqrt(1.0 - inputs.e**2)
     return en.outflow_limit(
         M_p=inputs.M_p,
         R_p=inputs.R_p,
         r_hill=hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, separation, 0.0),
         r_photo=r_photo,
-        F_bol=inputs.F_bol * share,
+        F_bol=inputs.F_bol * flux_factor,
         F_int=inputs.F_int,
         profile=inputs.profile,
         T_surf=float(inputs.profile.T[0]) if inputs.T_surf is None else inputs.T_surf,
