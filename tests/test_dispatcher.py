@@ -2568,24 +2568,22 @@ def _flag_state(spec):
 
 
 @pytest.mark.physics_invariant
-def test_launch_level_is_a_width_on_a_realistic_column():
-    """Off an isothermal column the launch level is a width, not a cancellation.
+def test_launch_level_cancels_on_a_column_that_is_not_isothermal():
+    """The transfer rate does not depend on the launch level on a real column.
 
-    The transfer rate is invariant to the launch level only along a column
-    whose sound speed matches its density, so a real, non-isothermal profile
-    leaves a residual that is reported. Discrimination: the same sweep moves
-    the rate by a few percent on the isothermal builder and by a factor on
-    a modest inversion.
+    The density at L1 follows hydrostatic balance along the profile's own
+    temperature, so moving the launch level along that column over three
+    decades of pressure leaves the rate alone, up to the tidal terms between
+    the levels. Checked on an isothermal column and on one that warms by
+    600 K with height. Discrimination: carrying each launch level's own
+    temperature to L1 moves the rate by a factor on the second one. The gas
+    at L1 has the temperature found there, not that of the launch level.
     """
     comp = {'H2': 0.9, 'He': 0.1}
     inverted = _inverted_profile(3 * Me, 2.2 * Re, 1000.0, 1600.0, comp)
-    # The profile is warmer than the equilibrium temperature everywhere
-    # above its base, so a rate reading T_eq instead of the profile is
-    # detectable here and is not on an isothermal fixture.
-    assert inverted.T[-1] > inverted.T[0]
     spreads = {}
     for label, profile in (('inverted', inverted), ('isothermal', None)):
-        rates = []
+        rates, carried = [], []
         for p_photo in (2.0e4, 2.0e3, 2.0e2, 2.0e1):
             extra = {'profile': profile} if profile is not None else {}
             state = _inputs(
@@ -2598,14 +2596,27 @@ def test_launch_level_is_a_width_on_a_realistic_column():
                 settings=DispatchSettings(P_photo=p_photo),
                 **extra,
             )
-            rates.append(dispatch(state).diagnostics['nozzle']['rate_full_orbit_kg_s'])
+            noz = dispatch(state).diagnostics['nozzle']
+            rates.append(noz['rate_full_orbit_kg_s'])
+            level, _ = photospheric_level(state.profile, p_photo)
+            carried.append(
+                nozzle_candidate(
+                    state.M_p,
+                    state.M_star,
+                    state.a,
+                    0.0,
+                    level['rho'],
+                    level['r'],
+                    level['T'],
+                    level['mmw'],
+                )[0]
+            )
+            assert noz['T_K'] >= level['T'] * (1.0 - 1e-12)
         spreads[label] = max(rates) / min(rates)
+        spreads[f'{label}, carried'] = max(carried) / min(carried)
     assert spreads['isothermal'] < 1.2
-    assert spreads['inverted'] > 2.0
-    noz = dispatch(
-        _inputs(3 * Me, 2.2 * Re, 1000.0, comp, F_xuv=13.4, a=0.07 * AU, profile=inverted)
-    ).diagnostics['nozzle']
-    assert noz['T_K'] > 1000.0  # the profile's photospheric level, not T_eq
+    assert spreads['inverted'] < 1.2
+    assert spreads['inverted, carried'] > 2.0
 
 
 def test_nozzle_win_keeps_the_losing_branch_flow_radius():
