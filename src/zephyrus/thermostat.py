@@ -123,6 +123,8 @@ def ionization_fraction(
     if F_cgs <= 0.0 or n_cgs <= 0.0:
         return 0.0
     R = sigma_cm2 * F_cgs / (hnu_erg * alpha_cm3s * n_cgs)
+    if R == 0.0:  # the ratio of a tiny flux rounds to 0
+        return 0.0
     return 2.0 / (1.0 + math.sqrt(1.0 + 4.0 / R))
 
 
