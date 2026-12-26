@@ -8,6 +8,7 @@ module so the ``importorskip`` skips only them. The physical invariants swept he
 - The heat of the gas has the sign of its cooling, for every column.
 - The starlight disc lies between the surface and its upper bound.
 - The mean over an orbit: no phase loses more than the limit of the open phases allows.
+- Without the tide of the star the limit does not change with the orbit at equal light.
 - Monotonicity: more light, more interior heat or a hotter surface never lowers
   the limit.
 - Inputs: a heat capacity or surface temperature that is no positive finite number
@@ -92,7 +93,8 @@ def test_the_budget_is_bounded_and_closes(**state):
     """
     budget = _budget(**state)
     R_p = state['radius']
-    top = max(R_p, R_p * min(state['hill'], state['photo']))
+    hill = state['hill'] if state['tidal'] else math.inf
+    top = max(R_p, R_p * min(hill, state['photo']))
     assert R_p <= budget['R_starlight'] <= top * (1.0 + 1e-12)
     limit, interior = budget['rate_limit_kg_s'], budget['rate_interior_kg_s']
     assert 0.0 <= interior <= limit
@@ -115,6 +117,22 @@ def test_more_power_never_lowers_the_limit(more, factor, **state):
     after = _budget(**state | {more: factor * state[more]})['rate_limit_kg_s']
     assert after >= before * (1.0 - 1e-9)
     assert not math.isnan(after)
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=150, deadline=None, derandomize=True)
+@given(other=st.floats(0.5, 1e4), **STATE)
+def test_without_the_tide_the_hill_radius_changes_nothing(other, **state):
+    """The budget is the same number for each Hill radius, and the lift ends at infinity.
+
+    With the tide the star helps, so the lift is never larger than this one.
+    """
+    state['tidal'] = False
+    bare = _budget(**state)
+    assert bare == _budget(**state | dict(hill=other))
+    well = G * state['mass'] / state['radius']
+    assert bare['lift_J_kg'] == pytest.approx(well, rel=1e-12)
+    assert _budget(**state | dict(tidal=True))['lift_J_kg'] <= well * (1.0 + 1e-12)
 
 
 PHASE = st.tuples(
@@ -219,6 +237,7 @@ GASES = [{'H2': 0.9, 'He': 0.1}, {'H2O': 1.0}, {'CO2': 0.9, 'N2': 0.1}, {'He': 1
     F_int=st.one_of(st.just(0.0), FLUX),
     a=st.floats(0.004, 0.1),
     e=st.sampled_from([0.0, 0.0, 0.2, 0.6]),
+    tidal=st.booleans(),
 )
 def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
     """The limit only lowers a rate, also for gases without hydrogen.
@@ -240,6 +259,34 @@ def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
     if held:
         assert on.mdot <= on.diagnostics['energy'][held]['rate_limit_kg_s'] * (1.0 + 1e-9)
     assert 'energy_limited' not in off.flags
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=80, deadline=None, derandomize=True)
+@given(
+    F_bol=FLUX,
+    F_int=st.one_of(st.just(0.0), FLUX),
+    T_surf=st.floats(300.0, 6000.0),
+    a=st.floats(-2.5, 0.0).map(lambda x: 10.0**x),
+    e=st.floats(0.0, 0.8),
+)
+def test_without_the_tide_the_orbit_changes_no_boiloff_limit(F_bol, F_int, T_surf, a, e):
+    """At equal mean light the limit of boil-off is the one of a circular orbit at 1 au.
+
+    The need is the same at each phase, so the mean of the limits is the limit of the mean
+    light. The rate is at most the smaller of that limit and the gas flow, since a phase of
+    strong light cannot pay for a phase of weak light.
+    """
+    orbits = [
+        _planet(1.0, 1.5, 900.0, GASES[0], 1.0, F_bol, F_int, *x, tidal=False)
+        for x in ((a, e), (1.0, 0.0))
+    ]
+    for planet in orbits:
+        planet.T_surf = T_surf
+    here, far = (dispatch(planet).diagnostics for planet in orbits)
+    limit, same = (x['energy']['boiloff']['rate_limit_kg_s'] for x in (here, far))
+    assert limit == pytest.approx(same, rel=1e-9)
+    assert here['bolometric']['rate_kg_s'] <= far['bolometric']['rate_kg_s'] * (1.0 + 1e-9)
 
 
 @settings(max_examples=60, deadline=None, derandomize=True)
