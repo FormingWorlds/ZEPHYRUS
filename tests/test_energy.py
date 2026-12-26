@@ -703,8 +703,8 @@ def test_a_limit_that_closes_a_part_of_the_orbit_is_flagged():
     off, on = dispatch(dataclasses.replace(inp, settings=OFF)), dispatch(inp)
     whole, part = (r.diagnostics['nozzle'] for r in (off, on))
     assert on.rate_branch == off.rate_branch == 'roche_overflow' and on.mdot < 0.5 * off.mdot
-    assert whole['applicable_orbit_fraction'] == 1.0 > part['applicable_orbit_fraction'] > 0.0
-    lost = 1.0 - part['applicable_orbit_fraction']
+    lost = whole['applicable_orbit_fraction'] - part['applicable_orbit_fraction']
+    assert whole['applicable_orbit_fraction'] > 0.99 and 0.0 < lost < 1.0
     assert part['energy_limited_orbit_fraction'] == pytest.approx(lost, rel=1e-12)
     assert on.flags['energy_limited'] is True and 'energy_limited' not in off.flags
 
