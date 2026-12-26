@@ -261,7 +261,8 @@ def switch_angles(
         Rising angles [rad], at least 0. A condition that switches twice between 2 of them is
         not found.
     rtol : float
-        Largest distance between the 2 angles of a switch, relative to the angle.
+        Largest distance between the 2 angles of a switch, relative to the angle, and at
+        least 1e-15 rad.
 
     Returns
     -------
@@ -272,16 +273,15 @@ def switch_angles(
     known = [(angle, conditions_at(angle)) for angle in angles]
     switches = set()
     for (start, before), (stop, after) in pairwise(known):
-        for i in range(len(before)):
+        for i in [i for i in range(len(before)) if before[i] != after[i]]:
             low, high = start, stop
-            while before[i] != after[i] and high - low > max(rtol * high, 1e-15):
+            while high - low > max(rtol * high, 1e-15):
                 middle = 0.5 * (low + high)
                 if conditions_at(middle)[i] == before[i]:
                     low = middle
                 else:
                     high = middle
-            if before[i] != after[i]:
-                switches.add((low, high))
+            switches.add((low, high))
     return switches
 
 

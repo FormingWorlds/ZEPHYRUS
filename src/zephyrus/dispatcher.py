@@ -511,7 +511,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         column=column,
         rate_limit=nozzle_limit if st.bolometric_limit else None,
         limits_at=budget_rates,
-        known={},
+        states={},
     )
     nozzle_full, noz = nz.nozzle_candidate(
         inputs.M_p, inputs.M_star, inputs.a, inputs.e, kn_crit=st.kn_crit, **nozzle_args

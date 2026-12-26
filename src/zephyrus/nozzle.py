@@ -19,8 +19,8 @@ from zephyrus.energy import switch_angles
 
 # Gauss-Legendre rule on [-1, 1], and the values at -1 and 1 of the polynomial through its nodes.
 NODES, WEIGHTS = np.polynomial.legendre.leggauss(12)
-TO_ENDS = np.polynomial.legendre.legvander([-1.0, 1.0], 11) * (np.arange(12) + 0.5)
-TO_ENDS = TO_ENDS @ np.polynomial.legendre.legvander(NODES, 11).T * WEIGHTS
+TO_ENDS = np.polynomial.legendre.legfit(NODES, np.eye(12), 11)
+TO_ENDS = np.polynomial.legendre.legval([-1.0, 1.0], TO_ENDS).T
 
 # Provenance of the branch, all closed form, from Jackson et al. (2017,
 # ApJ 835, 145):
@@ -332,9 +332,10 @@ def orbit_phases(
     anomaly: its equal steps are short near periapsis, and still short in time near apoapsis.
 
     The state is known at 33 angles from s = 0 to pi, 32 equal steps apart. If no condition
-    switches between them, they are the nodes of the trapezoidal rule, which converges
-    exponentially for a smooth periodic function. Otherwise the orbit is split at each switch,
-    with 12 Gauss-Legendre nodes in each part. The states at the 33 angles and at both sides of
+    switches between them and the rule on every 2nd angle agrees to 1 percent, they are the
+    nodes of the trapezoidal rule, which converges exponentially for a smooth periodic
+    function. Otherwise the orbit is split at each switch, with 12 Gauss-Legendre nodes in
+    each part. The states at the 33 angles and at both sides of
     each switch then have the weight 0, for a caller that looks for a smallest value. Periapsis
     is one of the angles, so a part that contains it is found at any length. Another part that
     is shorter than 1 step can be missed.
@@ -389,10 +390,11 @@ def orbit_phases(
     switches = switch_angles(lambda s: conditions(at(s)[2]), steps, rtol=1e-5)
     if not switches:
         weights = np.array([0.5, *[1.0] * 31, 0.5])
-        fine = weights @ integrands(steps)
-        coarse = 2.0 * weights[::2] @ integrands(steps[::2])
+        values = integrands(steps)
+        # The 2 rules differ by over 1 percent where the steps do not resolve the time or a rate.
+        fine, coarse = weights @ values, 2.0 * weights[::2] @ values[::2]
         if np.all(np.abs(fine - coarse) <= 0.01 * fine):
-            return [(w, *at(s)[1:]) for w, s in zip(weights * [at(s)[0] for s in steps], steps)]
+            return [(w, *at(s)[1:]) for w, s in zip(weights * values[:, 0], steps)]
     # Each part with the known angles next to its ends, on its own side of the switches.
     marks = [(0.0, 0.0), *sorted(switches), (math.pi, math.pi)]
     parts = [
@@ -400,7 +402,7 @@ def orbit_phases(
         for start, stop in pairwise(marks)
     ]
     phases = [(0.0, *at(s)[1:]) for s in (*steps, *(s for pair in switches for s in pair))]
-    known = 0.0  # integral over the finished parts
+    done = 0.0  # integral over the finished parts
     while parts:
         trials = []
         for low, high, *ends in parts:
@@ -408,7 +410,7 @@ def orbit_phases(
             values = integrands(angles)
             miss = (high - low) * np.abs(TO_ENDS @ values - integrands(ends))
             trials.append((0.5 * (high - low) * WEIGHTS @ values, miss, angles))
-        total = known + sum(integral for integral, *_ in trials)
+        total = done + sum(integral for integral, *_ in trials)
         again = []
         for (low, high, *ends), (integral, miss, angles) in zip(parts, trials, strict=True):
             # A miss of 0.4 of the total is an error of the integral of about 0.002.
@@ -418,7 +420,7 @@ def orbit_phases(
                 cut = low + share * (high - low)
                 again += [(low, cut, ends[0], cut), (cut, high, cut, ends[1])]
                 continue
-            known = known + integral
+            done = done + integral
             phases += [
                 (weight * (high - low) * w, x, st)
                 for weight, (w, x, st) in zip(WEIGHTS, map(at, angles), strict=True)
@@ -442,7 +444,7 @@ def nozzle_candidate(
     column: GasColumn | None = None,
     rate_limit: Callable[[float, float, float], float] | None = None,
     limits_at: Callable[[float, float, float], tuple[float, ...]] | None = None,
-    known: dict | None = None,
+    states: dict | None = None,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -486,7 +488,7 @@ def nozzle_candidate(
         Limits [kg s^-1] of the caller from the same input, each ``inf`` where the gas needs no
         power. The smaller of each limit and the closed form gets an accurate mean over the
         phases, also without ``rate_limit``.
-    known : dict or None
+    states : dict or None
         States of the gas by separation, filled here. A next call that differs only in ``e``
         and ``kn_crit`` can take the same dict and saves their evaluation.
 
@@ -533,17 +535,17 @@ def nozzle_candidate(
         )
     q = M_p / M_star
     a_curv = curvature_a(q)
-    known = {} if known is None else known
+    states = {} if states is None else states
 
     @functools.cache
     def state_at(x):
         """Gas at L1 at the separation ``x a``, and where the transfer is open and limited."""
         sep = a * x
-        if sep not in known:
+        if sep not in states:
             st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
             limits = limits_at(sep, st['T'], st['v_th']) if limits_at else ()
-            known[sep] = st | {'limits': (st['flow'], *limits)}
-        st = dict(known[sep])
+            states[sep] = st | {'limits': (st['flow'], *limits)}
+        st = dict(states[sep])
         # Where the sonic surface lies inside L1, or the gas at L1 is no fluid,
         # the nozzle carries nothing.
         sonic = st['R_sonic'] >= st['R_L1']
@@ -551,6 +553,7 @@ def nozzle_candidate(
         # The limit counts also where it leaves too little gas for a fluid.
         would_flow = sonic and _collisional(st | {'flow': st['rate']}, kn_crit)
         st['is_limited'] = would_flow and st['flow'] < st['rate']
+        # limits[0] is the flow itself. A limit below inf means that the gas needs power.
         st['switches'] = (
             *(st[key] for key in ('is_open', 'is_limited', 'saturated')),
             *(limit < bound for limit in st['limits'] for bound in (st['rate'], math.inf)),
