@@ -246,9 +246,9 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     Eq. 19, p. 12), the radius of the disc. Reference: the mass-loss rate of their
     bolometric-limited run at the same gas fraction, within 5 percent. G M / R is the
     climb out of the whole well without a tide, so the code runs with ``tidal=False``.
-    This form leaves out the speed, a term that lowers the code by 2 to 4 percent. Discrimination: the larger disc at an optical depth of 10 of their
-    Fig. 5, the rate without a limit, and the tide of a star of 1 solar mass at 0.1 au
-    all miss.
+    This form leaves out the speed, a term that lowers the code by 2 to 4 percent.
+    Discrimination: the larger disc at an optical depth of 10 of their Fig. 5, the rate
+    without a limit, and the tide of a star of 1 solar mass at 0.1 au all miss.
     """
     fig = _tang_figures()
     F_bol, R_p, mu, cp = 100.0 * 1361.0, 1.5 * Re, 2.35 * amu, 1.0e4
@@ -669,13 +669,13 @@ NARROW = HELD_ORBIT | dict(T_base=1755.0, kappa_photo=1e-4, F_bol=1e3, F_int=1.0
 BARE = dict(T_base=1500.0, F_int=0.0, settings=DispatchSettings(tidal=False))
 
 
-def _mean_loss(inp, gas, steps=4000, **column):
+def _mean_loss(inp, gas, **column):
     """Mean over the orbit of the smaller of gas flow and first law [kg/s], and time at the limit.
 
     A sum over half an orbit in ``s`` with the eccentric anomaly ``E = pi s^3``, so that the
     steps are short near periapsis. Kepler gives the weight ``(1 - e cos E) dE`` of the time.
     """
-    s = (np.arange(steps) + 0.5) / steps
+    s = (np.arange(4000) + 0.5) / 4000
     w = 1.0 - inp.e * np.cos(math.pi * s**3)
     laws, needs = np.array([_first_law(_at_distance(inp, inp.a * x), **column) for x in w]).T
     held = np.where(needs > 0.0, np.minimum(gas, laws), gas)
@@ -723,8 +723,9 @@ def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
     w, circles = _phases(inp)
     laws, needs = np.array([_first_law(c, **column) for c in circles]).T
     assert budget['need_J_kg'] == pytest.approx(np.average(needs, weights=w), rel=1e-6)
-    phases = np.average(np.where(needs > 0.0, np.minimum(gas, laws), gas), weights=w)
-    assert state is not NARROW or phases < 0.5 * expected
+    if state is NARROW:
+        mean_64 = np.average(np.where(needs > 0.0, np.minimum(gas, laws), gas), weights=w)
+        assert mean_64 < 0.5 * expected
 
 
 @pytest.mark.physics_invariant
@@ -734,8 +735,9 @@ def test_without_a_tide_the_mean_over_the_orbit_has_a_closed_form(e):
 
     The gas flow g leaves whole up to the anomaly E_c with cos E_c = (1 - sqrt(C / g)) / e,
     where C is the limit at the semi-major axis. The rest is the integral of C / w,
-    2 C / sqrt(1 - e^2) atan(sqrt((1 + e) / (1 - e)) tan(E / 2)). Tolerance 1e-6. The orbit
-    must not change the limit of a planet that the light holds everywhere.
+    2 C / sqrt(1 - e^2) atan(sqrt((1 + e) / (1 - e)) tan(E / 2)). Tolerance 1e-8. The orbit
+    must not change the rate of a planet that the light holds everywhere, and the reported
+    power pays for exactly this rate.
     """
     inp = _state(e=e, a=au2m, F_bol=5e6, **BARE)
     wind = dispatch(inp).diagnostics['bolometric']
@@ -747,11 +749,14 @@ def test_without_a_tide_the_mean_over_the_orbit_has_a_closed_form(e):
     rest = C * (math.pi - turn) / math.sqrt(1.0 - e**2)
     mean = (gas * (edge - e * math.sin(edge)) + rest) / math.pi
     assert 0.0 < edge < math.pi and mean < 0.95 * min(gas, law)
-    assert wind['rate_kg_s'] == pytest.approx(mean, rel=1e-6)
+    assert wind['rate_kg_s'] == pytest.approx(mean, rel=1e-8)
 
     dim = _state(e=e, a=au2m, F_bol=1.0, **BARE)
-    wind = dispatch(dim).diagnostics['bolometric']
-    assert wind['rate_kg_s'] == pytest.approx(_first_law(dim, wind['T_wind'])[0], rel=1e-6)
+    diag = dispatch(dim).diagnostics
+    rate, budget = diag['bolometric']['rate_kg_s'], diag['energy']['boiloff']
+    law, _ = _first_law(dim, diag['bolometric']['T_wind'])
+    assert rate == pytest.approx(law, rel=1e-9)
+    assert budget['L_star_W'] == pytest.approx(rate * budget['need_J_kg'], rel=1e-9)
 
 
 @pytest.mark.physics_invariant
@@ -780,17 +785,49 @@ def test_an_eccentric_wind_below_its_limit_keeps_the_gas_flow(state):
 
 
 @pytest.mark.physics_invariant
-def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
-    """A limit that lies 1 float below the gas flow on a part of the orbit raises no rate.
+@pytest.mark.filterwarnings('error')
+@pytest.mark.parametrize(
+    'e, T_base, F_bol, F_int, loss',
+    [
+        (0.99, 1755.1073503500165, 0.0, 1e-3, 2181304.0),
+        (0.999, 1755.107281142417, 0.0, 1.0, 17044399.0),
+        (0.6, 2500.0, 5e4, 1e-6, None),
+        (0.99, 1755.107281142417, 1e-3, 0.0, None),
+    ],
+)
+def test_a_need_close_to_zero_gives_a_loss_without_a_warning(e, T_base, F_bol, F_int, loss):
+    """The peak of the limit at periapsis is up to 10 decades narrower than the orbit.
 
-    Summation over the 2 parts of the orbit rounds, and the result stays at or below the flow.
+    The need there is below 1 part in 10^7 of the lift, or crosses 0 on the orbit. ``loss``
+    [kg/s] is an integral with 64 nodes on each of many geometric panels, with the tidal
+    potential in a form without cancellation. Without a value only the bounds hold.
     """
+    a = 0.4 * TIDE / (1.0 - e)
+    inp = _state(a=a, e=e, T_base=T_base, F_bol=F_bol, F_int=F_int, kappa_photo=1e-4)
+    res = dispatch(inp)
+    wind = res.diagnostics['bolometric']
+    assert 0.0 < wind['rate_kg_s'] < min(wind['mdot_parker'], wind['mdot_bondi'])
+    law, need = _first_law(_at_distance(inp, a * (1.0 + e)), wind['T_wind'])
+    assert need > 0.0 and wind['rate_kg_s'] > law
+    assert loss is None or wind['rate_kg_s'] == pytest.approx(loss, rel=1e-4)
+
+
+@pytest.mark.physics_invariant
+def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
+    """A limit that lies 1 float below the gas flow on a part of the orbit raises no rate."""
     flow = 2.347e13
     below = math.nextafter(flow, 0.0)
+
+    def budget_at(x):
+        limit = flow if x < 1.0 else below
+        parts = dict(need_J_kg=1.0, lift_J_kg=1.0, heat_J_kg=0.0)
+        return parts | dict(rate_limit_kg_s=limit, rate_interior_kg_s=0.5 * limit)
+
     for e in np.linspace(0.05, 0.95, 60):
-        rate, paid = en.orbit_limit(lambda w: flow if w < 1.0 else below, flow, e)
-        assert rate == paid
-        assert below * (1.0 - 1e-12) <= rate <= flow
+        budget = en.orbit_budget(budget_at, flow, e)
+        assert below * (1.0 - 1e-12) <= budget['rate_limit_kg_s'] <= flow
+        assert budget['rate_interior_kg_s'] == pytest.approx(0.5 * flow, rel=1e-12)
+        assert budget['need_J_kg'] == pytest.approx(1.0, rel=1e-12)
 
 
 @pytest.mark.physics_invariant
@@ -836,8 +873,9 @@ def test_eccentric_boiloff_follows_a_direct_sum_over_time(validation_plot):
     2 planets of 0.8 Earth masses have a Hill radius of 5 planet radii at the semi-major
     axis. The limit holds the cool one on the whole orbit. On the hot one the heat of the gas
     pays for the lift near periapsis. Reference: the smaller of gas flow and first law at each
-    step. Tolerance: 1e-4, the error of the sum. Discrimination at e = 0.6: the mean light
-    with the Hill radius of periapsis gives over 3 times the loss.
+    step. Tolerance: 1e-9 where the limit holds on the whole orbit, and 1e-4 where it starts to
+    act between 2 steps. Discrimination at e = 0.6: the mean light with the Hill radius
+    of periapsis gives over 3 times the loss.
     """
     eccentricity, lines = np.array([0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]), []
     for T_base in (1500.0, 2500.0):
@@ -855,13 +893,13 @@ def test_eccentric_boiloff_follows_a_direct_sum_over_time(validation_plot):
 
             in_time = np.array([loss(planet) for planet in _in_time(inp)])
             assert res.rate_branch == 'boiloff'
-            assert res.mdot == pytest.approx(in_time.mean(), rel=1e-4)
+            whole = in_time.max() < gas  # the limit holds on the whole orbit
+            assert res.mdot == pytest.approx(in_time.mean(), rel=1e-9 if whole else 1e-4)
             rates.append(res.mdot)
             sums.append(in_time.mean())
             one_limit.append(loss(inp))
         assert one_limit[0] == pytest.approx(rates[0], rel=1e-9)
         assert one_limit[-1] > 3.0 * rates[-1]
-        whole = in_time.max() < gas  # the limit holds the cool planet on the whole orbit
         assert whole == (T_base < 2000.0)
         lines.append((rates, sums, one_limit, in_time))
 
@@ -1298,8 +1336,7 @@ def test_a_rate_above_the_power_stops_the_run():
 @pytest.mark.parametrize(
     'branch, state, branch_off',
     [
-        ('boiloff', {}, 'boiloff'),
-        ('roche_overflow', LOBE, 'roche_overflow'),
+        *((branch, state, branch) for branch, state in OUTFLOWS),
         ('boiloff', dict(e=0.3), 'boiloff'),
         ('boiloff', STRONG_LIGHT, 'roche_overflow'),
         ('boiloff', HEAT_PAYS, 'roche_overflow'),

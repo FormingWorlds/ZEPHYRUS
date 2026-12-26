@@ -8,7 +8,7 @@ module so the ``importorskip`` skips only them. The physical invariants swept he
 - The heat of the gas has the sign of its cooling, for every column.
 - The starlight disc lies between the surface and its upper bound.
 - The mean over an orbit: no phase loses more than the limit of the open phases allows.
-- The limit never rises with the distance to the star.
+- The limit never rises with the distance to the star, so 2 sums bracket the mean over an orbit.
 - Without the tide of the star the orbit does not change the loss of a limited planet.
 - Monotonicity: more light, more interior heat or a hotter surface never lowers
   the limit.
@@ -308,6 +308,43 @@ def test_without_the_tide_the_orbit_changes_no_boiloff_limit(F_bol, F_int, T_sur
         assert rate == pytest.approx(same, rel=1e-6, abs=1e-300)
         assert got['energy']['boiloff']['rate_limit_kg_s'] == rate
     assert rate <= same * (1.0 + 1e-6)
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=60, deadline=None, derandomize=True)
+@given(
+    F_bol=st.floats(-3.0, 8.0).map(lambda x: 10.0**x),
+    F_int=st.floats(-6.0, 6.0).map(lambda x: 10.0**x),
+    T_surf=st.floats(900.0, 6000.0),
+    a=st.floats(0.01, 0.1),
+    e=st.floats(0.01, 0.99),
+    tidal=st.booleans(),
+)
+def test_the_loss_over_an_orbit_lies_between_2_sums(F_bol, F_int, T_surf, a, e, tidal):
+    """The limit falls with the distance, so circular orbits at 24 separations bracket the mean.
+
+    Each part of the orbit loses at most what it would lose at its end near periapsis, and at
+    least what it would lose at the other end. The same holds for the interior alone. The
+    limits come from circular orbits, which take no mean.
+    """
+    planet = _planet(1.0, 1.5, 900.0, GASES[0], 1.0, F_bol, F_int, a, e, tidal=tidal)
+    hyp.assume(a * au2m * (1.0 - e) * (planet.M_p / 3.0 / Ms) ** (1.0 / 3.0) > planet.R_p)
+    planet.T_surf = T_surf
+    got = dispatch(planet).diagnostics
+    flow = min(got['bolometric']['mdot_parker'], got['bolometric']['mdot_bondi'])
+    E = np.linspace(0.0, math.pi, 24)
+    time = np.diff(E - e * np.sin(E)) / math.pi
+    circles = []
+    for x in 1.0 - e * np.cos(E):
+        light = F_bol * math.sqrt(1.0 - e**2) / x**2
+        circle = _planet(1.0, 1.5, 900.0, GASES[0], 1.0, light, F_int, a * x, 0.0, tidal=tidal)
+        circle.T_surf = T_surf
+        circles.append(dispatch(circle).diagnostics['energy']['boiloff'])
+    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+        held = np.array([min(flow, budget[key]) for budget in circles])
+        mean = min(flow, got['energy']['boiloff'][key])
+        assert np.sum(time * held[1:]) * (1.0 - 1e-6) <= mean
+        assert mean <= np.sum(time * held[:-1]) * (1.0 + 1e-6)
 
 
 @settings(max_examples=60, deadline=None, derandomize=True)
