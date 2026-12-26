@@ -135,7 +135,7 @@ F_xuv [W m-2]  regime           mdot [kg/s]     Kn_sc  label at Kn_crit 0.1 | 3
      2.02e+03  hydrodynamic:RR    5.764e+07    0.0061  hydrodynamic:RR | hydrodynamic:RR
 ```
 
-The label changes twice. At low flux the planet is `hydrostatic`: there is no wind, and particles escape one at a time from the exobase (Jeans escape). Above about $1\,\mathrm{W\,m^{-2}}$ it is a wind. Just above that flux the wind's rate is set by the energy-limited formula, and at higher fluxes by the recombination-limited one (`hydrodynamic:RR`).
+The label changes twice. At low flux the planet is `hydrostatic`: there is no wind, and particles escape one at a time from the exobase (Jeans escape). Above about $1.4\,\mathrm{W\,m^{-2}}$ it is a wind. Just above that flux the wind's rate is set by the energy-limited formula, and at higher fluxes by the recombination-limited one (`hydrodynamic:RR`).
 
 The column `Kn_sc` is the Knudsen number at the sonic point: the mean free path of a particle divided by the local scale height. When it is small, particles collide often and the gas behaves as a fluid, so a wind can exist. The dispatcher calls the state a wind when `Kn_sc` is below the threshold `kn_crit`, which defaults to 1. The last column shows the label the state would get at `kn_crit` = 0.1 and 3, the edges of the threshold's physical range.
 

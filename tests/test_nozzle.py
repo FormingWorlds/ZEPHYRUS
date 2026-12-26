@@ -286,6 +286,29 @@ def test_transfer_follows_a_column_of_two_temperatures():
 
 
 @pytest.mark.physics_invariant
+def test_column_state_halfway_between_two_levels():
+    """Pressure, temperature, mass, and cross section are read at the same height.
+
+    Three levels one and two pressure e-folds apart differ in all of them.
+    Halfway up the climb of the second layer, each has its midpoint value.
+    The climb of a layer is kB T / mu at its mean over the two levels, per
+    e-fold of pressure; taking the lower level alone would miss it.
+    """
+    column = GasColumn(
+        p=[1.0, math.exp(-1.0), math.exp(-3.0)],
+        T=[1000.0, 600.0, 300.0],
+        mu_kg=[18.0 * amu, 10.0 * amu, 2.0 * amu],
+        sigma_m2=[1e-19, 2e-19, 4e-19],
+    )
+    c0, c1, c2 = (kb * t / (m * amu) for t, m in ((1000.0, 18.0), (600.0, 10.0), (300.0, 2.0)))
+    ln_p, temp, mu, sigma = column.at_barrier(0.5 * (c0 + c1) + 0.5 * (c1 + c2))
+    assert ln_p == pytest.approx(-2.0, rel=1e-12)
+    assert temp == pytest.approx(450.0, rel=1e-12)
+    assert mu == pytest.approx(6.0 * amu, rel=1e-12, abs=0.0)
+    assert sigma == pytest.approx(3e-19, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.physics_invariant
 def test_exponent_clamps_at_lobe_contact():
     """At and beyond lobe contact the rate is the lobe-filling boundary value.
 

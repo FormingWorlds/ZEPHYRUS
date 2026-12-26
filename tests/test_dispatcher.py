@@ -52,6 +52,7 @@ from zephyrus.dispatcher import (
 )
 from zephyrus.escape import EL_escape
 from zephyrus.hydrodynamic import caldiroli_efficiency
+from zephyrus.knudsen import sigma_mixture
 from zephyrus.nozzle import isothermal_column_density, nozzle_candidate
 from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile, isothermal_profile, photospheric_level
@@ -423,8 +424,8 @@ def test_roche_subflag_separates_the_two_geometries():
     sonic surface does. A Mars-mass CO2 planet at 0.028 au with a 2000 K
     exobase has its extended structure outside the Hill radius while its
     photosphere sits far inside, so the subflag is dynamical even though the
-    Hill sphere still encloses the planet many times over; an inflated
-    hydrogen envelope whose Parker sonic radius alone passes the Hill radius
+    Hill sphere still encloses the planet many times over; an inflated CO2
+    atmosphere whose sonic radius alone passes the Hill radius
     gets the other subflag, with its atmosphere well inside.
     """
     dyn = dispatch(
@@ -1097,8 +1098,8 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     temperature, so when the thermostat clamped at its bracket edge the
     winning transfer rate inherits that clamp and the flag must reach the
     result: a dense 8.8 Earth-mass nitrogen planet on an eccentric 0.0103 au
-    orbit, with a wind base set deep enough (0.01 Pa) that collisional
-    quenching clamps the wind high. Under the default
+    orbit, where collisional quenching clamps the wind high. The base is set
+    at 0.01 Pa so that the transfer outruns the hydrostatic rate. Under the default
     photospheric launch the same state is hydrostatic, and the clamp of the
     wind it does not dispatch stays out of the flags.
     """
@@ -2617,6 +2618,36 @@ def test_launch_level_cancels_on_a_column_that_is_not_isothermal():
     assert spreads['isothermal'] < 1.2
     assert spreads['inverted'] < 1.2
     assert spreads['inverted, carried'] > 2.0
+
+
+@pytest.mark.physics_invariant
+def test_transfer_takes_the_composition_found_at_l1():
+    """On a column that grades from steam to H2, L1 sees the gas found there.
+
+    The mean mass at L1 gives the local mixture, whose cross section has to
+    reproduce the reported Knudsen number; the launch composition is steam.
+    The lift power is the barrier plus the kinetic energy at the sound speed
+    per unit mass, whatever the mean mass does on the way.
+    """
+    state = _inputs(3 * Me, 2.2 * Re, 1000.0, {'H2O': 1.0}, F_xuv=10.0, a=0.03 * AU)
+    iso = state.profile
+    x = np.linspace(0.0, 1.0, len(iso.p))
+    m_h2o, m_h2 = species_mass_amu('H2O'), species_mass_amu('H2')
+    graded = Profile(
+        p=iso.p,
+        r=iso.r,
+        T=iso.T,
+        vmr={'H2O': 1.0 - x, 'H2': x},
+        mmw=(m_h2o * (1.0 - x) + m_h2 * x) * amu,
+    )
+    noz = dispatch(dataclasses.replace(state, profile=graded)).diagnostics['nozzle']
+    x_l1 = (m_h2o - noz['mu_kg'] / amu) / (m_h2o - m_h2)
+    assert 0.3 < x_l1 <= 1.0
+    sigma, _ = sigma_mixture({'H2O': 1.0 - x_l1, 'H2': x_l1}, noz['T_K'])
+    kn_l1 = 1.0 / (math.sqrt(2.0) * sigma * noz['n_L1_m3'] * noz['H_L1_m'])
+    assert noz['kn_L1'] == pytest.approx(kn_l1, rel=1e-2, abs=0.0)
+    lift = noz['power_lift_full_orbit_W'] / noz['rate_full_orbit_kg_s']
+    assert lift == pytest.approx(noz['delta_phi'] + 0.5 * noz['v_th'] ** 2, rel=1e-9, abs=0.0)
 
 
 def test_nozzle_win_keeps_the_losing_branch_flow_radius():
