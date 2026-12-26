@@ -158,10 +158,10 @@ def EL_escape(
         ``scaling=2``.
     Rxuv : float
         Planetary radius at which the atmosphere becomes optically
-        thick to XUV radiation [m]. In PROTEUS this level is placed at
-        a fixed pressure, by default 20 mbar following Baumeister et
-        al. (2023), distinct from the roughly nanobar wind base of
-        Lopez (2017).
+        thick to XUV radiation [m]. In PROTEUS the scheme that calls this
+        function reads it at the fixed pressure ``escape.zephyrus.Pxuv``,
+        by default 5e-5 bar, distinct from the roughly nanobar wind base
+        of Lopez (2017).
     Fxuv : float
         XUV flux received by the planet from the host star, in
         W m$^{-2}$.

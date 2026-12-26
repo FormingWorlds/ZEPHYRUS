@@ -3,7 +3,19 @@
 !!! info "Which entry point this section covers"
     This section describes `zephyrus.dispatch`, the escape model of ZEPHYRUS. It decides which escape physics applies to a planetary state before computing a rate. The single-prescription entry point `zephyrus.escape.EL_escape` applies the energy-limited rate to every state without that decision, and it is described on the [energy-limited escape](energy_limited.md) page.
 
-One call to `zephyrus.dispatch` takes one planetary state and returns one verdict. The state is a set of scalars (masses, radii, orbit, stellar fluxes, the interior heat flux, a grey photospheric opacity) and an atmosphere profile given level by level from the base to the top of the modelled atmosphere: pressure, radius, temperature, species mixing ratios, and mean molecular mass. In PROTEUS, the profile comes from its atmosphere model (see [ZEPHYRUS in PROTEUS](proteus.md)). Standalone, `zephyrus.profiles.isothermal_profile` builds one. The [parameter reference](../Reference/parameters.md) lists every input and setting. The verdict is one of six regime labels (`boiloff`, `hydrodynamic:EL`, `hydrodynamic:RR`, `hydrodynamic:PL`, `hydrostatic`, `roche_overflow`), a bulk mass-loss rate $\dot{M}$, per-species rates that sum to it, flags that record every approximation the call made, and a diagnostics container reporting how close the state sat to each regime boundary. The [dispatch results reference](../Reference/results.md) lists every field.
+One call to `zephyrus.dispatch` takes one planetary state and returns one verdict. The state has two parts:
+
+- a set of scalars: planet and stellar mass, planet radius, orbit, equilibrium temperature, stellar fluxes, interior heat flux, and a grey photospheric opacity
+- an atmosphere profile, level by level from the base to the top of the modelled atmosphere: pressure, radius, temperature, species mixing ratios, and mean molecular mass
+
+In PROTEUS, the profile comes from its atmosphere model (see [ZEPHYRUS in PROTEUS](proteus.md)). Standalone, `zephyrus.profiles.isothermal_profile` builds one. The [parameter reference](../Reference/parameters.md) lists every input and setting. The verdict holds:
+
+- one of six regime labels: `boiloff`, `hydrodynamic:EL`, `hydrodynamic:RR`, `hydrodynamic:PL`, `hydrostatic`, `roche_overflow`
+- a bulk mass-loss rate $\dot{M}$, and rates per chemical element that sum to it
+- flags, which name the clamps, fallbacks, and screens that matter for the dispatched rate
+- a diagnostics container, which reports how close the state sat to each regime boundary
+
+The [dispatch results reference](../Reference/results.md) lists every field.
 
 This page gives the shared ground: where each rate is computed in the atmosphere, the notation and terms of the section, and how the dispatcher chooses one rate among several. The rate physics is on one page per regime:
 
@@ -12,7 +24,7 @@ This page gives the shared ground: where each rate is computed in the atmosphere
 - [The hydrodynamic wind](regimes/wind.md): the XUV-driven wind and its three limits, energy-limited (EL), recombination-limited (RR), and photon-limited (PL).
 - [The collisionality switch](regimes/collisionality.md): whether the gas is dense enough at the wind's sonic point for a wind to exist.
 - [Hydrostatic escape](regimes/hydrostatic.md): Jeans escape from the exobase, capped by diffusive resupply.
-- [Roche overflow](regimes/roche.md): the tidally driven transfer through the inner Lagrange point, and the test that renames a state whose flow reaches the Roche lobe.
+- [Roche overflow](regimes/roche.md): the tidally driven transfer through the inner Lagrange point, and the test that renames a state whose flow reaches the Hill radius.
 
 Equations are numbered per page, and a reference to another page names the page.
 
@@ -21,11 +33,11 @@ Equations are numbered per page, and a reference to another page names the page.
 ![Animated schematic of the levels at which each escape rate is computed](../assets/dispatcher_levels_light.gif#only-light){ loading=lazy }
 ![Animated schematic of the levels at which each escape rate is computed](../assets/dispatcher_levels_dark.gif#only-dark){ loading=lazy }
 
-**Figure 1.** The levels at which each regime computes its rate, one sector per regime, built up one sector at a time (26 s, looping). Radii are not to scale, and the default settings are drawn. The interior heat flux $F_\mathrm{int}$ heats the envelope in a coupled run, where it shapes the profile and with it the photospheric level the boil-off rate reads. The boil-off rate reads $F_\mathrm{int}$ through its [energy limit](regimes/energy_limit.md): the interior and the starlight together pay for the lift of the gas. The Roche sector draws the transfer through L1. The other reading of the `roche_overflow` label, a renamed bound flow, is not drawn. Schematic by Emma Postolec.
+**Figure 1.** The levels at which each regime computes its rate, one sector per regime, built up one sector at a time (26 s, looping). Radii are not to scale, and the default settings are drawn. The interior heat flux $F_\mathrm{int}$ heats the envelope in a coupled run, where it shapes the profile and with it the photospheric level the boil-off rate reads. The boil-off rate reads $F_\mathrm{int}$ through its [energy limit](regimes/energy_limit.md): the interior and the starlight together pay for the lift of the gas. The Roche sector draws the transfer of gas to the star through the inner Lagrange point L1. The label `roche_overflow` can also mark another branch whose flow reaches the Hill radius ([Roche overflow](regimes/roche.md)). That case is not drawn. Schematic by Emma Postolec.
 
 Four levels of the atmosphere recur on every page:
 
-- **The photospheric working level**, at pressure $P_\mathrm{ph}$ (the setting `P_photo`, default 2000 Pa, that is, 20 mbar, the photosphere-type level of Baumeister et al. 2023[^cite-baumeister2023]). Its radius, temperature, density, and mean molecular mass are interpolated linearly in log pressure on the profile. When the profile does not span $P_\mathrm{ph}$, the nearest end level is used and the flag `photo_clamped` is raised. This one level is the XUV-absorbing radius of the energy-limited and photon-limited rates, the surface the boil-off criterion is evaluated on, the launch level of the boil-off wind, and the default launch level of the L1 transfer. Their published calibrations refer to different surfaces, so sharing one level is a simplification of the model, not a property of the physics.
+- **The photospheric working level**, at pressure $P_\mathrm{ph}$ (the setting `P_photo`, default 2000 Pa, that is, 20 mbar, the photosphere-type level of Baumeister et al. 2023[^cite-baumeister2023]). Its radius, temperature, mean molecular mass, and mixing ratios are interpolated linearly in log pressure on the profile. Its density follows from the ideal gas law at $P_\mathrm{ph}$. When the profile does not span $P_\mathrm{ph}$, the nearest end level is used and the flag `photo_clamped` is raised. This one level is the XUV-absorbing radius of the energy-limited and photon-limited rates, the surface the boil-off criterion is evaluated on, the launch level of the boil-off wind, and the default launch level of the L1 transfer. Their published calibrations refer to different surfaces, so sharing one level is a simplification of the model, not a property of the physics.
 - **The wind base**, radius $R_\mathrm{base}$, where XUV photons deposit their energy and the hydrodynamic wind starts, near a nanobar ([the hydrodynamic wind](regimes/wind.md), Eq. (1)).
 - **The profile top**, the last level the atmosphere model supplies, at pressure $P_\mathrm{top}$ and radius $R_0$. The hydrostatic branch extends the structure upward from it, starting at a temperature $T_\mathrm{top}$ averaged in log pressure over the top three decades of the profile (`T_anchor_decades`), because the optically thin top layers of a climate model have a poorly constrained temperature.
 - **The exobase**, radius $R_\mathrm{exo}$, on that extension, where the mean free path reaches the scale height ([hydrostatic escape](regimes/hydrostatic.md), Eq. (2)).
@@ -38,18 +50,18 @@ Units are SI throughout. Mean molecular masses written $\mu$ with a level subscr
 
 **Inputs.**
 
-| Symbol | Meaning | Setting or input |
-|---|---|---|
-| $M_\mathrm{p}$, $R_\mathrm{p}$ | Planet mass and interior radius | `M_p`, `R_p` |
-| $M_\star$ | Stellar mass | `M_star` |
-| $a$, $e$ | Semi-major axis and eccentricity | `a`, `e` |
-| $T_\mathrm{eq}$ | Equilibrium temperature | `T_eq` |
-| $F_\mathrm{XUV}$ | XUV flux at the planet | `F_xuv` |
-| $F_\mathrm{bol}$ | Bolometric flux at the planet | `F_bol` |
-| $F_\mathrm{int}$ | Interior heat flux, with $L_\mathrm{int} = 4\pi R_\mathrm{p}^2 F_\mathrm{int}$ | `F_int` |
-| $\kappa$ | Grey photospheric opacity | `kappa_photo` |
+| Symbol | Meaning | Unit | Setting or input |
+|---|---|---|---|
+| $M_\mathrm{p}$, $R_\mathrm{p}$ | Planet mass and interior radius | kg, m | `M_p`, `R_p` |
+| $M_\star$ | Stellar mass | kg | `M_star` |
+| $a$, $e$ | Semi-major axis and eccentricity | m, none | `a`, `e` |
+| $T_\mathrm{eq}$ | Equilibrium temperature | K | `T_eq` |
+| $F_\mathrm{XUV}$ | XUV flux at the planet | W m⁻² | `F_xuv` |
+| $F_\mathrm{bol}$ | Bolometric flux at the planet | W m⁻² | `F_bol` |
+| $F_\mathrm{int}$ | Interior heat flux, with $L_\mathrm{int} = 4\pi R_\mathrm{p}^2 F_\mathrm{int}$ (W) | W m⁻² | `F_int` |
+| $\kappa$ | Grey photospheric opacity | m² kg⁻¹ | `kappa_photo` |
 
-**Levels and radii.**
+**Levels and radii.** Pressures $P$ are in Pa, radii $R$ in m, temperatures $T$ in K, mass densities $\rho$ in kg m⁻³, and number densities $n$ in m⁻³.
 
 | Symbol | Meaning | Defined in |
 |---|---|---|
@@ -80,7 +92,7 @@ Units are SI throughout. Mean molecular masses written $\mu$ with a level subscr
 | $\langle\dot{M}_\mathrm{L1}\rangle$ | Transfer through L1, averaged over the orbit | [Roche overflow](regimes/roche.md), Eq. (7) |
 | $\dot{M}_\mathrm{floor}$ | One proton per Julian year, $m_\mathrm{p} / (1\ \mathrm{yr})$ | [below](#the-rate-floor) |
 
-**Criteria and parameters.**
+**Criteria and parameters.** Temperatures are in K and $\sigma_\mathrm{C}$ is in m². The other quantities have no unit.
 
 | Symbol | Meaning | Defined in |
 |---|---|---|
@@ -104,7 +116,7 @@ Symbols used on one page only are defined where they appear.
 | Admitted | Allowed into the final comparison by a condition on the state. Only admitted candidates compete. |
 | Branch | The physics that produced the dispatched rate. It names the label. |
 | Criterion | A test on the state that admits or excludes a candidate, such as $\Lambda < \Lambda_\mathrm{c}$. The code calls some of these gates (the `gate` setting, the `gate_rerouted` flag). |
-| Band | The physically plausible range of a criterion's threshold. The diagnostics report the label at both ends of the band. |
+| Band | The physically plausible range of a criterion's threshold. For the collisionality switch, the diagnostics also report the label at both ends of the band. |
 | Clamp | Replacing a value the code cannot evaluate with the nearest one it can, and raising a flag that says so. |
 | Floor | The rate of one proton per Julian year, below which a rate has no numerical content. It is reported, never applied to the dispatched rate. |
 | Residual | The bolometric candidate once the boil-off criterion no longer holds. |
@@ -113,7 +125,7 @@ Symbols used on one page only are defined where they appear.
 
 ## Tidal geometry
 
-A close-in planet's potential barrier is lowered by the star's tidal field. Three of the rates measure that barrier, and the Roche screen tests against the Hill radius at periapsis,
+The star's tidal field lowers the potential barrier of a close-in planet. The length scale of this effect is the Hill radius at periapsis, which the Roche screen also tests against,
 
 $$R_\mathrm{Hill} \;=\; a\,(1 - e)\left(\frac{M_\mathrm{p}}{3\,M_\star}\right)^{1/3} \tag{1}$$
 
@@ -121,7 +133,11 @@ The barrier is reduced by the factor of Erkaev et al. (2007)[^cite-erkaev2007], 
 
 $$K(\xi) \;=\; 1 - \frac{3}{2\xi} + \frac{1}{2\xi^3} \;=\; \frac{(\xi - 1)^2\,(2\xi + 1)}{2\xi^3}, \qquad \xi = \frac{R_\mathrm{Hill}}{R_\mathrm{p}} \tag{2}$$
 
-with $\xi$ measured from the interior radius $R_\mathrm{p}$. That is the radius appearing linearly in the energy-limited rate, so it is the one the barrier refers to, as in Erkaev et al., whose $\xi$ is the Roche-lobe distance over the planetary radius. $K$ lies in $(0, 1)$ for $\xi > 1$ and rises toward 1 far inside the Hill sphere. The rates divide by it, so tides enhance escape. At $\xi \le 1$ the barrier is gone: the rates are then computed with $K = 1$, the flag `k_tide_undefined` is raised, and the Roche screen renames the state. Setting `tidal = False` gives $K = 1$ everywhere.
+with $\xi$ measured from the interior radius $R_\mathrm{p}$. That is the radius appearing linearly in the energy-limited rate, so it is the one the barrier refers to, as in Erkaev et al., whose $\xi$ is the Roche-lobe distance over the planetary radius. $K$ lies in $(0, 1)$ for $\xi > 1$ and rises toward 1 far inside the Hill sphere.
+
+Two rates divide by $K$, so tides enhance them: the energy-limited rate $\dot{M}_\mathrm{EL}$ and the interior-luminosity cap $\dot{M}_\mathrm{E}$. The [energy limit](regimes/energy_limit.md) of boil-off and of the L1 transfer multiplies the lift of the gas by $K$. The setting `tidal = False` gives $K = 1$ in all three. The closed-form rate of the L1 transfer does not use $K$. It takes the potential of planet and star directly, whatever `tidal` says.
+
+At $\xi \le 1$ the barrier is gone. The two rates are then computed with $K = 1$, the flag `k_tide_undefined` is raised, and the Roche screen renames the state.
 
 ## How the rate is chosen
 
@@ -138,7 +154,12 @@ Every candidate is computed at every call. Three conditions on the state then de
 | no | no | yes | `hydrostatic`, `hydrodynamic` |
 | no | no | no | `hydrostatic` |
 
-Two more candidates can join on any row: `residual` when the boil-off criterion fails and the setting `residual_mode = 'luminosity_capped'` admits it, and `nozzle` where the transfer through L1 applies on some part of the orbit ([Roche overflow](regimes/roche.md), Eqs. (5) and (6)). The dispatched rate is the largest admitted one,
+Two more candidates can join:
+
+- `residual` can join the last three rows, where the boil-off criterion fails, if the setting `residual_mode = 'luminosity_capped'` admits it.
+- `nozzle` can join any row, if the transfer through L1 applies on some part of the orbit ([Roche overflow](regimes/roche.md), Eqs. (5) and (6)).
+
+The dispatched rate is the largest admitted one,
 
 $$\dot{M} \;=\; \max_{c \,\in\, \mathcal{A}} \dot{M}_c \tag{3}$$
 
@@ -151,7 +172,7 @@ flowchart TD
     IN(["Planet state + atmosphere profile"]) --> CAND["Every candidate computed:<br/>Jeans, boil-off, XUV wind<br/>(min of EL, RR, PL), residual,<br/>L1 nozzle"]
     CAND --> Q1{"Boil-off criterion:<br/>Lambda below<br/>threshold?"}
     Q1 -- yes --> A1["admit boil-off + wind"]
-    Q1 -- no --> Q2{"Sonic-point Knudsen<br/>below threshold?<br/>(window widened when the<br/>previous label is known)"}
+    Q1 -- no --> Q2{"Sonic-point Knudsen<br/>at or below threshold?<br/>(moved by hysteresis after<br/>a wind or hydrostatic branch)"}
     Q2 -- yes --> A2["admit wind"]
     Q2 -- no --> Q3{"Exobase hotter than half<br/>the escape temperature?"}
     Q3 -- yes --> A3["admit Jeans + wind,<br/>flag gate_rerouted"]
@@ -182,18 +203,18 @@ The [model overview](model.md) keeps a simpler chart that leaves out the exosphe
 
 **Continuity.** Taking the maximum makes each comparison a rate crossing: the dispatched rate is continuous where one candidate overtakes another. It jumps only where a condition admits or excludes a candidate, at the boil-off criterion, the collisionality switch, the exosphere stability test, and the two conditions on the L1 transfer. Each jump is a result to measure, not an artefact to hide.
 
-**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `bolometric_limit = False` removes the [energy limit](regimes/energy_limit.md) from the bolometric candidate and from the L1 transfer. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. `tidal = False` sets $K = 1$ in every rate.
+**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `bolometric_limit = False` removes the [energy limit](regimes/energy_limit.md) from the bolometric candidate and from the L1 transfer. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. This also changes the temperature, density, and mean mass there, so it can admit or exclude the candidate. `tidal = False` sets $K = 1$ ([tidal geometry](#tidal-geometry)) and leaves the closed-form rate of the L1 transfer and the Roche screen as they are.
 
 ### The rate floor
 
-The one-proton-per-Julian-year floor $\dot{M}_\mathrm{floor} = m_\mathrm{p} / (1\ \mathrm{yr})$, about $5.3 \times 10^{-35}$ kg s⁻¹, is never applied to the dispatched rate. `diagnostics['rate_floor']` reports it and whether the dispatched rate cleared it. The module uses it in one place, a shortcut in the hydrostatic branch: a species whose Jeans rate is already below the floor skips its diffusion-supply integral and keeps its Jeans rate at its profile-top mole fraction. That rate is an estimate, not a bound: diffusive enrichment can raise a light species' full rate above it, by 2 to 5 times on the trace hydrogen and helium profiles tested, so a pruned rate just under the floor can stand for a full rate just above it. Whether a rate above the floor matters is a separate question, which the depletion check in `diagnostics['self_consistency']` answers by comparing the time to empty the supplied reservoirs with the supplied age.
+The one-proton-per-Julian-year floor $\dot{M}_\mathrm{floor} = m_\mathrm{p} / (1\ \mathrm{yr})$, about $5.3 \times 10^{-35}$ kg s⁻¹, is never applied to the dispatched rate. `diagnostics['rate_floor']` reports it and whether the dispatched rate cleared it. The module uses it in one place, a shortcut in the hydrostatic branch: a species whose Jeans rate is already below the floor skips its diffusion-supply integral and keeps its Jeans rate at its profile-top mole fraction. That rate is an estimate, not a bound ([the combined rate](regimes/hydrostatic.md#the-combined-rate)). Whether a rate above the floor matters is a separate question, which the depletion check in `diagnostics['self_consistency']` answers by comparing the time to empty the supplied reservoirs with the supplied age.
 
 ## The per-species split
 
-The per-species rates follow the branch that produced the rate, not the label:
+`per_species` gives one rate per chemical element, keyed by its symbol (`'H'`, `'O'`), and never per molecule. The split follows the branch that produced the rate, not the label:
 
 - A hydrodynamic rate is split by the [fractionation closure](fractionation.md) at the wind temperature and base radius, unless `fractionate = False`.
-- The hydrostatic branch computes its rates species by species ([hydrostatic escape](regimes/hydrostatic.md), Eq. (9)).
+- The hydrostatic branch computes its rates species by species ([hydrostatic escape](regimes/hydrostatic.md), Eq. (9)) and then adds up the mass of each element. The rates per molecule are in `diagnostics['hydrostatic']['detail']['per_species_rate']`.
 - A boil-off, nozzle, or unfractionated hydrodynamic rate is split over elements in proportion to the supplied reservoir masses. When none are supplied, the mass fractions of the atomised wind-base composition are used and the flag `split_from_base_composition` is raised.
 
 A state the Roche screen renamed keeps the split of its branch, so a wind relabelled `roche_overflow` keeps its fractionation. The per-species rates sum to $\dot{M}$ in every case.
@@ -209,7 +230,7 @@ Every threshold above carries a stated physical width, and the dispatcher report
 - both escape temperatures, with the ionisation fraction at the exobase
 - the tidally corrected critical exobase temperature of Erkaev et al. (2007)[^cite-erkaev2007]
 - the fluid condition checked level by level below the sonic radius, after Owen & Jackson (2012)[^cite-owen2012]
-- two checks on the gravitational potential $\Phi_\mathrm{G} = -G M_\mathrm{p}/R_\mathrm{p}$: the efficiency-collapse range of Caldiroli et al. (2022)[^cite-caldiroli2022], and the threshold of Salz et al. (2016)[^cite-salz2016], whose simulations find energy-limited escape valid below $\log_{10}(-\Phi_\mathrm{G}) = 13.11$ (with $\Phi_\mathrm{G}$ in erg g⁻¹) and hydrodynamically stable thermospheres above about 13.6. Their grid is hydrogen-dominated, so on a heavy atmosphere the check is reported as outside its scope rather than applied
+- two checks on the gravitational potential $\Phi_\mathrm{G} = -G M_\mathrm{p}/R_\mathrm{p}$: the efficiency-collapse range of Caldiroli et al. (2022)[^cite-caldiroli2022], and the threshold of Salz et al. (2016)[^cite-salz2016], whose simulations find energy-limited escape valid below $\log_{10}(-\Phi_\mathrm{G}) = 13.11$ (with $\Phi_\mathrm{G}$ in erg g⁻¹) and hydrodynamically stable thermospheres above about 13.6. Their grid is hydrogen-dominated, so the check has no meaning on a heavy atmosphere. The code does not test for this: `salz_verdict` gives a verdict for every composition
 - the boil-off termination timescales of Tang et al. (2024)[^cite-tang2024]
 - a self-consistency check: would the dispatched rate have emptied the supplied reservoirs within the supplied age
 - the provenance class of every species' coefficients

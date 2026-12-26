@@ -2,8 +2,8 @@
 
 ZEPHYRUS computes the atmospheric mass loss of rocky and sub-Neptune exoplanets. It runs standalone or as the escape module of the [PROTEUS](https://proteus-framework.org) coupled atmosphere and interior framework, where it is called at every time step with the current planetary state and returns the mass-loss rate that depletes the volatile inventory.
 
-!!! info "Two entry points"
-    The escape model of ZEPHYRUS is the regime dispatcher, `zephyrus.dispatch`, which decides which escape physics applies to a state before computing a rate. The older entry point `zephyrus.escape.EL_escape` applies one prescription, the energy-limited rate, to every state without that decision. Energy-limited escape is also one of the dispatcher's regimes, `hydrodynamic:EL`, so the name appears in both places.
+!!! info "Two entry points for continuous escape"
+    The escape model of ZEPHYRUS is the regime dispatcher, `zephyrus.dispatch`. It computes the candidate escape rates, admits those that the state allows, and returns the largest admitted rate with its regime label. The other entry point, `zephyrus.escape.EL_escape`, applies one prescription, the energy-limited rate, to every state without that choice. Energy-limited escape is also one of the dispatcher's regimes, `hydrodynamic:EL`, so the name appears in both places. Giant impacts have a separate function, `zephyrus.collision.impact_loss`.
 
 Mass loss happens through two physically distinct channels, and ZEPHYRUS models both:
 
@@ -12,14 +12,14 @@ Mass loss happens through two physically distinct channels, and ZEPHYRUS models 
 
 ## Continuous escape: one model, six regimes
 
-Which physics carries the continuous loss depends on how tightly the atmosphere is bound, how strongly it is irradiated, and how collisional its outer layers are. Applying a prescription outside its regime gives rates that are wrong by orders of magnitude, so the dispatcher decides the regime of each atmospheric state before choosing a rate. Every state receives one of six regime labels:
+Which physics carries the continuous loss depends on how tightly the atmosphere is bound, how strongly it is irradiated, and how collisional its outer layers are. Applying a prescription outside its regime gives rates that are wrong by orders of magnitude, so the dispatcher tests which prescriptions each atmospheric state admits before it selects a rate. Every state receives one of six regime labels:
 
-- `boiloff`: the atmosphere is so loosely bound that it flows out on the planet's own thermal energy, faster than stellar XUV heating could drive it. This is typical of young, hot, hydrogen-rich planets fresh out of the nebula. The rate is the isothermal Parker wind of Owen & Wu (2016)[^cite-owenwu2016] at the wind temperature of Misener et al. (2025)[^cite-misener2025], and the state is recognised by the restricted Jeans parameter of Fossati et al. (2017)[^cite-fossati2017].
+- `boiloff`: the atmosphere is so loosely bound that it flows out on the planet's own thermal energy, faster than stellar XUV heating could drive it. The star's total (bolometric) light and the planet's own heat power this outflow, so it is called the bolometric wind. This is typical of young, hot, hydrogen-rich planets fresh out of the nebula. The state is recognised by the restricted Jeans parameter of Fossati et al. (2017)[^cite-fossati2017]. The rate is the isothermal Parker wind of Owen & Wu (2016)[^cite-owenwu2016] at the wind temperature of Misener et al. (2025)[^cite-misener2025]. Two limits cap it: the gas supply through the sonic point (the [Bondi cap](regimes/boiloff.md#the-bondi-cap)) and the power of star and interior (the [energy limit](regimes/energy_limit.md)).
 - `hydrodynamic:EL`: a fluid wind driven by stellar XUV heating, with the rate set by the energy budget (Watson et al. 1981[^cite-watson1981], in the tidally corrected form of Erkaev et al. 2007[^cite-erkaev2007]). The energy-limited rate is the smallest of the three hydrodynamic limits here.
-- `hydrodynamic:RR`: the same fluid wind, with the rate held below the energy limit because the absorbed energy goes into ionisation that recombination re-radiates (the recombination-limited rate of Murray-Clay et al. 2009[^cite-murrayclay2009] is the smallest).
+- `hydrodynamic:RR`: the same fluid wind, where the recombination-limited rate of Murray-Clay et al. (2009)[^cite-murrayclay2009] is the smallest of the three. This happens for two reasons. Under a strong XUV flux, the absorbed energy goes into ionisation that recombination re-radiates. In a deep gravity well, the density falls so far between the wind base and the sonic point that the wind cannot carry more gas. The [barometric factor](regimes/wind.md#the-hydrodynamic-candidate) in the diagnostics separates the two.
 - `hydrodynamic:PL`: the same fluid wind in a well shallow enough that each ionising photon carries more energy than lifting one particle out costs, so the number of photons rather than their energy sets the rate (the photon-limited rate of Owen & Alvarez 2016[^cite-owenalvarez2016] is the smallest).
-- `hydrostatic`: the gas is too rarefied to sustain a fluid wind, and escape proceeds particle by particle from the exosphere (Jeans escape, with the kinetic enhancement of Volkov et al. 2011b[^cite-volkov2011b]), species by species, capped by how fast diffusion resupplies each species (Yelle 2024[^cite-yelle2024]). Whether the wind is collisional enough to exist is decided by the Knudsen number at its sonic point, after Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026].
-- `roche_overflow`: either the tidally driven transfer through the inner Lagrange point (Jackson et al. 2017[^cite-jackson2017]) is the largest rate and is dispatched, or the flow reaches the planet's Hill sphere and the label replaces that of the regime that produced the rate, which is then a lower limit (the overflow geometries of Owen & Jackson 2012[^cite-owen2012]). `diagnostics['roche']['rate_branch']` says which reading applies.
+- `hydrostatic`: the gas is too rarefied to sustain a fluid wind, and escape proceeds particle by particle from the exosphere (Jeans escape, with the kinetic enhancement of Volkov et al. 2011b[^cite-volkov2011b]), species by species. A minor species is also limited by how fast diffusion through the background gas resupplies it (Yelle 2024[^cite-yelle2024]). The dominant species, and a trace species with a negligible rate, escape at the Jeans rate alone. Whether the wind is collisional enough to exist is decided by the Knudsen number at its sonic point, after Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026].
+- `roche_overflow`: one of two cases. In the first, the tidally driven transfer through L1, the inner Lagrange point between planet and star, is the largest rate and is dispatched (Jackson et al. 2017[^cite-jackson2017]). In the second, the flow or the planet itself reaches the planet's Hill sphere (the overflow geometries of Owen & Jackson 2012[^cite-owen2012]). The label then replaces that of the regime that produced the rate, and the rate stays. That rate is a lower limit on the tidal transfer only where the transfer through L1 did not apply. The result field `rate_branch` says which case holds: it names the regime that produced the rate.
 
 The logic reduces to four questions:
 
@@ -30,7 +30,7 @@ flowchart TD
     QB -- yes --> HD
     QB -- no --> BO["BOIL-OFF<br/>bolometric wind"]
     Q1 -- no --> Q2{"Is an XUV wind collisional<br/>at its sonic point?<br/>(Knudsen number below<br/>threshold)"}
-    Q2 -- yes --> HD["HYDRODYNAMIC WIND<br/>label EL, RR, or PL,<br/>whichever rate is smallest"]
+    Q2 -- yes --> HD["HYDRODYNAMIC WIND<br/>hydrodynamic:EL, hydrodynamic:RR,<br/>or hydrodynamic:PL,<br/>whichever rate is smallest"]
     Q2 -- no --> HS["HYDROSTATIC<br/>per-species Jeans escape"]
     BO --> Q3{"Does the flow reach<br/>the Hill sphere?"}
     HD --> Q3
@@ -46,26 +46,26 @@ The figure shows the logic, not the full machinery. Each branch carries its own 
 
 - An unstable exosphere lets the wind rate compete with the Jeans rate.
 - A setting can let the bolometric wind compete after boil-off ends.
-- The transfer through L1 competes wherever it applies, and takes the overflow label with its own rate when it wins.
+- The transfer through L1 competes wherever it applies. When it wins, the state takes the label `roche_overflow` and the rate of the transfer.
 
 The [escape regimes](regimes.md) section walks through every step with its equations and thresholds, and its admission table is the reference for the routing.
 
-The regime boundaries are not sharp lines in nature. Each threshold carries a physical band: the collisionality threshold spans a factor of 30 across heating geometries, and the boil-off threshold a factor of about two across the literature. Beside every verdict, ZEPHYRUS reports how close the state sat to each boundary and what the label would have been at the edges of the band.
+The regime boundaries are not sharp lines in nature. Two thresholds carry a physical band. The collisionality threshold spans a factor of 30 across heating geometries (Knudsen numbers of 0.1 to 3). The boil-off threshold spans a factor of about two across the literature (restricted Jeans parameters of 15 to 35). Beside every verdict, ZEPHYRUS reports both bands and the number that each threshold tests. For the collisionality band it also reports the label that the state would have at each edge.
 
-Whichever regime sets the bulk rate, the loss is also split over chemical species. Hydrodynamic winds fractionate: heavy species lag the outflow through diffusive drag and can drop out of it entirely, which the N-species closure of the [fractionation](fractionation.md) page resolves (Attia & Lichtenberg 2026[^cite-attia2026]). The other regimes split the rate by reservoir mass fractions, and the hydrostatic regime is natively per-species.
+The loss is also split over chemical elements, by the branch that produced the bulk rate and not by the label. Hydrodynamic winds fractionate: heavy species lag the outflow through diffusive drag and can drop out of it entirely, which the N-species closure of the [fractionation](fractionation.md) page resolves (Attia & Lichtenberg 2026[^cite-attia2026]). The hydrostatic branch is natively per-species. Boil-off, the transfer through L1, and a wind with `fractionate = False` split the rate by the reservoir mass fractions that the caller supplies. Without them, they use the composition at the wind base.
 
 ## The energy-limited entry point
 
-`zephyrus.escape.EL_escape` is the energy-limited rate on its own, with its two radius scalings and its tidal correction, defined on the [energy-limited escape](energy_limited.md) page. It does not check whether the state sustains a collisional XUV wind, which is the regime where the rate applies and which dominates the loss during roughly the first $10^6$ to $10^8$ years of a close-in planet's life. A study that wants one prescription applied everywhere can use it.
+`zephyrus.escape.EL_escape` computes the energy-limited rate on its own, with two radius scalings and an optional tidal correction, defined on the [energy-limited escape](energy_limited.md) page. The rate describes a collisional wind driven by XUV heating. Such winds dominate the loss during roughly the first $10^6$ to $10^8$ years of a close-in planet's life. The function does not check whether the state sustains such a wind, or whether recombination or the number of photons limits it further. A study that wants one prescription applied everywhere can use it.
 
 ## The impact channel
 
-A giant collision removes part of the target's atmosphere in a single event, on a timescale unrelated to the continuous escape. ZEPHYRUS computes the eroded fraction with the scaling law of Kegerreis et al. (2020)[^cite-kegerreis2020] for thin atmospheres or that of Roche et al. (2026)[^cite-roche2026] for envelopes of 1% to 20% of the planet mass, selected through `zephyrus.collision.impact_loss`. The [giant impacts](impacts.md) page defines both laws and their fitted domains. The impact channel is not part of the continuous regimes: a label is reserved for it, and the caller applies impact erosion as a discrete event.
+A giant collision removes part of the target's atmosphere in a single event, on a timescale unrelated to the continuous escape. ZEPHYRUS computes the eroded fraction with the scaling law of Kegerreis et al. (2020)[^cite-kegerreis2020] for thin atmospheres or that of Roche et al. (2026)[^cite-roche2026] for envelopes of 1% to 20% of the total planet mass (atmosphere included), selected through `zephyrus.collision.impact_loss`. The [giant impacts](impacts.md) page defines both laws and their fitted domains. The impact channel is not part of the continuous regimes, and the caller applies impact erosion as a discrete event. The label `'impact'` is reserved for it, but `dispatch` neither returns this label nor accepts it as `prev_regime`.
 
 ## Reading guide
 
 - [Escape regimes](regimes.md): how the dispatcher chooses a rate, the notation, and one page per regime with its equations, thresholds, and bands.
-- [Dispatching a regime](../Tutorials/dispatch.md): the dispatcher driven end to end on synthetic atmospheres, boundary crossings included.
+- [Dispatching a regime](../Tutorials/dispatch.md): the dispatcher run step by step on synthetic atmospheres, boundary crossings included.
 - [Fractionation](fractionation.md): how a wind splits over species, and when heavy species drop out.
 - [Energy-limited escape](energy_limited.md): the single-prescription entry point, its radius scaling, and its tidal correction.
 - [Giant impacts](impacts.md): the erosion scaling laws and their fitted domains.

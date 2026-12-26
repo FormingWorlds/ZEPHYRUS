@@ -68,6 +68,7 @@ R_ratio >= 0.498 only; the 0.001 lower bound comes from the separate
 unimpacted f_NF suite.
 
 Keys:
+
 - ``f_atm``: initial envelope mass fraction [dimensionless]
 - ``M_t_earth``: refractory target mass in Earth masses [M_E]
 - ``gamma``: impactor mass fraction M_i / (M_t^r + M_i) [dimensionless]

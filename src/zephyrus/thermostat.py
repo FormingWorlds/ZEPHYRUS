@@ -45,7 +45,7 @@ from zephyrus.constants import G, erg2joule, ergcm2stoWm2, kb_cgs
 
 # Upper edge of the thermostat bracket, a validity ceiling: the balance can
 # have a root near 1e5 K above it, but there the gas is fully ionized and
-# the neutral three-level coolants it is built from are gone. The lower
+# the neutral and singly ionized coolants it is built from are gone. The lower
 # edge is the equilibrium temperature.
 T_BRACKET_HIGH = 5.0e4  # K
 
@@ -259,8 +259,8 @@ def solve_wind_temperature(
 
     Scans the balance upward in temperature and bisects the first downward
     crossing of heating through cooling, which selects the lowest stable
-    root when several exist. When no root lies inside the bracket the
-    temperature clamps to the nearer edge with the ``clamped`` field set
+    root when several exist. When there is no such crossing the temperature
+    clamps to one edge of the bracket with the ``clamped`` field set
     ('low' when cooling already wins at T_eq, 'high' when heating still
     wins at the upper edge). A high clamp is expected at dense wind bases,
     where electron densities above the forbidden-line critical densities
@@ -268,7 +268,7 @@ def solve_wind_temperature(
 
     A clamped temperature is the edge of the bracket and not a solution:
     the balance usually has a root near 1e5 K, outside the model since its
-    coolants are neutral and the gas there is fully ionized, and every
+    coolants are neutral or singly ionized and the gas there is fully ionized, and every
     quantity built on the clamped value (the sound speed, the sonic radius,
     the recombination-limited rate, the sonic-point Knudsen number)
     inherits that. ``F_xuv`` and ``col_co2`` are passed to ``balance_at``,
