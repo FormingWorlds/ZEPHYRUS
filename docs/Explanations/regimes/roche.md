@@ -11,16 +11,16 @@ A planet close to its star sits inside a Roche lobe, the region where its own gr
 
 The rate is that of Jackson et al. (2017)[^cite-jackson2017], in the mass-transfer tradition of Ritter (1988)[^cite-ritter1988], rebuilt to hold at planetary mass ratios. In their reading, Roche-lobe overflow and evaporative escape are one unbound hydrodynamic outflow seen at two separations, distinguished by whether the photosphere nearly coincides with the lobe.
 
-**The launch level.** The flow is isothermal at the launch level's temperature $T_\mathrm{launch}$ and mean particle mass $\mu_\mathrm{launch}$. The setting `nozzle_temperature` chooses the level:
+**The launch level.** The flow starts at a level with radius $R_\mathrm{launch}$, pressure $P_\mathrm{launch}$, and density $\rho_\mathrm{launch}$. The setting `nozzle_temperature` chooses the level and the temperature of the gas above it:
 
-- `'photospheric'` (default): the photospheric working level, so $(R_\mathrm{launch}, \rho_\mathrm{launch}, T_\mathrm{launch}, \mu_\mathrm{launch}) = (R_\mathrm{ph}, \rho_\mathrm{ph}, T_\mathrm{ph}, \mu_\mathrm{ph})$, as in the source.
-- `'wind'`: the wind base at the wind's own temperature and mean mass, $(R_\mathrm{base},\ P_\mathrm{base}\, \mu_\mathrm{w} m_\mathrm{p} / (k_\mathrm{B} T_\mathrm{w}),\ T_\mathrm{w},\ \mu_\mathrm{w} m_\mathrm{p})$.
+- `'photospheric'` (default): the photospheric working level, as in the source. Above it the gas follows the temperature and the mean particle mass of the profile, and keeps those of the top level beyond the profile.
+- `'wind'`: the wind base, at the pressure $P_\mathrm{base}$. The gas has the wind's temperature $T_\mathrm{w}$ and mean mass $\mu_\mathrm{w} m_\mathrm{p}$ from there to L1.
 
 **The geometry.** At an orbital separation $d$, with mass ratio $q = M_\mathrm{p}/M_\star$,
 
-$$v_\mathrm{th} = \sqrt{\frac{k_\mathrm{B} T_\mathrm{launch}}{\mu_\mathrm{launch}}}, \qquad \Omega^2 = \frac{G (M_\mathrm{p} + M_\star)}{d^3}, \qquad A(q) = 4 + \frac{b_1}{b_2 + q^{1/3} + q^{-1/3}} \tag{1}$$
+$$v_\mathrm{th} = \sqrt{\frac{k_\mathrm{B} T_\mathrm{L1}}{\mu_\mathrm{L1}}}, \qquad \Omega^2 = \frac{G (M_\mathrm{p} + M_\star)}{d^3}, \qquad A(q) = 4 + \frac{b_1}{b_2 + q^{1/3} + q^{-1/3}} \tag{1}$$
 
-where $v_\mathrm{th}$ is the isothermal sound speed, $\Omega$ the orbital frequency, and $A$ the dimensionless curvature of the potential at L1 in the fit of their Eq. (10), with $b_1 = 2 \cdot 3^{2/3}$ and $b_2 = b_1/4 - 2$, accurate to 0.3% for all mass ratios. The lobe is the Eggleton (1983)[^cite-eggleton1983] volume-equivalent radius as printed in their Section 2.1,
+where $v_\mathrm{th}$ is the isothermal sound speed of the gas at L1, with the temperature $T_\mathrm{L1}$ and the mean particle mass $\mu_\mathrm{L1}$ found below, $\Omega$ the orbital frequency, and $A$ the dimensionless curvature of the potential at L1 in the fit of their Eq. (10), with $b_1 = 2 \cdot 3^{2/3}$ and $b_2 = b_1/4 - 2$, accurate to 0.3% for all mass ratios. The lobe is the Eggleton (1983)[^cite-eggleton1983] volume-equivalent radius as printed in their Section 2.1,
 
 $$R_\mathrm{lobe} \;=\; d\, \frac{0.49\, q^{2/3}}{0.6\, q^{2/3} + \ln(1 + q^{1/3})} \tag{2}$$
 
@@ -30,27 +30,33 @@ $$\begin{aligned} \Psi(r) \;=\;& -\left(\frac{G M_\star}{d} + \frac{G M_\star^2}
 
 This is the potential of the equipotential enclosing the volume of a sphere of radius $r$, with $\Psi_\mathrm{L1} = \Psi(R_\mathrm{lobe})$ and $\Psi_\mathrm{launch} = \Psi(R_\mathrm{launch})$.
 
-**The rate.** A Bernoulli integral from the launch level, where the flow is slow, to L1, where it is sonic, gives the density at L1 (their Eqs. (11) to (13), the source of the factor $e^{-1/2}$). The gas crosses the elliptical nozzle that the curvature at L1 admits (their Eqs. (8) and (9)) at the sound speed. The transfer rate is their Eq. (3):
+**The rate.** Hydrostatic balance gives the potential difference the gas climbs between two pressures, whatever the shape of the potential. The pressure at L1, $P_\mathrm{L1}$, is the one where that climb equals the barrier:
 
-$$\begin{gathered} \dot{M}_\mathrm{L1}(d) \;=\; e^{-1/2}\, \rho_\mathrm{launch}\, \exp\!\left(-\frac{\Psi_\mathrm{L1} - \Psi_\mathrm{launch}}{v_\mathrm{th}^2}\right) v_\mathrm{th}\; A_\mathrm{noz}, \\ A_\mathrm{noz} = \frac{2\pi\, v_\mathrm{th}^2}{\Omega^2 \sqrt{A (A - 1)}} \end{gathered} \tag{4}$$
+$$\Psi_\mathrm{L1} - \Psi_\mathrm{launch} \;=\; \int_{P_\mathrm{L1}}^{P_\mathrm{launch}} \frac{k_\mathrm{B} T}{\mu}\, \frac{\mathrm{d}P}{P}$$
 
-with $A_\mathrm{noz}$ the nozzle area. The expansion behind Eq. (3) converges only inside the lobe, so a launch level at or beyond the lobe, $R_\mathrm{launch} \ge R_\mathrm{lobe}$, sets the exponential to 1. That is their lobe-filling case (their Figure 5), flagged `nozzle_saturated`, and a lower bound on the transfer.
+The profile also gives $T_\mathrm{L1}$ and $\mu_\mathrm{L1}$ at that pressure. The gas accelerates from rest to the sound speed on the way, which lowers its density at L1 by the factor $e^{-1/2}$ (their Eqs. (11) to (13)). It crosses the elliptical nozzle that the curvature at L1 admits (their Eqs. (8) and (9)) at the sound speed. The transfer rate is
+
+$$\dot{M}_\mathrm{L1}(d) \;=\; e^{-1/2}\, \frac{P_\mathrm{L1}}{v_\mathrm{th}^2}\, v_\mathrm{th}\; A_\mathrm{noz}, \qquad A_\mathrm{noz} = \frac{2\pi\, v_\mathrm{th}^2}{\Omega^2 \sqrt{A (A - 1)}} \tag{4}$$
+
+with $A_\mathrm{noz}$ the nozzle area. For gas at one temperature, $P_\mathrm{L1} / v_\mathrm{th}^2 = \rho_\mathrm{launch} \exp[-(\Psi_\mathrm{L1} - \Psi_\mathrm{launch}) / v_\mathrm{th}^2]$ and Eq. (4) is Eq. (3) of the source. Koskinen et al. (2022)[^cite-koskinen2022] also take the density and the temperature at the Roche lobe from an atmosphere model in the Roche potential. Because the density at L1 follows the profile, the choice of launch level hardly matters inside the lobe ([measured below](#measured-behaviour)).
+
+ The expansion behind Eq. (3) converges only inside the lobe, so a launch level at or beyond the lobe, $R_\mathrm{launch} \ge R_\mathrm{lobe}$, sets the barrier to zero, and the gas of the launch level crosses L1. That is their lobe-filling case (their Figure 5), flagged `nozzle_saturated`, and a lower bound on the transfer.
 
 ### Where the transfer applies
 
 The rate is admitted on an orbital phase only where two conditions hold.
 
-**The sonic radius reaches L1.** The nozzle is the flow's narrowest point only where the isothermal sonic radius of the launch gas reaches L1, so that no spherical transonic wind fits inside the lobe:
+**The sonic radius reaches L1.** The nozzle is the flow's narrowest point only where the isothermal sonic radius of the gas at L1 reaches L1, so that no spherical transonic wind fits inside the lobe:
 
 $$R_\mathrm{s,L1} = \frac{G M_\mathrm{p}}{2\, v_\mathrm{th}^2} \;\ge\; R_\mathrm{L1}, \qquad R_\mathrm{L1} = d\left(\varepsilon - \frac{\varepsilon^2}{3} - \frac{\varepsilon^3}{9}\right), \qquad \varepsilon = \left(\frac{q}{3}\right)^{1/3} \tag{5}$$
 
 with $R_\mathrm{L1}$ the small-mass-ratio expansion of the distance to L1, which is the Hill radius at leading order. Where the sonic radius sits inside it, the gas becomes supersonic in a spherical wind first, and the wind branches describe it. Jackson et al. draw the same comparison qualitatively in their Figure 9. Turning it into a criterion on the candidate is this module's choice.
 
-**The gas at L1 is a fluid.** Eq. (5) alone holds for almost every cool, bound planet, whose sonic radius is enormous. The rate assumes a collisional isothermal column all the way to L1, so the density it implies there, $n_\mathrm{L1} = \dot{M}_\mathrm{L1} / (v_\mathrm{th} A_\mathrm{noz} \mu_\mathrm{launch})$, must make the gas a fluid on the nozzle's own scale:
+**The gas at L1 is a fluid.** Eq. (5) alone holds for almost every cool, bound planet, whose sonic radius is enormous. The rate assumes collisional gas all the way to L1, so the density it implies there, $n_\mathrm{L1} = \dot{M}_\mathrm{L1} / (v_\mathrm{th} A_\mathrm{noz} \mu_\mathrm{L1})$, must make the gas a fluid on the nozzle's own scale:
 
 $$\mathrm{Kn}_\mathrm{L1} \;=\; \frac{1}{\sqrt{2}\, \sigma_\mathrm{C}\, n_\mathrm{L1}\, H_\mathrm{L1}} \;\le\; \mathrm{Kn}_\mathrm{c}, \qquad H_\mathrm{L1} = \sqrt{\frac{A_\mathrm{noz}}{2\pi}} \tag{6}$$
 
-where $\sigma_\mathrm{C}$ is the mixture cross section of the [collisionality switch](collisionality.md) for the launch composition at $T_\mathrm{launch}$, $\mathrm{Kn}_\mathrm{c}$ is its threshold (`kn_crit`, without the hysteresis window), and $H_\mathrm{L1}$ is the geometric mean of the nozzle's two widths, since their Eqs. (8) and (9) give the area as $2\pi$ times their product. This is the sonic-point test of the collisionality switch moved to L1, which Jackson et al. do not state. A planet whose gas at L1 is collisionless keeps the label of its own branch.
+where $\sigma_\mathrm{C}$ is the mixture cross section of the [collisionality switch](collisionality.md) for the composition and the temperature of the gas at L1, $\mathrm{Kn}_\mathrm{c}$ is its threshold (`kn_crit`, without the hysteresis window), and $H_\mathrm{L1}$ is the geometric mean of the nozzle's two widths, since their Eqs. (8) and (9) give the area as $2\pi$ times their product. This is the sonic-point test of the collisionality switch moved to L1, which Jackson et al. do not state. A planet whose gas at L1 is collisionless keeps the label of its own branch.
 
 ### The orbit average
 
@@ -58,13 +64,13 @@ The source treats a circular, synchronously rotating planet and has no eccentric
 
 $$\langle \dot{M}_\mathrm{L1} \rangle \;=\; \frac{\sum_k (1 - e \cos E_k)\; \chi_k\; \dot{M}_\mathrm{L1}\!\left(d(E_k)\right)}{\sum_k (1 - e \cos E_k)}, \qquad E_k = \frac{2\pi (k + 1/2)}{64} \tag{7}$$
 
-The sums run over 64 orbital phases, numbered $k = 0$ to 63 and spaced evenly in eccentric anomaly at the midpoints $E_k$. The weight $1 - e \cos E_k$ turns equal steps in eccentric anomaly into equal steps in time, so a phase near apoapsis, where the planet moves slowly, counts for more. $\chi_k$ is 1 on the phases that satisfy Eqs. (5) and (6) and 0 elsewhere. On a circular orbit the average is the instantaneous rate. The applicable arc surrounds periapsis, because the distance to L1 grows with separation while the sonic radius does not. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result, and the average without $\chi_k$ is kept in the diagnostics so the rate stays comparable with the source's published values.
+The sums run over 64 orbital phases, numbered $k = 0$ to 63 and spaced evenly in eccentric anomaly at the midpoints $E_k$. The weight $1 - e \cos E_k$ turns equal steps in eccentric anomaly into equal steps in time, so a phase near apoapsis, where the planet moves slowly, counts for more. $\chi_k$ is 1 on the phases that satisfy Eqs. (5) and (6) and 0 elsewhere. On a circular orbit the average is the instantaneous rate. The applicable arc surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result, and the average without $\chi_k$ is kept in the diagnostics so the rate stays comparable with the source's published values.
 
 64 phases are too few for an orbit that is almost a parabola, because no phase then lies close to periapsis. Compared with the exact mean, the phases catch the part $(1 - z) / (1 + z)$ of the starlight, with $z = \left[ e / (1 + \sqrt{1 - e^2}) \right]^{64}$. Above $e = 0.9966$ they miss over 1%, and the result carries the flag `orbit_undersampled`. At $e = 0.999$ they miss 11%.
 
 ### Energy
 
-The closed form of the source follows from the gas alone. It assumes the gas keeps one temperature all the way to L1, and it does not model the heating that would keep it there. At each phase $\dot{M}_\mathrm{L1}(d)$ is therefore the closed form or the [energy limit](energy_limit.md) at that separation, whichever is smaller. The limit is the largest rate that star and interior can pay for. The density at L1 in Eq. (6) belongs to this smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
+The closed form follows from the gas alone. Like the source, it assumes that the outflow does not change the temperature of the gas, and it does not model the heating that this needs. At each phase $\dot{M}_\mathrm{L1}(d)$ is therefore the closed form or the [energy limit](energy_limit.md) at that separation, whichever is smaller. The limit is the largest rate that star and interior can pay for. The density at L1 in Eq. (6) belongs to this smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
 
 The diagnostics keep the average of the closed form (`rate_full_orbit_kg_s`) and 2 powers: `power_lift_W` lifts the dispatched flow over the barrier and accelerates it to the sound speed, and `power_lift_full_orbit_W` does the same for the closed form. Both are computed whether or not the transfer won, so a state where it lost still shows what it would have cost. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
 
@@ -95,10 +101,13 @@ The comparison for `dynamical` uses the Roche lobe, the critical surface, which 
 Numbers measured with this code, on the states named:
 
 - An Earth-mass steam atmosphere at 1000 K with no XUV puts $4.6 \times 10^{-28}$ particles per cubic metre at L1, a Knudsen number of $1.4 \times 10^{38}$, and returns `hydrostatic`.
-- The fluid condition of Eq. (6) is a criterion boundary. On an 8 Earth-mass, 3 Earth-radius hydrogen and helium envelope at $F_\mathrm{XUV} = 10^{-4}$ W m⁻², at 1000 K, the dispatched rate drops by a factor of 45 where it fails, at 0.0526 au, to the hydrostatic rate. The sonic-point Knudsen number there is 1.04, so the state sits on a second criterion boundary as well, and a wind just inside the collisionality threshold would have made the drop a factor of 118.
-- Under `nozzle_temperature = 'wind'`, the rate holds to 0.5% across a factor of four in launch radius along the wind's isothermal column, and moves by a factor of eleven along the profile's colder one. On a mildly inverted profile, the rate varies by a factor of 2.4 across three decades of launch level, against 1.14 on an isothermal one.
+- The fluid condition of Eq. (6) is a criterion boundary. On an 8 Earth-mass, 3 Earth-radius hydrogen and helium envelope at $F_\mathrm{XUV} = 10^{-4}$ W m⁻², at 1000 K, the dispatched rate drops by a factor of 45 where it fails, at 0.0526 au, to the hydrostatic rate. The sonic-point Knudsen number there is 1.05, so the state sits on a second criterion boundary as well, and a wind just inside the collisionality threshold would have made the drop a factor of 118.
+- Under `nozzle_temperature = 'wind'`, the rate holds to 0.5% across a factor of four in launch radius along the wind's isothermal column, and moves by a factor of eleven along the profile's colder one.
+- Under the default setting, the rate varies by a factor of 1.13 across three decades of launch level on a profile that warms by 600 K with height, and by 1.14 on an isothermal one, for a 3 Earth-mass, 2.2 Earth-radius envelope at 0.07 au. The rest comes from the tidal terms of Eq. (3) between the levels. With the launch temperature carried to L1, the same sweep on the warming profile gives a factor of 2.4.
 
 [^cite-jackson2017]: B. Jackson, P. Arras, K. Penev, S. Peacock, P. Marchant, *[A New Model of Roche Lobe Overflow for Short-period Gaseous Planets and Binary Stars](https://doi.org/10.3847/1538-4357/835/2/145)*, The Astrophysical Journal, 835, 145, 2017. [SciX](https://scixplorer.org/abs/2017ApJ...835..145J/abstract).
+
+[^cite-koskinen2022]: T. T. Koskinen, P. Lavvas, C. Huang, G. Bergsten, R. B. Fernandes, M. E. Young, *[Mass Loss by Atmospheric Escape from Extremely Close-in Planets](https://doi.org/10.3847/1538-4357/ac4f45)*, The Astrophysical Journal, 929, 52, 2022. [SciX](https://scixplorer.org/abs/2022ApJ...929...52K/abstract).
 
 [^cite-ritter1988]: H. Ritter, *Turning on and off mass transfer in cataclysmic binaries*, Astronomy & Astrophysics, 202, 93-100, 1988. [SciX](https://scixplorer.org/abs/1988A%26A...202...93R/abstract).
 

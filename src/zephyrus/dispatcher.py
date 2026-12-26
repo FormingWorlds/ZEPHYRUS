@@ -167,7 +167,7 @@ class DispatchSettings:
     tidal: bool = True
     photon_limit: bool = True  # cap the XUV wind at one particle per photon
     recombination_limit: bool = True  # admit the recombination-limited rate
-    nozzle_temperature: str = 'photospheric'  # 'photospheric' | 'wind'
+    nozzle_temperature: str = 'photospheric'  # 'photospheric' (the profile's) | 'wind'
     residual_mode: str = 'off'  # 'off' | 'luminosity_capped'
     lambda_crit: float = 20.0  # boil-off activation threshold (band 15 to 35)
     gamma_bates: float = 0.75  # Bates profile shape parameter
@@ -473,9 +473,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     )
     diag['thermostat'] = thermo
 
-    # The L1 nozzle candidate (Jackson et al. 2017 Eq. 3). Either setting
-    # launches from one level with one temperature and one mean mass, which
-    # the Bernoulli invariance of the rate along an isothermal column needs.
+    # The L1 nozzle candidate (Jackson et al. 2017 Eq. 3). The photospheric
+    # setting follows the profile's own temperature from the launch level to
+    # L1; the wind setting keeps the wind temperature above the wind base.
+    column = None
     if st.nozzle_temperature == 'wind':
         t_nozzle = t_wind
         mu_nozzle = rr['mu_wind'] * m_p
@@ -489,6 +490,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         t_nozzle, mu_nozzle = photo['T'], photo['mmw']
         r_nozzle, rho_nozzle = photo['r'], photo['rho']
         vmr_nozzle = photo['vmr']
+        column = _column_above(inputs.profile, photo)
     sigma_nozzle, _ = kn.sigma_mixture(vmr_nozzle, t_nozzle)
     c_nozzle = math.sqrt(kb * t_nozzle / mu_nozzle)
 
@@ -507,6 +509,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         T=t_nozzle,
         mu_kg=mu_nozzle,
         sigma_m2=sigma_nozzle,
+        column=column,
         rate_limit=nozzle_limit if st.bolometric_limit else None,
     )
     nozzle_full, noz = nz.nozzle_candidate(
@@ -811,6 +814,21 @@ def _power_budget(
         c_s=c_s,
         tidal=inputs.settings.tidal,
     )
+
+
+def _column_above(profile: Profile, level: dict) -> nz.GasColumn:
+    """The profile from ``level`` up, with the cross section of the gas per level."""
+    above = np.flatnonzero(np.asarray(profile.p) < level['p'] * (1.0 - 1e-9))
+    p, T, mmw = [level['p']], [level['T']], [level['mmw']]
+    sigma = [kn.sigma_mixture(level['vmr'], level['T'])[0]]
+    for i in above:
+        T_i = float(profile.T[i])
+        p.append(float(profile.p[i]))
+        T.append(T_i)
+        mmw.append(float(profile.mmw[i]))
+        vmr = {sp: float(np.asarray(v)[i]) for sp, v in profile.vmr.items()}
+        sigma.append(kn.sigma_mixture(vmr, T_i)[0])
+    return nz.GasColumn(p=p, T=T, mu_kg=mmw, sigma_m2=sigma)
 
 
 def _nozzle_flags(noz: dict, e: float) -> dict:

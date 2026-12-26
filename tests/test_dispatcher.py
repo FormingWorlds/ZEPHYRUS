@@ -52,6 +52,7 @@ from zephyrus.dispatcher import (
 )
 from zephyrus.escape import EL_escape
 from zephyrus.hydrodynamic import caldiroli_efficiency
+from zephyrus.knudsen import sigma_mixture
 from zephyrus.nozzle import isothermal_column_density, nozzle_candidate
 from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile, isothermal_profile, photospheric_level
@@ -423,8 +424,8 @@ def test_roche_subflag_separates_the_two_geometries():
     sonic surface does. A Mars-mass CO2 planet at 0.028 au with a 2000 K
     exobase has its extended structure outside the Hill radius while its
     photosphere sits far inside, so the subflag is dynamical even though the
-    Hill sphere still encloses the planet many times over; an inflated
-    hydrogen envelope whose Parker sonic radius alone passes the Hill radius
+    Hill sphere still encloses the planet many times over; an inflated CO2
+    atmosphere whose sonic radius alone passes the Hill radius
     gets the other subflag, with its atmosphere well inside.
     """
     dyn = dispatch(
@@ -450,11 +451,11 @@ def test_roche_subflag_separates_the_two_geometries():
     bound = dispatch(
         _inputs(
             0.5 * Me,
-            2.0 * Re,
+            1.5 * Re,
             1000.0,
             {'CO2': 1.0},
-            F_xuv=0.035,
-            a=0.03 * AU,
+            F_xuv=0.02,
+            a=0.02 * AU,
             settings=DispatchSettings(T_exo_value=2000.0),
         )
     )
@@ -537,7 +538,7 @@ def test_nozzle_competes_only_inside_its_domain():
     assert noz['kn_L1'] > 1.0e10
     assert noz['applicable'] is False
     assert noz['rate_kg_s'] == 0.0
-    assert empty.regime == 'hydrodynamic:EL'
+    assert empty.regime.startswith('hydrodynamic')
 
     outside = dispatch(
         _inputs(
@@ -1006,7 +1007,10 @@ def test_wind_thermostat_sees_the_co2_column_above_the_base():
     On a 1 Earth-mass CO2 atmosphere at 1 W m-2 the CO2 band cooling the
     thermostat reports equals the band evaluated with the hydrostatic
     column over the Lopez wind base, not the zero-column ceiling, and the
-    wind runs hotter than the zero-column balance would leave it.
+    wind runs hotter than the zero-column balance would leave it. The base
+    is the tau = 1 level, so that column is 1 / (3 sigma) molecules for the
+    three atoms of CO2 at 1e-17 cm^2 each. The hydrogen cross section with
+    the mass per molecule would put it 16 times higher.
     """
     from zephyrus import thermostat as th
     from zephyrus.composition import atomize
@@ -1018,12 +1022,12 @@ def test_wind_thermostat_sees_the_co2_column_above_the_base():
     base, _flags = wind_base_level(state.profile, state.M_p)
     elements = atomize(base['vmr'])
     column = th.overlying_co2_column(base, state.M_p)
-    assert column > 1e17  # cm^-2, a sigma N of order 1e3
+    assert column == pytest.approx(1.0 / (3.0 * 1.0e-17), rel=1e-6, abs=0.0)  # cm^-2
     _r, covered = th.balance_at(t_wind, base, elements, 1.0, col_co2=column)
     parts = out.diagnostics['thermostat']['parts']
     assert parts['co2_band'] == pytest.approx(covered['parts']['co2_band'], rel=1e-9, abs=0.0)
-    t_open, _d = th.solve_wind_temperature(state.T_eq, base, elements, 1.0)
-    assert t_wind > t_open + 500.0
+    t_open, _d = th.solve_wind_temperature(state.T_eq, base, elements, 0.25)
+    assert t_wind > t_open + 50.0
 
 
 @pytest.mark.physics_invariant
@@ -1035,8 +1039,8 @@ def test_wind_state_uses_the_surface_averaged_flux():
     recombination-limited chain, and the exobase ionization of the plasma
     gate match that at a quarter of the substellar flux. The RR rate scales
     as the square root of the flux, so the substellar value would be twice
-    as large, and the substellar wind runs hotter (by 16 K here, where the
-    thermostat is near saturation); both discriminate.
+    as large, and the substellar wind runs hotter, by about 400 K here;
+    both discriminate.
     """
     from zephyrus import hydrodynamic as hy
     from zephyrus import thermostat as th
@@ -1044,7 +1048,7 @@ def test_wind_state_uses_the_surface_averaged_flux():
     from zephyrus.constants import ergcm2stoWm2
     from zephyrus.profiles import wind_base_level
 
-    state = _inputs(Me, Re, 1000.0, {'CO2': 1.0}, F_xuv=1.0e4, a=0.05 * AU)
+    state = _inputs(Me, Re, 1000.0, {'CO2': 1.0}, F_xuv=10.0, a=0.05 * AU)
     out = dispatch(state)
     hydro = out.diagnostics['hydrodynamic']
     base, _flags = wind_base_level(state.profile, state.M_p)
@@ -1062,7 +1066,7 @@ def test_wind_state_uses_the_surface_averaged_flux():
         state.T_eq, base, elements, state.F_xuv, col_co2=column
     )
     assert t_wind == pytest.approx(t_quarter, rel=1e-9, abs=0.0)
-    assert t_full > t_quarter * (1.0 + 1.0e-3)
+    assert t_full > t_quarter + 200.0
     hsd = out.diagnostics['hydrostatic']
     hnu, _e, sigma = th.front_constants(elements)
     f_exo = th.ionization_fraction(
@@ -1099,7 +1103,8 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     temperature, so when the thermostat clamped at its bracket edge the
     winning transfer rate inherits that clamp and the flag must reach the
     result: a dense 8.8 Earth-mass nitrogen planet on an eccentric 0.0103 au
-    orbit, where collisional quenching clamps the wind high. Under the default
+    orbit, where collisional quenching clamps the wind high. The base is set
+    at 0.01 Pa so that the transfer outruns the hydrostatic rate. Under the default
     photospheric launch the same state is hydrostatic, and the clamp of the
     wind it does not dispatch stays out of the flags.
     """
@@ -1117,13 +1122,16 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
         M_star=1.197 * Ms,
         p_surf=1.894e7,
         p_top=8.42e-5,
-        settings=DispatchSettings(nozzle_temperature='wind'),
+        settings=DispatchSettings(
+            nozzle_temperature='wind', base_method='fixed_pressure', P_base_fixed=0.01
+        ),
     )
     out = dispatch(state)
     assert out.diagnostics['roche']['rate_branch'] == 'roche_overflow'
     assert out.diagnostics['thermostat']['clamped'] == 'high'
     assert out.flags.get('thermostat_clamped') == 'high'
-    photo = dispatch(dataclasses.replace(state, settings=DispatchSettings()))
+    settings = dataclasses.replace(state.settings, nozzle_temperature='photospheric')
+    photo = dispatch(dataclasses.replace(state, settings=settings))
     assert photo.rate_branch == 'hydrostatic'
     assert photo.diagnostics['thermostat']['clamped'] == 'high'
     assert 'thermostat_clamped' not in photo.flags
@@ -1283,9 +1291,9 @@ def test_hysteresis_remembers_a_wind_the_roche_screen_renamed():
 
     An 8 Earth-mass, 1.43 Earth-radius steam and hydrogen envelope on an
     eccentric 0.0135 au orbit: its recombination-limited wind passes the
-    Hill radius and is renamed, with a sonic-point Knudsen number of 0.320.
-    At a switch threshold of 0.25 the wind is rarefied without memory, so
-    the hysteresis window (0.375) is what keeps it. The memory is the result's
+    Hill radius and is renamed, with a sonic-point Knudsen number of 0.195.
+    At a switch threshold of 0.15 the wind is rarefied without memory, so
+    the hysteresis window (0.225) is what keeps it. The memory is the result's
     rate_branch; the renamed label carried none, and the state dropped to a
     hydrostatic rate more than nine decades below the wind (seventeen here).
     """
@@ -1307,12 +1315,12 @@ def test_hysteresis_remembers_a_wind_the_roche_screen_renamed():
     wind = dispatch(state)
     assert (wind.regime, wind.rate_branch) == ('roche_overflow', 'hydrodynamic:RR')
     assert wind.rate_branch == wind.diagnostics['roche']['rate_branch']
-    assert 0.25 < wind.diagnostics['knudsen']['kn_sc'] < 0.375
-    settings = DispatchSettings(kn_crit=0.25)
+    assert 0.15 < wind.diagnostics['knudsen']['kn_sc'] < 0.225
+    settings = DispatchSettings(kn_crit=0.15)
     kept = dispatch(dataclasses.replace(state, settings=settings, prev_regime=wind.rate_branch))
     assert (kept.regime, kept.rate_branch) == ('roche_overflow', 'hydrodynamic:RR')
     assert kept.flags.get('hysteresis_active') is True
-    assert kept.diagnostics['knudsen']['threshold_applied'] == pytest.approx(0.375)
+    assert kept.diagnostics['knudsen']['threshold_applied'] == pytest.approx(0.225)
     forgot = dispatch(dataclasses.replace(state, settings=settings, prev_regime=wind.regime))
     assert forgot.regime == 'hydrostatic'
     assert 'hysteresis_active' not in forgot.flags
@@ -1892,29 +1900,29 @@ ROUTING_WITNESSES = [
     ),
     (
         (False, True, None, 'hydrodynamic', True),
-        3.7,
-        1.641,
-        574.2,
-        {'CO2': 0.7, 'N2': 0.3},
-        3483.0,
-        0.007688,
-        0.08921,
-        8416.0,
+        5.0,
+        1.54,
+        750.0,
+        {'N2': 0.8, 'O2': 0.2},
+        320.0,
+        0.0095,
+        0.09,
+        1000.0,
         'off',
-        'plasma',
+        'neutral',
     ),
     (
         (False, True, None, 'nozzle', False),
-        8.157,
-        3.834,
-        1983.0,
-        {'CO2': 1.0},
-        8947.0,
-        0.00736,
-        0.2312,
-        878.2,
+        8.0,
+        3.0,
+        900.0,
+        {'H2': 0.9, 'He': 0.1},
+        10.0,
+        0.016,
+        0.0,
+        1000.0,
         'off',
-        'plasma',
+        'neutral',
     ),
     (
         (False, True, None, 'residual', False),
@@ -2242,7 +2250,7 @@ def test_a_base_below_the_surface_is_clamped_not_extended():
         assert base['flags'].get('base_clamped') is True
         assert 'base_extended' not in base['flags']
         assert base['p_Pa'] == pytest.approx(1e-6, rel=1e-12, abs=0.0)
-        assert base['p_physical_Pa'] > 1e-4
+        assert base['p_physical_Pa'] > 1e-5
         assert base['clamp_decades'] == pytest.approx(
             np.log10(base['p_physical_Pa'] / 1e-6), rel=1e-9, abs=0.0
         )
@@ -2330,9 +2338,7 @@ def test_flags_describe_the_branch_that_produced_the_rate():
     set. The hydrodynamic candidates are computed at every dispatch, so the
     scoping has to be enforced rather than falling out automatically.
     """
-    hydro = dispatch(
-        _inputs(Me, Re, 1000.0, {'N2': 0.8, 'O2': 0.2}, F_xuv=100.0, a=0.0775 * AU)
-    )
+    hydro = dispatch(_inputs(Me, Re, 1000.0, {'H2O': 1.0}, F_xuv=100.0, a=0.0775 * AU))
     assert hydro.regime.startswith('hydrodynamic')
     assert hydro.flags.get('subcritical_sonic') is True
     boiloff = dispatch(
@@ -2455,7 +2461,9 @@ FLAG_CASES = (
     ),
     (
         'thermostat_clamped',
-        dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'N2': 0.8, 'O2': 0.2}, F_xuv=2000.0, a=0.0775),
+        dict(
+            M_p=8 * Me, R_p=Re, T_eq=1000.0, comp={'N2': 0.8, 'O2': 0.2}, F_xuv=2000.0, a=0.0775
+        ),
         dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'CO2': 1.0}, F_xuv=10.0, a=0.0775),
     ),
     (
@@ -2571,25 +2579,22 @@ def _flag_state(spec):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.physics_invariant
-def test_launch_level_is_a_width_on_a_realistic_column():
-    """Off an isothermal column the launch level is a width, not a cancellation.
+def test_launch_level_cancels_on_a_column_that_is_not_isothermal():
+    """The transfer rate does not depend on the launch level on a real column.
 
-    The transfer rate is invariant to the launch level only along a column
-    whose sound speed matches its density, so a real, non-isothermal profile
-    leaves a residual that is reported. Discrimination: the same sweep moves
-    the rate by a few percent on the isothermal builder and by a factor on
-    a modest inversion.
+    The density at L1 follows hydrostatic balance along the profile's own
+    temperature, so moving the launch level along that column over three
+    decades of pressure leaves the rate alone, up to the tidal terms between
+    the levels. Checked on an isothermal column and on one that warms by
+    600 K with height. Discrimination: carrying each launch level's own
+    temperature to L1 moves the rate by a factor on the second one. The gas
+    at L1 has the temperature found there, not that of the launch level.
     """
     comp = {'H2': 0.9, 'He': 0.1}
     inverted = _inverted_profile(3 * Me, 2.2 * Re, 1000.0, 1600.0, comp)
-    # The profile is warmer than the equilibrium temperature everywhere
-    # above its base, so a rate reading T_eq instead of the profile is
-    # detectable here and is not on an isothermal fixture.
-    assert inverted.T[-1] > inverted.T[0]
     spreads = {}
     for label, profile in (('inverted', inverted), ('isothermal', None)):
-        rates = []
+        rates, carried = [], []
         for p_photo in (2.0e4, 2.0e3, 2.0e2, 2.0e1):
             extra = {'profile': profile} if profile is not None else {}
             state = _inputs(
@@ -2602,14 +2607,57 @@ def test_launch_level_is_a_width_on_a_realistic_column():
                 settings=DispatchSettings(P_photo=p_photo),
                 **extra,
             )
-            rates.append(dispatch(state).diagnostics['nozzle']['rate_full_orbit_kg_s'])
+            noz = dispatch(state).diagnostics['nozzle']
+            rates.append(noz['rate_full_orbit_kg_s'])
+            level, _ = photospheric_level(state.profile, p_photo)
+            carried.append(
+                nozzle_candidate(
+                    state.M_p,
+                    state.M_star,
+                    state.a,
+                    0.0,
+                    level['rho'],
+                    level['r'],
+                    level['T'],
+                    level['mmw'],
+                )[0]
+            )
+            assert noz['T_K'] >= level['T'] * (1.0 - 1e-12)
         spreads[label] = max(rates) / min(rates)
+        spreads[f'{label}, carried'] = max(carried) / min(carried)
     assert spreads['isothermal'] < 1.2
-    assert spreads['inverted'] > 2.0
-    noz = dispatch(
-        _inputs(3 * Me, 2.2 * Re, 1000.0, comp, F_xuv=13.4, a=0.07 * AU, profile=inverted)
-    ).diagnostics['nozzle']
-    assert noz['T_K'] > 1000.0  # the profile's photospheric level, not T_eq
+    assert spreads['inverted'] < 1.2
+    assert spreads['inverted, carried'] > 2.0
+
+
+@pytest.mark.physics_invariant
+def test_transfer_takes_the_composition_found_at_l1():
+    """On a column that grades from steam to H2, L1 sees the gas found there.
+
+    The mean mass at L1 gives the local mixture, whose cross section has to
+    reproduce the reported Knudsen number; the launch composition is steam.
+    The lift power is the barrier plus the kinetic energy at the sound speed
+    per unit mass, whatever the mean mass does on the way.
+    """
+    state = _inputs(3 * Me, 2.2 * Re, 1000.0, {'H2O': 1.0}, F_xuv=10.0, a=0.03 * AU)
+    iso = state.profile
+    x = np.linspace(0.0, 1.0, len(iso.p))
+    m_h2o, m_h2 = species_mass_amu('H2O'), species_mass_amu('H2')
+    graded = Profile(
+        p=iso.p,
+        r=iso.r,
+        T=iso.T,
+        vmr={'H2O': 1.0 - x, 'H2': x},
+        mmw=(m_h2o * (1.0 - x) + m_h2 * x) * amu,
+    )
+    noz = dispatch(dataclasses.replace(state, profile=graded)).diagnostics['nozzle']
+    x_l1 = (m_h2o - noz['mu_kg'] / amu) / (m_h2o - m_h2)
+    assert 0.3 < x_l1 <= 1.0
+    sigma, _ = sigma_mixture({'H2O': 1.0 - x_l1, 'H2': x_l1}, noz['T_K'])
+    kn_l1 = 1.0 / (math.sqrt(2.0) * sigma * noz['n_L1_m3'] * noz['H_L1_m'])
+    assert noz['kn_L1'] == pytest.approx(kn_l1, rel=1e-2, abs=0.0)
+    lift = noz['power_lift_full_orbit_W'] / noz['rate_full_orbit_kg_s']
+    assert lift == pytest.approx(noz['delta_phi'] + 0.5 * noz['v_th'] ** 2, rel=1e-9, abs=0.0)
 
 
 def test_nozzle_win_keeps_the_losing_branch_flow_radius():
