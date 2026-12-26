@@ -1399,8 +1399,8 @@ NO_TIDE |= dict(settings=DispatchSettings(tidal=False))
         (NO_TIDE | dict(a=au2m), 1834504482366.5535),
         (NO_TIDE | dict(a=0.006 * au2m, e=0.2), 1834504482366.5535),
         (NO_TIDE | dict(a=au2m, e=0.2), 1834504482366.5535),
-        (MIXED, 22772751135753.03),
-        (PARTIAL, 1012623833.6783038),
+        (MIXED, 22772749824561.98),
+        (PARTIAL, 1012622908.4632465),
     ],
 )
 def test_the_rates_of_known_planets_stay(state, rate):

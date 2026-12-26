@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from itertools import pairwise
 
 import numpy as np
-from scipy.optimize import bisect, brentq
+from scipy.optimize import brentq
 
 from zephyrus.constants import G, kb
 from zephyrus.profiles import Profile
@@ -246,7 +246,9 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> dict:
     return mean | _mean_power(losing or [(w, b, 0.0) for w, b, _ in phases])
 
 
-def switch_angles(conditions_at: Callable, angles: Iterable[float], xtol: float) -> set[float]:
+def switch_angles(
+    conditions_at: Callable, angles: Iterable[float], rtol: float
+) -> set[tuple[float, float]]:
     """Angles [rad] at which a condition switches between 2 neighbours of ``angles``.
 
     Parameters
@@ -254,17 +256,31 @@ def switch_angles(conditions_at: Callable, angles: Iterable[float], xtol: float)
     conditions_at : callable
         Sequence of booleans at an angle, always the same conditions in the same order.
     angles : iterable of float
-        Rising angles [rad]. A condition that switches twice between 2 of them is not found.
-    xtol : float
-        Width [rad] at which the bisection of each switch stops.
+        Rising angles [rad], at least 0. A condition that switches twice between 2 of them is
+        not found.
+    rtol : float
+        Largest distance between the 2 angles of a switch, relative to the angle.
+
+    Returns
+    -------
+    set of tuple
+        For each switch the last known angle before it and the first one after it. Conditions
+        that switch together share it.
     """
     known = [(angle, conditions_at(angle)) for angle in angles]
-    return {
-        bisect(lambda angle: conditions_at(angle)[i] - 0.5, low, high, xtol=xtol)
-        for (low, before), (high, after) in pairwise(known)
-        for i in range(len(before))
-        if before[i] != after[i]
-    }
+    switches = set()
+    for (start, before), (stop, after) in pairwise(known):
+        for i in range(len(before)):
+            low, high = start, stop
+            while before[i] != after[i] and high - low > max(rtol * high, 1e-15):
+                middle = 0.5 * (low + high)
+                if conditions_at(middle)[i] == before[i]:
+                    low = middle
+                else:
+                    high = middle
+            if before[i] != after[i]:
+                switches.add((low, high))
+    return switches
 
 
 def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = True) -> dict:
@@ -273,7 +289,8 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
     Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers
     the flow around apoapsis first. The mean in time is an integral over the eccentric anomaly
     E with ``dt`` proportional to ``(1 - e cos E) dE``. It is split where the limit or the one
-    of the interior starts to act, and where the lift starts to pass the heat of the gas. From
+    of the interior starts to act, where the lift starts to pass the heat of the gas, and where
+    the gas starts to need power. From
     the start of each part the panels grow by a factor of 4, with 12 Gauss-Legendre nodes each.
     They follow the narrow peak of the limit at periapsis that a need close to 0 there gives.
 
@@ -319,16 +336,17 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
         return x, budget_at(x)
 
     def conditions_at(E):
-        """Whether the limit and the one of the interior act, and the lift passes the heat."""
+        """Whether the 2 limits act, the lift passes the heat, and the gas needs power."""
         _, budget = at(E)
         return (
             budget['rate_limit_kg_s'] < flow,
             budget['rate_interior_kg_s'] < flow,
             budget['lift_J_kg'] > budget['heat_J_kg'],
+            budget['need_J_kg'] > 0.0,
         )
 
     ends = (0.0, math.pi)
-    breaks = switch_angles(conditions_at, ends, xtol=1e-14).union(ends)
+    breaks = {high for _, high in switch_angles(conditions_at, ends, rtol=1e-14)}.union(ends)
     _, far = at(math.pi)
     nodes, weights = np.polynomial.legendre.leggauss(12)
     phases = []

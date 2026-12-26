@@ -498,11 +498,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         """Rate [kg/s] that star and interior pay for, from the input of ``phase_budget``."""
         return phase_budget(*phase)['rate_limit_kg_s']
 
-    def budget_switches(*phase, rate):
-        """Whether the gas needs power, and whether the limit and the interior alone fall short."""
-        budget = phase_budget(*phase)
-        limits = budget['rate_limit_kg_s'], budget['rate_interior_kg_s']
-        return budget['need_J_kg'] > 0.0, *(limit < rate for limit in limits)
+    def budget_rates(*phase):
+        """The 2 rates of ``phase_budget`` [kg/s]: all power, and the one of the interior."""
+        return tuple(phase_budget(*phase)[key] for key in en.RATES)
 
     nozzle_args = dict(
         rho_ph=rho_nozzle,
@@ -512,7 +510,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         sigma_m2=sigma_nozzle,
         column=column,
         rate_limit=nozzle_limit if st.bolometric_limit else None,
-        split_at=budget_switches,
+        limits_at=budget_rates,
+        known={},
     )
     nozzle_full, noz = nz.nozzle_candidate(
         inputs.M_p, inputs.M_star, inputs.a, inputs.e, kn_crit=st.kn_crit, **nozzle_args
@@ -520,14 +519,15 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # The competed rate is duty-cycled over the arc where overflow applies;
     # the unguarded average is kept so the closed form stays comparable with
     # the primary's published rates.
-    nozzle_budget = en.orbit_mean(
-        [
-            (w, phase_budget(sep, T_l1, c_l1), flow)
-            for w, sep, T_l1, c_l1, flow in noz.pop('phases')
-        ]
-    )
+    phases = [
+        (w, phase_budget(sep, T_l1, c_l1), flow)
+        for w, sep, T_l1, c_l1, flow in noz.pop('phases')
+    ]
+    nozzle_budget = en.orbit_mean(phases)
     nozzle_rate = noz['rate_applicable_kg_s']
-    nozzle_ceiling = min(nozzle_rate, nozzle_budget['rate_limit_kg_s'])
+    # The gas of each phase, at most what the power of this phase pays for.
+    paid = [w * min(b['rate_limit_kg_s'], flow) for w, b, flow in phases if flow]
+    nozzle_ceiling = math.fsum(paid) / math.fsum(w for w, _, _ in phases)
     nozzle_applicable = noz['applicable']
     noz['rate_kg_s'] = nozzle_rate
     noz['rate_full_orbit_kg_s'] = nozzle_full

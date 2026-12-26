@@ -17,6 +17,11 @@ import numpy as np
 from zephyrus.constants import G, kb
 from zephyrus.energy import switch_angles
 
+# Gauss-Legendre rule on [-1, 1], and the values at -1 and 1 of the polynomial through its nodes.
+NODES, WEIGHTS = np.polynomial.legendre.leggauss(12)
+TO_ENDS = np.polynomial.legendre.legvander([-1.0, 1.0], 11) * (np.arange(12) + 0.5)
+TO_ENDS = TO_ENDS @ np.polynomial.legendre.legvander(NODES, 11).T * WEIGHTS
+
 # Provenance of the branch, all closed form, from Jackson et al. (2017,
 # ApJ 835, 145):
 #
@@ -316,7 +321,9 @@ def _collisional(st: dict, kn_crit: float) -> bool:
     return _kn_l1(*_l1_density_and_width(st), st['sigma_m2']) <= kn_crit
 
 
-def orbit_phases(state_at: Callable, conditions: Callable, e: float) -> list[tuple]:
+def orbit_phases(
+    state_at: Callable, conditions: Callable, e: float, rates: Callable = lambda state: ()
+) -> list[tuple]:
     """Time weights and states whose weighted mean is the mean over the orbit in time.
 
     The separation ``x a`` has ``x = 1 - e cos E`` with the eccentric anomaly E, and by Kepler
@@ -324,11 +331,17 @@ def orbit_phases(state_at: Callable, conditions: Callable, e: float) -> list[tup
     s with ``tan(s / 2) = ((1 + e) / (1 - e))^(1/4) tan(E / 2)``, halfway between E and the true
     anomaly: its equal steps are short near periapsis, and still short in time near apoapsis.
 
-    The state is known at 33 equal steps from s = 0 to pi. If no condition switches between
-    them, they are the nodes of the trapezoidal rule, which converges exponentially for a
-    smooth periodic function. Otherwise the orbit is split at each switch, with 12
-    Gauss-Legendre nodes in each part. Periapsis is a node, so a part that contains it is found
-    at any length. Another part that is shorter than 1 step can be missed.
+    The state is known at 33 angles from s = 0 to pi, 32 equal steps apart. If no condition
+    switches between them, they are the nodes of the trapezoidal rule, which converges
+    exponentially for a smooth periodic function. Otherwise the orbit is split at each switch,
+    with 12 Gauss-Legendre nodes in each part. The states at the 33 angles and at both sides of
+    each switch then have the weight 0, for a caller that looks for a smallest value. Periapsis
+    is one of the angles, so a part that contains it is found at any length. Another part that
+    is shorter than 1 step can be missed.
+
+    A rate can have a narrow peak at the end of a part, where the energy that the gas needs is
+    close to 0. The polynomial through the nodes then misses the rate at this end, and the part
+    is split again, 1/16 of its length from there.
 
     Parameters
     ----------
@@ -339,13 +352,22 @@ def orbit_phases(state_at: Callable, conditions: Callable, e: float) -> list[tup
         between their switches.
     e : float
         Eccentricity, at least 0 and below 1.
+    rates : callable
+        Quantities of a state, each at least 0, whose means get more nodes at a narrow peak.
 
     Returns
     -------
     list of tuple
         Weight, separation in units of the semi-major axis, and state of each phase. The weights
         are proportional to the time.
+
+    Raises
+    ------
+    ValueError
+        If ``e`` lies outside [0, 1).
     """
+    if not 0.0 <= e < 1.0:
+        raise ValueError(f'e must satisfy 0 <= e < 1, got {e!r}')
     if e == 0.0:
         return [(1.0, 1.0, state_at(1.0))]
     stretch = math.sqrt((1.0 + e) / (1.0 - e))
@@ -357,17 +379,49 @@ def orbit_phases(state_at: Callable, conditions: Callable, e: float) -> list[tup
         x = 1.0 - e + 2.0 * e * far / (near + far)
         return x / (near + far), x, state_at(x)
 
+    def integrands(angles):
+        """The time per angle, and the rates times this time, 1 row for each angle."""
+        return np.array([[w, *(w * rate for rate in rates(st))] for w, _, st in map(at, angles)])
+
     steps = np.linspace(0.0, math.pi, 33).tolist()
-    switches = switch_angles(lambda s: conditions(at(s)[2]), steps, xtol=1e-6)
+    switches = switch_angles(lambda s: conditions(at(s)[2]), steps, rtol=1e-5)
     if not switches:
-        ends = (0.0, math.pi)
-        return [(w * (0.5 if s in ends else 1.0), x, st) for s in steps for w, x, st in [at(s)]]
-    phases = []
-    nodes, weights = np.polynomial.legendre.leggauss(12)
-    for low, high in pairwise(sorted(switches | {0.0, math.pi})):
-        for node, weight in zip(nodes, weights, strict=True):
-            w, x, st = at(0.5 * (low + high + (high - low) * node))
-            phases.append((weight * (high - low) * w, x, st))
+        weights = np.array([0.5, *[1.0] * 31, 0.5])
+        fine = weights @ integrands(steps)
+        coarse = 2.0 * weights[::2] @ integrands(steps[::2])
+        if np.all(np.abs(fine - coarse) <= 0.01 * fine):
+            return [(w, *at(s)[1:]) for w, s in zip(weights * [at(s)[0] for s in steps], steps)]
+    # Each part with the known angles next to its ends, on its own side of the switches.
+    marks = [(0.0, 0.0), *sorted(switches), (math.pi, math.pi)]
+    parts = [
+        (0.5 * sum(start), 0.5 * sum(stop), start[1], stop[0])
+        for start, stop in pairwise(marks)
+    ]
+    phases = [(0.0, *at(s)[1:]) for s in (*steps, *(s for pair in switches for s in pair))]
+    known = 0.0  # integral over the finished parts
+    while parts:
+        trials = []
+        for low, high, *ends in parts:
+            angles = 0.5 * (low + high + (high - low) * NODES)
+            values = integrands(angles)
+            miss = (high - low) * np.abs(TO_ENDS @ values - integrands(ends))
+            trials.append((0.5 * (high - low) * WEIGHTS @ values, miss, angles))
+        total = known + sum(integral for integral, *_ in trials)
+        again = []
+        for (low, high, *ends), (integral, miss, angles) in zip(parts, trials, strict=True):
+            # A miss of 0.4 of the total is an error of the integral of about 0.002.
+            if np.any(miss > 0.4 * total) and high - low > 1e-12:
+                first, last = miss.max(axis=1)
+                share = 1.0 / 16.0 if first > last else 15.0 / 16.0
+                cut = low + share * (high - low)
+                again += [(low, cut, ends[0], cut), (cut, high, cut, ends[1])]
+                continue
+            known = known + integral
+            phases += [
+                (weight * (high - low) * w, x, st)
+                for weight, (w, x, st) in zip(WEIGHTS, map(at, angles), strict=True)
+            ]
+        parts = again
     return phases
 
 
@@ -380,11 +434,13 @@ def nozzle_candidate(
     r_ph: float,
     T: float,
     mu_kg: float,
+    *,
     sigma_m2: float | None = None,
     kn_crit: float = 1.0,
     column: GasColumn | None = None,
     rate_limit: Callable[[float, float, float], float] | None = None,
-    split_at: Callable[..., tuple[bool, ...]] | None = None,
+    limits_at: Callable[[float, float, float], tuple[float, ...]] | None = None,
+    known: dict | None = None,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -424,10 +480,13 @@ def nozzle_candidate(
         separation [m] and the temperature [K] and sound speed [m s^-1] of the gas
         at L1 there. It caps the flow at each phase, before the L1 density
         and the fluid condition are taken from it. ``None`` sets no limit.
-    split_at : callable or None
-        Conditions of the caller, from the input of ``rate_limit`` and the closed-form rate
-        [kg s^-1]. The orbit is also split where one of them switches, so that a quantity of
-        the caller with a jump or a bend there has an accurate mean over the phases.
+    limits_at : callable or None
+        Limits [kg s^-1] of the caller from the same input, each ``inf`` where the gas needs no
+        power. The smaller of each limit and the closed form gets an accurate mean over the
+        phases, also without ``rate_limit``.
+    known : dict or None
+        States of the gas by separation, filled here. A next call that differs only in ``e``
+        and ``kn_crit`` can take the same dict and saves their evaluation.
 
     Returns
     -------
@@ -475,31 +534,38 @@ def nozzle_candidate(
     q = M_p / M_star
     a_curv = curvature_a(q)
 
+    known = {} if known is None else known
+
     @functools.cache
     def state_at(x):
         """Gas at L1 at the separation ``x a``, and where the transfer is open and limited."""
-        st = _phase_state(M_p, M_star, a * x, rho_ph, r_ph, column, q, a_curv, rate_limit)
+        sep = a * x
+        if sep not in known:
+            st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
+            limits = limits_at(sep, st['T'], st['v_th']) if limits_at else ()
+            known[sep] = st | {'limits': (st['flow'], *limits)}
+        st = dict(known[sep])
         # Where the sonic surface lies inside L1, or the gas at L1 is no fluid,
         # the nozzle carries nothing.
         sonic = st['R_sonic'] >= st['R_L1']
         st['is_open'] = sonic and _collisional(st, kn_crit)
         # The limit counts also where it leaves too little gas for a fluid.
         closed_form = st | {'flow': st['rate']}
-        st['is_lowered'] = st['flow'] < st['rate']
-        st['is_limited'] = sonic and st['is_lowered'] and _collisional(closed_form, kn_crit)
-        own = split_at(a * x, st['T'], st['v_th'], rate=st['rate']) if split_at else ()
+        lowered = st['flow'] < st['rate']
+        st['is_limited'] = sonic and lowered and _collisional(closed_form, kn_crit)
         st['switches'] = (
-            st['is_open'],
-            st['is_lowered'],
-            st['is_limited'],
-            st['saturated'],
-            *own,
+            *(st[key] for key in ('is_open', 'is_limited', 'saturated')),
+            *(limit < bound for limit in st['limits'] for bound in (st['rate'], math.inf)),
         )
         return st
 
+    def held(st):
+        """Gas [kg/s] that crosses L1 below each limit."""
+        return [st['is_open'] * min(st['rate'], limit) for limit in st['limits']]
+
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
-    phases = orbit_phases(state_at, lambda st: st['switches'], e)
+    phases = orbit_phases(state_at, lambda st: st['switches'], e, held)
     total = math.fsum(w for w, _, _ in phases)
 
     def mean(value):
