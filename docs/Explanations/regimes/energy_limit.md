@@ -78,19 +78,19 @@ $$
 
 ### How the mean is calculated
 
-The limit of boil-off only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow sets the rate from periapsis up to at most 1 point of the orbit, and the limit sets it beyond that point. The dispatcher finds this point, where there is one, and integrates the limit from there to apoapsis. If $q$ is almost 0 at periapsis, the limit has a narrow peak there. The steps of the integral start very short at this end and grow outwards, so they follow the peak.
+The limit of boil-off only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow sets the rate from periapsis up to at most 1 point of the orbit, and the limit sets it beyond that point. The dispatcher finds this point, where there is one, and splits the integral there. If $q$ is almost 0 at periapsis, the limit has a narrow peak there. The steps of the integral are very short at the start of each part and grow outwards, so they follow the peak.
 
-The transfer through L1 has [its own integral](roche.md#the-orbit-average), because its gas flow changes along the orbit and can stop. It also takes the smaller rate at each point before the mean.
+The transfer through L1 has [its own integral](roche.md#how-the-orbit-integral-is-calculated), because its gas flow changes along the orbit and can stop. It also takes the smaller rate at each point before the mean.
 
-### The budget of an orbit
+## The budget of an orbit
 
 `diagnostics['energy']` holds the budget of both rates, `boiloff` and `nozzle` (the transfer through L1), for the whole orbit. Each has a limit, `rate_limit_kg_s`.
 
-If the limit lowers the rate anywhere on the orbit, this is the mean of the smaller of gas flow and limit, Eq. (4) for boil-off. The dispatched rate then equals it. If the limit lowers the rate nowhere, the entry is the rate at which it starts to act. For boil-off this is the limit at apoapsis, the smallest one of the orbit.
+If the limit lowers the rate anywhere on the orbit, this entry is the mean in time of the smaller of gas flow and limit, Eq. (4) for boil-off. With `bolometric_limit` on, the rate of that branch then equals it. If the limit lowers the rate nowhere, the entry for boil-off is the limit at apoapsis, the smallest one of the orbit. For the transfer through L1 it is the rate at which the limit would start to act, or the smallest limit if the transfer applies nowhere. An entry can also be infinite. The [results reference](../../Reference/results.md#the-energy-group-on-an-eccentric-orbit) gives the exact rules.
 
-### Does the loss need more power than there is?
+## Does the loss need more power than there is?
 
-2 more entries answer this for the orbit as a whole. They are means in time over the part of the orbit that loses gas:
+2 more entries answer this for the orbit as a whole. A ratio $P_\mathrm{need} / P_\mathrm{have}$ above 1 means that the loss needs more power than there is. With `bolometric_limit` on, the ratio is at most 1. Both are means in time over the part of the orbit that loses gas:
 
 $$
 P_\mathrm{need} = \left\langle \dot M(E)\, \max(q(E), 0) \right\rangle, \qquad P_\mathrm{have} = \left\langle P_\star(E) + P_\mathrm{int} \right\rangle \tag{5}
@@ -98,9 +98,9 @@ $$
 
 $\dot M(E)$ is the rate at which the gas leaves at the point $E$ of the orbit, and $q(E)$ is the energy that 1 kg of gas needs there. $P_\star(E)$ is the power of the starlight on its disc and $P_\mathrm{int}$ the power of the interior. The entries are `power_needed_W` and `power_available_W`. On a circular orbit $P_\mathrm{need} / P_\mathrm{have}$ is the rate over its limit.
 
-Why not the mean of the limits? Where the heat of the gas starts to pay for everything, $q$ goes through 0 and the limit $P / q$ goes to infinity. Its mean over the orbit has no finite value. The power that the gas needs goes to 0 there instead.
+Why not the mean of the limits? Where the heat of the gas starts to pay for everything, $q$ goes through 0 and the limit $(P_\star + P_\mathrm{int}) / q$ goes to infinity. Its mean over the orbit has no finite value. The power that the gas needs goes to 0 there instead.
 
-**A ratio below 1 can hide a loss that is too fast on a part of the orbit.** The power near periapsis cannot pay for the loss near apoapsis, but Eq. (5) adds both. With `bolometric_limit` on, the flag `energy_limited` shows that the limit acts on a part of the orbit. With it off, no flag shows this, but the dispatched rate is then above `rate_limit_kg_s`.
+**A ratio below 1 can hide a loss that is too fast on a part of the orbit.** The power at one point of the orbit cannot pay for the loss at another one, but Eq. (5) adds both. With `bolometric_limit` on, the flag `energy_limited` shows that the limit lowers the dispatched rate, on the whole orbit or a part of it. It does not report a branch that lost to another one. With the setting off, no flag shows this. The `rate_kg_s` of the branch, in `diagnostics['bolometric']` or `diagnostics['nozzle']`, is then above its `rate_limit_kg_s`.
 
 ## What the limit gets wrong
 
