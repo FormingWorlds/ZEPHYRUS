@@ -142,7 +142,7 @@ def sigma_zk90_hydrogen(species: str, T: float) -> float:
 
 
 # Assumed, not measured, radius for elements absent from the van der Waals
-# table (Al, P, Cl, K, Ca, Ti); species on it get their own provenance
+# table (Al, P, Cl, K, Ca, Ti, V); species on it get their own provenance
 # class so the cross section is never read as built on a published radius.
 FALLBACK_VDW_RADIUS_A = 1.5
 

@@ -9,4 +9,5 @@
         - mono_family
         - REGIME_COLORS
         - REGIME_MARKERS
+        - ELEMENT_COLORS
       show_source: true

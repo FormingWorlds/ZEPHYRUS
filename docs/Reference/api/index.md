@@ -1,16 +1,16 @@
 # API overview
 
-This is an overview of ZEPHYRUS' API for the user's reference. If you want to understand the underlying model, please visit [the ZEPHYRUS model](../../Explanations/model.md) and its topic pages. <br>
+Each module below links to its public functions and classes. For the physics, see [the ZEPHYRUS model](../../Explanations/model.md) and its topic pages.
 
 | Module | Description |
 |---|---|
 | **Escape prescriptions** | |
 | [`zephyrus.escape`](escape.md) | `EL_escape`: energy-limited atmospheric mass-loss rate |
-| [`zephyrus.dispatcher`](dispatcher.md) | `dispatch`: the escape-regime dispatcher (one call, one regime, one rate) |
-| [`zephyrus.boiloff`](boiloff.md) | Bolometrically driven boil-off with Bondi and luminosity caps |
+| [`zephyrus.dispatcher`](dispatcher.md) | `dispatch`, the escape-regime dispatcher (one call, one regime, one rate), with `EscapeInputs`, `DispatchSettings` and `EscapeResult` |
+| [`zephyrus.boiloff`](boiloff.md) | Bolometrically driven boil-off with the Bondi cap, and its luminosity-capped residual |
 | [`zephyrus.nozzle`](nozzle.md) | Roche-lobe overflow: the tidally driven L1 nozzle transfer rate |
 | [`zephyrus.energy`](energy.md) | Energy limit of boil-off and of the L1 nozzle: the power of star and interior |
-| [`zephyrus.hydrodynamic`](hydrodynamic.md) | Energy-limited and radiation-recombination-limited rates |
+| [`zephyrus.hydrodynamic`](hydrodynamic.md) | Energy-limited, recombination-limited and photon-limited rates |
 | [`zephyrus.hydrostatic`](hydrostatic.md) | Per-species Jeans escape with the diffusion-limited supply cap |
 | [`zephyrus.collision`](collision.md) | `impact_loss`, `mass_loss`, `mass_loss_roche2026`: fractional atmospheric loss in a giant impact |
 | **Supporting physics** | |
@@ -28,14 +28,16 @@ This is an overview of ZEPHYRUS' API for the user's reference. If you want to un
 | [`zephyrus.planets_parameters`](planet_parameters.md) | Sun, Earth, Jupiter, and TOI-561 system reference values |
 
 
-The **source tree** is given by:
+The top-level package `zephyrus` exports `dispatch`, `EscapeInputs`, `DispatchSettings`, `EscapeResult` and the submodules `collision`, `dispatcher` and `escape`.
+
+The **source tree** is:
 
 ```
 src/zephyrus
     ├── atomic_data.py          # Cooling data tables and rate coefficients
     ├── boiloff.py              # Bolometrically driven boil-off escape
     ├── collision.py            # Giant-impact atmospheric mass loss (impact_loss, mass_loss, mass_loss_roche2026)
-    ├── composition.py          # Element masses, formula parsing, atomization
+    ├── composition.py          # Element masses, formula parsing, element mole fractions
     ├── constants.py            # Physical constants and unit conversions
     ├── diagnostics.py          # Regime diagnostics beside every verdict
     ├── diffusion.py            # Binary diffusion coefficients with provenance
@@ -43,9 +45,9 @@ src/zephyrus
     ├── energy.py               # Energy limit of boil-off and of the L1 nozzle
     ├── escape.py               # Energy-limited atmospheric escape (EL_escape)
     ├── fractionation.py        # N-species fractionation closure
-    ├── hydrodynamic.py         # EL and radiation-recombination-limited rates
+    ├── hydrodynamic.py         # Energy-, recombination- and photon-limited rates
     ├── hydrostatic.py          # Jeans escape with diffusion-limited supply
-    ├── __init__.py             # Package entry point and top-level exports
+    ├── __init__.py             # Top-level exports: dispatch, its 3 dataclasses, 3 submodules
     ├── knudsen.py              # Cross sections and the Knudsen switch
     ├── nozzle.py               # Roche-lobe overflow through the L1 nozzle
     ├── plot.py                 # Figures of dispatcher results

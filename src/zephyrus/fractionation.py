@@ -273,7 +273,7 @@ def closure_per_species(
     ``rock_former_bij`` flag: their coefficients sit in the widest
     provenance class, and Na and Mg ionize where rock vapor exists while
     these are neutral-gas coefficients. Elements with no kinetic diameter
-    (Al, P, Cl, K, Ca, Ti) take the coefficients of their nearest-mass
+    (Al, P, Cl, K, Ca, Ti, V) take the coefficients of their nearest-mass
     covered substitute and raise the ``substituted_bij`` flag; their own
     masses still enter the closure.
 

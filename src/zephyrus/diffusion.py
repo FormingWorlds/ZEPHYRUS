@@ -74,10 +74,10 @@ def substitutable() -> tuple[str, ...]:
 
     Both scaling rules need a mass and a kinetic diameter, so a species can
     only be substituted for by one that carries both. The radius table
-    carries none for aluminium, potassium, calcium, or titanium (Bondi 1964
-    gives none for aluminium or calcium), so the kinetic-diameter rule
-    reaches none of them and the substitution set is smaller than the mass
-    table.
+    carries none for aluminium, phosphorus, chlorine, potassium, calcium,
+    titanium, or vanadium (Bondi 1964 gives none for aluminium or calcium),
+    so the kinetic-diameter rule reaches none of them and the substitution
+    set is smaller than the mass table.
     """
     diam = diameters()
     return tuple(sorted((s for s in ALL_MASS if s in diam), key=lambda s: ALL_MASS[s]))
@@ -358,7 +358,7 @@ def build_rows(species: list) -> list[Row]:
     Nakazawa (1988) noble-gas rows; otherwise the Eq. (10) scaling from the
     measured Table 2 anchors, with the provenance class recording that the
     row is scaled and whether it rests on an estimated diameter. A species
-    with no kinetic diameter (Al, P, Cl, K, Ca, Ti) takes the row of its
+    with no kinetic diameter (Al, P, Cl, K, Ca, Ti, V) takes the row of its
     nearest-mass covered substitute, in the ``substituted`` class.
     """
     mass, diam = ALL_MASS, diameters()

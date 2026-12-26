@@ -11,4 +11,6 @@
         - lopez_base_pressure
         - wind_base_level
         - atomized_element_fractions
+        - VMR_NOISE_FLOOR
+        - SIGMA_NU0
       show_source: true

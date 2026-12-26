@@ -19,15 +19,21 @@ pip install -e '.[docs]'
 zensical serve
 ```
 
-This command will generate the documentation and start a local server for previewing changes as you edit.
+This command builds the documentation and starts a local server that shows your changes as you edit. To build the site once into `site/` without a server, as the documentation workflow does, run:
+
+```console
+zensical build --clean
+```
 
 Once the server is running, open the URL shown in your terminal in a browser. In most cases, it will look similar to:
 
 ```console
 http://127.0.0.1:8000
 ```
+
 !!! note "Using a different port"
-    If port 8000 is already busy, you can build the documentation on a different port:
+    If port 8000 is already busy, serve the documentation on a different port:
+
     ```console
     zensical serve -a localhost:8001
     ```
@@ -43,14 +49,14 @@ http://127.0.0.1:8000
 
 ## Documentation structure
 
-Documentation source files are located in the [`docs`](https://github.com/FormingWorlds/ZEPHYRUS/tree/main/docs) directory, and mostly follow the [Diátaxis](https://diataxis.fr/) approach of documentation. This means they are categorised into:
+Documentation source files are in the [`docs`](https://github.com/FormingWorlds/ZEPHYRUS/tree/main/docs) directory and mostly follow the [Diátaxis](https://diataxis.fr/) framework, with four kinds of page:
 
-- **Tutorials**: learning-oriented guides for new users, such as a first workflow tutorial.
-- **How-to guides**: task-oriented instructions, such as installation, configuration, or test development.
-- **Explanations**: conceptual material, such as model overviews or code architecture.
-- **Reference**: lookup material, such as reference data, API-like documentation, or bibliographies.
+- **Tutorials**: step-by-step lessons for new users, such as a first escape calculation.
+- **How-to guides**: instructions for one task, such as installation, troubleshooting, running tests or building the documentation.
+- **Explanations**: the ideas behind the model, such as the escape regimes, the coupling to PROTEUS and the limitations.
+- **Reference**: pages to look things up, such as model parameters, dispatch results, the API reference and the validation cases.
 
-Using this structure helps keep pages focused on a single purpose. When adding a new page, try to decide first which of these four categories it belongs to.
+Each page has one purpose. Before you add a page, decide which of these four kinds it is.
 
 ## Layout of the `docs/` directory
 
@@ -61,18 +67,23 @@ The current `docs/` folder structure is shown below:
 ```text
 .
 ├── assets                  # Images, diagrams and logos
+├── CODE_OF_CONDUCT.md      # Includes the code of conduct of the repository root
 ├── Community               # Contact, contributing, code of conduct
+├── CONTRIBUTING.md         # Link to Community/CONTRIBUTING.md
 ├── Explanations            # Explanation pages such as a model overview
+│   └── regimes             # One page for each escape regime topic
 ├── getting_started.md      # Getting started page with quicklinks
 ├── How-to                  # How-to guides such as this one
 ├── index.md                # Landing page (home)
-├── javascripts             # Javascripts to configure features such as the clickable PROTEUS logo
-├── overrides               # HTML overrides on top of the Zensical configurable style
-├── Reference               # Reference pages, such as an API reference
-│    └──  api
-├── stylesheets             # CSS overrides on top of the Zensical configurable style
+├── javascripts             # Scripts for header links and Mermaid diagrams
+├── overrides               # HTML overrides of the theme
 ├── proteus_framework.md    # Overview of PROTEUS and links to other modules
-└── Tutorials               # ZEPHYRUS tutorials 
+├── Reference               # Parameters, results and API reference
+│   └── api                 # One API page per module
+├── stylesheets             # CSS overrides and fonts
+│   └── fonts               # Font files served with the site
+├── Tutorials               # ZEPHYRUS tutorials
+└── Validation              # Physics validation pages, one per module
 ```
 
 ## Adding a new page
@@ -84,6 +95,15 @@ When adding a new documentation page:
 3. Start the local preview with `zensical serve`. If the preview is already open, saving `mkdocs.yml` should refresh the page (check this in the terminal).
 4. Check that the page renders correctly and appears in the expected place in the navigation.
 5. Verify that internal links, images, and code blocks display correctly.
+6. If you changed the dispatcher tutorial, the dispatch results, the regimes overview or a validation page, run the checks that read them:
+
+    ```console
+    pip install -e '.[develop,docs]'
+    pytest tests/test_examples.py tests/test_dispatcher.py
+    python tools/check_test_quality.py --check
+    ```
+
+    The first two files compare the tutorial with the example script and some tables with the code. The last command checks that every test named on a validation page exists.
 
 For example, a page stored at `docs/Tutorials/model_superearth.md` might be added to `mkdocs.yml` like this:
 

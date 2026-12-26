@@ -1,7 +1,7 @@
 # Getting started
 
 !!! note "Usage within the PROTEUS framework"
-    ZEPHYRUS is most commonly installed and used as integrated into the PROTEUS framework. Understand how to use PROTEUS [here](https://proteus-framework.org/PROTEUS). 
+    Most users run ZEPHYRUS inside the [PROTEUS framework](https://proteus-framework.org/PROTEUS), which installs it automatically. Follow this page to install and run ZEPHYRUS on its own.
 
 ## Quick path
 
@@ -11,12 +11,12 @@ Here is the quickest path to getting started:
    Follow the installation steps and download necessary data. <br>
    → [Installation guide](How-to/installation.md)
 
-2. **Run your first workflow**  
-   Learn the basic usage patterns and common configurations. <br>
-   → [Using ZEPHYRUS](Tutorials/first_run.md)
+2. **Compute an energy-limited escape history**  
+   Follow the energy-limited rate (`EL_escape`) of a planet along the XUV history of its star. <br>
+   → [First run](Tutorials/first_run.md)
 
-3. **Classify the escape regime**  
-   Dispatch a planetary state to the escape regime that applies to it. <br>
+3. **Dispatch the escape regime**  
+   Give `zephyrus.dispatch` a planetary state. It selects one of six escape regimes and computes the bulk mass-loss rate and the rate of each element. <br>
    → [Dispatching a regime](Tutorials/dispatch.md)
 
 ---
@@ -30,17 +30,21 @@ Here is the quickest path to getting started:
 
     [Go to installation guide](How-to/installation.md)
 
--   :material-rocket-launch: **Run ZEPHYRUS**
+-   :material-rocket-launch: **Compute energy-limited escape**
 
-    [Go to tutorial](Tutorials/first_run.md)
+    [Go to the first-run tutorial](Tutorials/first_run.md)
 
--   :material-compass-outline: **Classify a regime**
+-   :material-compass-outline: **Dispatch a regime**
 
     [Go to the dispatcher tutorial](Tutorials/dispatch.md)
 
--   :material-stethoscope: **Troubleshoot a verdict**
+-   :material-stethoscope: **Troubleshoot a dispatch result**
 
     [Go to the troubleshooting guide](How-to/troubleshooting.md)
+
+-   :material-meteor: **Compute giant-impact erosion**
+
+    [Go to giant impacts](Explanations/impacts.md)
 
 -   :material-library: **Understand the model**
 
@@ -58,9 +62,9 @@ Here is the quickest path to getting started:
 
     [Go to issues](https://github.com/FormingWorlds/ZEPHYRUS/issues)
 
--   :material-github: **Contribute / browse code**
+-   :material-github: **Contribute or browse code**
 
-    [Go to source code](https://github.com/FormingWorlds/ZEPHYRUS)
+    [Read the contributing guide](Community/CONTRIBUTING.md) or [browse the source code](https://github.com/FormingWorlds/ZEPHYRUS)
 
 -   :material-email: **Get in touch**
 

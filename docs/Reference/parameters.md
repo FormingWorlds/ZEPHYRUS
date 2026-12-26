@@ -1,6 +1,6 @@
 # ZEPHYRUS parameter reference
 
-This is a reference page for all parameters and constants used in ZEPHYRUS. For the physical model, see the [model overview](../Explanations/model.md). For what a dispatch call returns, see [dispatch results](results.md).
+This page lists the physical constants, the planetary reference values, and the inputs and settings of `dispatch`. For the physical model, see the [model overview](../Explanations/model.md). For what a dispatch call returns, see [dispatch results](results.md). The parameters of `EL_escape` and of the giant-impact functions are on their API pages, [`escape`](api/escape.md) and [`collision`](api/collision.md).
 
 ## Physical constants (`constants.py`)
 
@@ -14,19 +14,21 @@ This is a reference page for all parameters and constants used in ZEPHYRUS. For 
 | `h_planck` | $h$ | $6.62607015 \times 10^{-34}$ (exact) | J s |
 | `m_p` | $m_p$ | $1.67262192369 \times 10^{-27}$ | kg |
 | `amu` | $u$ | $1.66053906660 \times 10^{-27}$ | kg |
-| `rate_floor` | none | $5.300219 \times 10^{-35}$ | kg s⁻¹ |
+| `yr_julian` | none | $3.15576 \times 10^{7}$ (exact) | s (Julian year of 365.25 days) |
+| `rate_floor` | none | $5.300219 \times 10^{-35}$ | kg s⁻¹ (`m_p / yr_julian`) |
 
 ## Unit conversions (`constants.py`)
 
 | Name | Factor | Conversion |
 |---|---|---|
-| `s2yr` | $1/(3600 \cdot 24 \cdot 365)$ | seconds → years |
+| `s2yr` | $1/(3600 \cdot 24 \cdot 365)$ | seconds → years of 365 days |
 | `erg2joule` | $10^{-7}$ | erg → J |
 | `au2m` | $1.496 \times 10^{11}$ | au → m |
 | `au2cm` | $1.496 \times 10^{13}$ | au → cm |
 | `ergpersecondtowatt` | $10^{-7}$ | erg s⁻¹ → W |
 | `ergcm2stoWm2` | $10^{-3}$ | erg s⁻¹ cm⁻² → W m⁻² |
 | `ev2joule` | $1.602176634 \times 10^{-19}$ (exact) | eV → J |
+| `gcm3tokgm3` | $10^{3}$ | g cm⁻³ → kg m⁻³ |
 
 ## Sun and Earth reference values (`planets_parameters.py`)
 
@@ -89,6 +91,9 @@ From Brinkman et al. (2023)[^cite-brinkman2023].
 | `R_TOI561b` | $1.37\,R_\oplus$ | $0.04\,R_\oplus$ | m |
 | `M_TOI561b` | $2.24\,M_\oplus$ | $0.20\,M_\oplus$ | kg |
 | `a_TOI561b` | $0.0106$ | $0.0004$ | au |
+| `e_TOI561b` | $0$ | none | dimensionless |
+
+The module holds each uncertainty of the 2 TOI-561 tables as `<Name>_errorbar`, for example `R_TOI561_errorbar`.
 
 ## Dispatcher settings (`dispatcher.DispatchSettings`)
 
@@ -98,9 +103,9 @@ The settings of the [escape-regime dispatcher](../Explanations/regimes.md). Ever
 |---|---|---|---|
 | `base_method` | `'lopez'` | `'lopez'`, `'fixed_pressure'`, `'boreas'` | How the XUV wind base is located on the profile. The Lopez (2017)[^cite-lopez2017] level is $P_\mathrm{base} = \mu g / \sigma_{\nu_0}$, about a nanobar. `'boreas'` uses the optional BOREAS solver and falls back to `'lopez'` with a flag when it is absent or does not converge. |
 | `base_out_of_range` | `'clamp'` | `'clamp'`, `'extend'` | What happens when the profile top is deeper than the physical base level: clamp to the top level (flagged, distance recorded) or evaluate the base on the extended upper structure. Whether it engages depends on the state: the Lopez base is $\mu g / \sigma_{\nu_0}$, tens of nanobars on an Earth-mass carbon dioxide planet but below a nanobar on a low-gravity hydrogen envelope, so no single profile top clears it everywhere. Read `base_clamped` rather than assuming. |
-| `P_photo` | 2000 | Pa | Photospheric-type level for the energy-limited geometric factor, and the upper bound of the starlight disc of the [energy limit](../Explanations/regimes/energy_limit.md#the-power-at-hand) (20 mbar, after Baumeister et al. (2023)[^cite-baumeister2023]). |
+| `P_photo` | 2000 | Pa (`> 0`) | Pressure of the photospheric level (20 mbar, after Baumeister et al. (2023)[^cite-baumeister2023]). Its radius is used by the energy-limited and photon-limited rates. Boil-off is tested and launched there, and so is the L1 transfer with `nozzle_temperature = 'photospheric'`. It also bounds the starlight disc of the [energy limit](../Explanations/regimes/energy_limit.md#the-power-at-hand). |
 | `P_base_fixed` | 5.0 | Pa | Base pressure for the `'fixed_pressure'` method only. |
-| `kn_crit` | 1.0 | $> 0$ | Sonic-point Knudsen threshold of the fluid-to-kinetic switch. The physical band 0.1 to 3 is a diagnostic constant, not a knob. |
+| `kn_crit` | 1.0 | $> 0$ | Knudsen number (mean free path over a length scale) up to which the gas counts as a fluid. It applies at the XUV sonic point (wind or hydrostatic), at the L1 point (whether the L1 transfer applies) and in `diagnostics['fluid_check']`. The physical band 0.1 to 3 is a fixed diagnostic range. |
 | `kn_hysteresis` | 1.5 | $\geq 1$ (1 disables the window) | Hysteresis window factor around `kn_crit`, consumed only when the previous result's `rate_branch` is supplied as `prev_regime` and is a wind or hydrostatic label. |
 | `gate` | `'neutral'` | `'neutral'`, `'plasma'` | Which escape temperature the exosphere stability test uses. Both are always computed and disagreements are flagged as contested. |
 | `efficiency` | 0.1 | $0 < \epsilon \leq 1$ | Energy-limited heating efficiency $\epsilon$. |
@@ -111,11 +116,11 @@ The settings of the [escape-regime dispatcher](../Explanations/regimes.md). Ever
 | `cool_co2_band` | `True` | `True`, `False` | CO2 15 micron band cooling (deexcitation rates measured over roughly 150 to 500 K). |
 | `cool_o_finestructure` | `True` | `True`, `False` | Atomic O fine-structure cooling at 63 and 147 micron. |
 | `cool_recombination` | `True` | `True`, `False` | Recombination (continuum) cooling. Disabling all four channels at once is rejected. |
-| `fractionate` | `True` | `True`, `False` | Apply the N-species closure on confirmed hydrodynamic verdicts. Otherwise split by reservoir mass fractions. |
+| `fractionate` | `True` | `True`, `False` | Apply the N-species closure when a hydrodynamic branch sets the rate, also under the `roche_overflow` label. With `False`, the rate is split by the mass fractions of `reservoirs`. Without reservoirs it is split by the composition of the wind base. |
 | `tidal` | `True` | `True`, `False` | Apply the Erkaev et al. (2007)[^cite-erkaev2007] tidal factor. It divides the energy-limited rate and the interior-luminosity cap alike, so that when the residual is admitted (`residual_mode`) the two candidates it compares measure one barrier. `False` sets $K_\mathrm{tide} = 1$ in both. |
 | `photon_limit` | `True` | `True`, `False` | Cap the XUV wind at one particle per intercepted ionising photon, the photon-limited rate of Owen & Alvarez (2016)[^cite-owenalvarez2016] Eq. (10), on the energy-limited rate's disk. It binds where the efficiency exceeds `efficiency_photon_limit`, on shallow wells. `False` restores min(EL, RR), which is what most energy-limited codes in the literature compute. |
 | `recombination_limit` | `True` | `True`, `False` | Admit the recombination-limited rate of Murray-Clay et al. (2009)[^cite-murrayclay2009] as a candidate for the XUV wind. `False` leaves min(EL, PL), or the energy-limited rate alone together with `photon_limit = False`. The chain is still evaluated either way, because the sonic-point Knudsen switch reads its sonic density, so the collisionality verdict does not change with this setting. |
-| `nozzle_temperature` | `'photospheric'` | `'photospheric'`, `'wind'` | Which level the L1 nozzle candidate is launched from: the photospheric level at the profile's own temperature (the construction of Jackson et al. (2017)[^cite-jackson2017]) or the wind base at the thermostat's wind temperature and mean mass (the upper envelope their Figure 9 explores). Both settings take the density, temperature, and mean mass from one level, which is what the Bernoulli cancellation behind the launch-level convention requires. The wind setting places the launch level on the wind's own isothermal column, anchored at the wind base with the ideal-gas density there for the wind's temperature and mean mass, rather than carrying a cold density into a hot sound speed. That column is a device for placing the level consistently with the sound speed evaluating the barrier, not a claim about structure below the anchor, which is far hotter than the atmosphere really is there. Where the anchor itself sits is a separate and physical question, and `base_method` moves it: the two are worth keeping apart, because the level convention cancels and the anchor does not. One consequence to watch under the `lopez` default: on an inflated envelope the wind base can sit outside the planet's Roche lobe, measured at 1.29 lobe radii on a 3 Earth-mass, 2.2 Earth-radius H/He case, in which case the exponent is clamped and the candidate reports the lobe-filling boundary value with `nozzle_saturated` raised. The temperature is the model's dominant uncertainty by its authors' own statement, and it also moves the applicability criterion through the sonic radius, so the setting can decide whether the branch competes at all. The spread across the two settings is analysis, not a module output. |
+| `nozzle_temperature` | `'photospheric'` | `'photospheric'`, `'wind'` | The level from which the L1 transfer is launched, see [below](#the-nozzle_temperature-setting). |
 | `bolometric_limit` | `True` | `True`, `False` | Hold boil-off and the L1 transfer at the largest rate that the starlight and the interior heat can pay for ([the energy limit](../Explanations/regimes/energy_limit.md)). It covers an admitted residual too. `False` removes this limit and leaves the other caps. The budget is reported in `diagnostics['energy']` either way. Compare a limited rate with `rate_interior_kg_s` there: far above it, the rate rests on the starlight and can be much too high. |
 | `residual_mode` | `'off'` | `'off'`, `'luminosity_capped'` | Whether the bolometric candidate competes for the rate past the boil-off threshold. It is computed and reported on every call either way. `'luminosity_capped'` admits it, capped by the interior luminosity, which is the core-powered rate of Gupta & Schlichting (2019)[^cite-gupta2019] whose persistence Tang et al. (2024)[^cite-tang2024] dispute. Off by default, following Tang et al. (2024). The price is a jump in the dispatched rate at the boil-off threshold, measured on the [escape regimes](../Explanations/regimes.md) page together with the dispute and the band past the gate where the candidate would win. |
 | `lambda_crit` | 20.0 | $> 0$ | Boil-off activation threshold on the restricted Jeans parameter (literature band 15 to 35). |
@@ -127,20 +132,37 @@ The settings of the [escape-regime dispatcher](../Explanations/regimes.md). Ever
 | `hydrostatic_levels_max` | 3200 | integer $\geq$ 4 `hydrostatic_levels_min` | Refinement ceiling. Reaching it without meeting the target is reported, not raised. |
 | `hydrostatic_rtol` | 0.01 | $> 0$ | Target relative change between a grid and its refinement, in the bulk hydrostatic rate and in every element above the rate floor, to be met on two successive refinements, which takes at least two doublings. The integrals are first order in the log-pressure step, so that change also estimates what is left to converge. |
 
+### The `nozzle_temperature` setting
+
+The setting picks the launch level of the L1 nozzle candidate, the transfer of gas to the star through the L1 point.
+
+- `'photospheric'` launches from the `P_photo` level at the temperature of the profile. This is the construction of Jackson et al. (2017)[^cite-jackson2017].
+- `'wind'` launches from the wind base at the wind temperature and mean mass of the thermostat. This is the upper envelope that their Figure 9 explores.
+
+Each option takes the density, temperature and mean mass from 1 level. The Bernoulli cancellation behind the choice of a launch level needs this.
+
+With `'wind'`, the launch level lies on the isothermal column of the wind, anchored at the wind base. The density there is the ideal-gas density at the wind temperature and mean mass. So a cold density is never combined with a hot sound speed. The column only places the level consistently with that sound speed. It says nothing about the structure below the anchor, which is much colder than this column.
+
+The position of the anchor is a separate, physical question, and `base_method` moves it. The choice of level cancels along the column, but the choice of anchor does not.
+
+With `base_method = 'lopez'`, the wind base of an inflated envelope can lie outside the Roche lobe. A H/He case with 3 Earth masses and 2.2 Earth radii gives 1.29 lobe radii. The exponent is then clamped, and `nozzle_saturated` is raised if the L1 transfer wins.
+
+By the statement of its authors, the temperature is the largest uncertainty of the model. It also moves the sonic radius, so this setting can decide whether the L1 transfer competes at all. ZEPHYRUS does not report the spread between the 2 options.
+
 ## Dispatcher inputs (`dispatcher.EscapeInputs`)
 
 | Name | Units | Meaning |
 |---|---|---|
-| `M_p`, `R_p` | kg, m | Planet (interior) mass and radius. |
-| `M_star`, `a`, `e` | kg, m, dimensionless | Stellar mass, semi-major axis, eccentricity (the Hill radius is evaluated at periapsis). |
-| `T_eq` | K | Equilibrium temperature. The boil-off wind runs at $T_\mathrm{eq} / 2^{1/4}$. |
-| `F_xuv`, `F_bol`, `F_int` | W m⁻² | XUV flux, bolometric flux of the star at the planet, and interior heat flux. All three can be zero. On an eccentric orbit pass the mean over the orbit. `F_bol` and `F_int` set the energy limit of boil-off and of the L1 transfer, and `F_int` also the luminosity cap. The temperature of the bolometric wind comes from `T_eq`, not from `F_bol`. |
-| `kappa_photo` | m² kg⁻¹ | Grey photospheric opacity. The Parker rate of boil-off scales as its inverse, until another cap or the energy limit sets the rate. No default. The tutorial passes $10^{-2}$ m² kg⁻¹ as a typical value. A coupled run should pass the mean opacity of the atmosphere model at the photospheric level (AGNI, in PROTEUS). |
-| `profile` | not applicable | `profiles.Profile`: pressure, radius, temperature, per-species mixing ratios, and mean molecular mass per level, base to top. Two more columns are optional, each with a value at every level: the eddy diffusion coefficient `kzz` (m² s⁻¹) and the specific heat capacity `cp` (J kg⁻¹ K⁻¹). The energy limit reads `cp`. Without it the gas counts as diatomic, 7/2 k_B per particle. |
+| `M_p`, `R_p` | kg, m | Planet (interior) mass and radius, both `> 0`. |
+| `M_star`, `a`, `e` | kg, m, dimensionless | Stellar mass (`> 0`), semi-major axis (`> 0`) and eccentricity (`0 <= e < 1`). The Hill radius is evaluated at periapsis. |
+| `T_eq` | K | Equilibrium temperature, `> 0`. The boil-off wind runs at $T_\mathrm{eq} / 2^{1/4}$. |
+| `F_xuv`, `F_bol`, `F_int` | W m⁻² | XUV flux, bolometric flux of the star at the planet, and interior heat flux. All three can be zero, none can be negative. On an eccentric orbit pass the mean over the orbit. `F_bol` and `F_int` set the energy limit of boil-off and of the L1 transfer, and `F_int` also the luminosity cap. The temperature of the bolometric wind comes from `T_eq`, not from `F_bol`. |
+| `kappa_photo` | m² kg⁻¹ | Grey photospheric opacity, `> 0`. The Parker rate of boil-off scales as its inverse, until another cap or the energy limit sets the rate. No default. The tutorial passes $10^{-2}$ m² kg⁻¹ as a typical value. A coupled run should pass the mean opacity of the atmosphere model at the photospheric level (AGNI, in PROTEUS). |
+| `profile` | not applicable | `profiles.Profile` with at least 3 levels, base to top: `p` (Pa, decreasing), `r` (m, increasing), `T` (K), `vmr` (a dict of mole-fraction arrays per species) and `mmw` (mean mass per particle in kg, not in atomic mass units). Two more columns are optional, each with a value at every level: the eddy diffusion coefficient `kzz` (m² s⁻¹) and the specific heat capacity `cp` (J kg⁻¹ K⁻¹). The energy limit reads `cp`. Without it the gas counts as diatomic, 7/2 k_B per particle. |
 | `settings` | not applicable | The `DispatchSettings` block above. |
-| `prev_regime` | not applicable | Optional `rate_branch` of the previous step's result, which activates the hysteresis window after a wind or a hydrostatic state. |
+| `prev_regime` | not applicable | Optional `rate_branch` of the previous step, one of the 6 [regime labels](results.md#the-six-labels). After a `'hydrodynamic:*'` or `'hydrostatic'` state it activates the `kn_hysteresis` window. |
 | `atm_converged` | not applicable | Optional data-quality flag, surfaced as `stale_input`. |
-| `age`, `reservoirs` | s, kg | Optional, consumed only by the snapshot self-consistency screen and the unfractionated split. |
+| `age`, `reservoirs` | s; dict of kg | Both optional. `reservoirs` maps element symbols to masses in kg (`>= 0`), for example `{'H': 1e20}`. It is used by the species split without the closure and by `diagnostics['tang_timescale']`. With `age`, it is used by `diagnostics['self_consistency']`. |
 | `dt` | s | Optional, carried for the caller's supply cap, never used by the dispatcher itself. |
 | `T_surf` | K | Optional surface temperature, where the energy limit starts to count the heat of the gas. `None` takes the lowest level of the profile. Pass it when the profile does not start at the surface temperature, for example with an isothermal column. |
 

@@ -20,13 +20,15 @@ ZEPHYRUS is available on [PyPI](https://pypi.org/project/fwl-zephyrus/). Install
 pip install fwl-zephyrus
 ```
 
-ZEPHYRUS uses [`fwl-mors`](https://pypi.org/project/fwl-mors/) to compute the XUV stellar flux incident on the planet, which is the main driver of energy-limited escape. Once installed, download the required stellar evolution data:
+ZEPHYRUS takes the stellar fluxes at the planet's orbit, in W m$^{-2}$, as inputs. `zephyrus.dispatch`, `EL_escape` and `impact_loss` therefore need no data files.
+
+The installation also installs [`fwl-mors`](https://pypi.org/project/fwl-mors/). The tutorials use it to get the luminosity of a star over time. To run them, download the stellar evolution tracks:
 
 ```sh
 mors download all
 ```
 
-That's it. Jump to [first run](../Tutorials/first_run.md) to run your first escape computation.
+To store the tracks in your own folder, first set `FWL_DATA` as described in [Changing the data directory](#changing-the-data-directory). Then continue with the [first run](../Tutorials/first_run.md) or [dispatching a regime](../Tutorials/dispatch.md) tutorial.
 
 ---
 
@@ -53,17 +55,18 @@ Use this route if you want to modify the source code or contribute to ZEPHYRUS.
 ### 2. Clone the repository
 
 ```sh
-git clone git@github.com:FormingWorlds/ZEPHYRUS.git
+git clone https://github.com/FormingWorlds/ZEPHYRUS.git
 cd ZEPHYRUS
 ```
 
 ### 3. Install in editable mode
 
 ```sh
-pip install -e .
+pip install -e ".[develop,docs]"
+pre-commit install -f
 ```
 
-This installs ZEPHYRUS and all its dependencies (see [`pyproject.toml`](https://github.com/FormingWorlds/ZEPHYRUS/blob/main/pyproject.toml)) while keeping the source directory live: any edits you make are immediately reflected without reinstalling.
+This installs ZEPHYRUS in editable mode, so your edits take effect without a new installation. The `develop` extra adds the test tools and the `docs` extra adds the documentation tools (see [`pyproject.toml`](https://github.com/FormingWorlds/ZEPHYRUS/blob/main/pyproject.toml)). The second command installs a git hook that runs `ruff` before each commit. Next, see [Run tests](run_tests.md) and [Documentation development](documentation.md).
 
 ---
 
@@ -75,7 +78,7 @@ ZEPHYRUS relies on `fwl-mors` for the stellar XUV history, which in turn require
 mors download all
 ```
 
-This fetches both the [Spada](https://zenodo.org/records/15729101) and [Baraffe](https://zenodo.org/records/15729114) track sets from two Zenodo records, with an automatic fallback to [OSF](https://osf.io/9u3fb/) if Zenodo is unavailable. If you only need one set, you can download them individually:
+This fetches both the [Spada](https://zenodo.org/records/15729101) and [Baraffe](https://zenodo.org/records/15729114) track sets from two Zenodo records, with DataverseNL as the fallback if Zenodo does not serve a file. If you only need one set, you can download them individually:
 
 ```sh
 mors download spada
@@ -92,17 +95,17 @@ mors env
 
 ### Changing the data directory
 
-Set the `FWL_DATA` environment variable to redirect MORS to a different location:
+Set the `FWL_DATA` environment variable before you run `mors download`, so that MORS writes and reads the tracks in that folder:
 
 ```sh
 export FWL_DATA=/path/to/your/data
 ```
 
-To make this permanent, add that line to your shell configuration file (`~/.bashrc`, `~/.zshrc`, etc.) and reload it:
+If you downloaded the tracks before you set it, run `mors download all` again. To make the setting permanent, add the line to your shell configuration file (`~/.zshrc` for zsh, `~/.bashrc` for bash) and reload it:
 
 ```sh
-echo 'export FWL_DATA=/path/to/your/data' >> ~/.bashrc
-source ~/.bashrc
+echo 'export FWL_DATA=/path/to/your/data' >> ~/.bashrc   # or ~/.zshrc
+source ~/.bashrc                                         # or ~/.zshrc
 ```
 
 ---
@@ -126,4 +129,10 @@ mdot = EL_escape(
 print(f"Earth-like EL mass-loss rate: {mdot:.3e} kg/s")
 ```
 
-You should see a mass-loss rate printed without errors. If you run into any issues, feel free to [contact the developers](../Community/contact.md) or open an issue on [GitHub](https://github.com/FormingWorlds/ZEPHYRUS/issues).
+This prints:
+
+```text
+Earth-like EL mass-loss rate: 1.423e+03 kg/s
+```
+
+This check runs `EL_escape` only and does not read the stellar tracks. If you downloaded them, `mors env` prints the data folder that MORS uses. If you run into any issues, feel free to [contact the developers](../Community/contact.md) or open an issue on [GitHub](https://github.com/FormingWorlds/ZEPHYRUS/issues).

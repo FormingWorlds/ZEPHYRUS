@@ -10,4 +10,9 @@
         - self_consistency_screen
         - potential_screens
         - rate_floor_screen
+        - MURRAY_CLAY_EXPONENTS
+        - DAYSIDE_FACTORS
+        - CALDIROLI_THRESHOLD_LOG_PHI
+        - SALZ_SCREEN_LOG_PHI
+        - RATE_FLOOR_KG_S
       show_source: true
