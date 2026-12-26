@@ -63,10 +63,9 @@ def test_el_escape_scaling2_matches_erkaev2007_closed_form():
     assert abs(val - wrong_scaling3) > 0.01 * expected
     # Sign guard: an energy-limited rate is always non-negative.
     assert val > 0
-    # Scale guard: the rate is order 1e6-1e7 kg s-1. A gross unit slip, such
-    # as feeding radii in cm instead of m, lands near 6.5e12 and trips this
-    # band; a dropped pi or epsilon factor stays within the band and is caught
-    # by the rel=1e-9 pin above, not here.
+    # Scale guard: the rate is order 1e6-1e7 kg s-1, and radii in cm instead
+    # of m land near 6.5e12. The rel=1e-9 pin above catches a dropped pi or
+    # epsilon factor, which stays within the band.
     assert 1e6 < val < 1e8
 
 

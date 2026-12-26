@@ -43,10 +43,9 @@ from zephyrus.constants import G, erg2joule, ergcm2stoWm2, kb_cgs
 # A local balance misses the temperature structure through the sonic
 # region, and rates computed with this wind temperature inherit that.
 
-# Upper edge of the thermostat bracket, a validity ceiling: the balance can
-# have a root near 1e5 K above it, but there the gas is fully ionized and
-# the neutral and singly ionized coolants it is built from are gone. The lower
-# edge is the equilibrium temperature.
+# Upper edge of the thermostat bracket (the lower one is T_eq), a validity
+# ceiling: near 1e5 K the balance can have another root, but the gas there is
+# fully ionized and the neutral and singly ionized coolants are gone.
 T_BRACKET_HIGH = 5.0e4  # K
 
 _ION_OF = {'C': 'C+', 'N': 'N+', 'O': 'O+'}
