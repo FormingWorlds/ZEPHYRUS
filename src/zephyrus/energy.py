@@ -90,7 +90,7 @@ def starlight_radius(M_p: float, R_p: float, heat: float, r_max: float, r_hill: 
     r_max : float
         Upper bound of the disc [m], at most ``r_hill``.
     r_hill : float
-        Hill radius [m], as in :func:`lift`.
+        Hill radius [m]; ``math.inf`` leaves the tide out, as in :func:`lift`.
     """
     if heat <= 0.0 or r_max <= R_p:
         return R_p
@@ -115,7 +115,8 @@ def outflow_limit(
     """Largest mass-loss rate that star and interior can pay for.
 
     First law for 1 kg of gas in a steady stream, from rest at the surface to the
-    sound speed at the Hill radius (Erkaev et al. 2007, Eq. 14, p. 331)::
+    sound speed at the Hill radius (Erkaev et al. 2007, Eq. 14, p. 331), or at infinity
+    without the tide of the star::
 
         need = lift(r_hill) + c_s^2 / 2 - gas_heat
         rate <= (pi R_disc^2 F_bol + 4 pi R_p^2 F_int) / need
@@ -132,9 +133,11 @@ def outflow_limit(
     M_p, R_p : float
         Planet mass [kg] and surface radius [m].
     r_hill : float
-        Hill radius [m].
+        Hill radius [m] at the separation of planet and star that ``F_bol`` belongs to.
+        It has no effect without the tide.
     r_photo : float
-        Photospheric radius [m]. The disc of the starlight stays inside it.
+        Photospheric radius [m]. The disc of the starlight stays inside it, and inside
+        the Hill radius with the tide.
     F_bol, F_int : float
         Stellar flux at the planet and interior heat flux at the surface [W m^-2],
         both at or above 0.
@@ -145,7 +148,8 @@ def outflow_limit(
     T_out, c_s : float
         Temperature [K] and isothermal sound speed [m s^-1] of the outflow.
     tidal : bool
-        Whether the star lowers the barrier. Without it the gas climbs to infinity.
+        Whether the star lowers the barrier. Without it the gas climbs to infinity, and
+        equal light gives an equal limit at each distance.
 
     Returns
     -------
@@ -168,13 +172,12 @@ def outflow_limit(
             bound = 'positive and finite' if name in positive else 'finite and >= 0'
             raise ValueError(f'{name} must be {bound}, got {value!r}')
     M_p, R_p, r_hill, r_photo, T_surf, T_out, c_s = map(float, positive.values())
+    r_hill = r_hill if tidal else math.inf
     heat = gas_heat(profile, T_surf, T_out)
     climb = lift(M_p, R_p, max(r_hill, R_p), r_hill) if tidal else G * M_p / R_p
     kinetic = 0.5 * c_s**2
     need = climb + kinetic - heat
-    r_disc = starlight_radius(
-        M_p, R_p, heat, min(r_photo, r_hill), r_hill if tidal else math.inf
-    )
+    r_disc = starlight_radius(M_p, R_p, heat, min(r_photo, r_hill), r_hill)
     L_star = math.pi * r_disc**2 * F_bol
     L_int = 4.0 * math.pi * R_p**2 * F_int
     return dict(
