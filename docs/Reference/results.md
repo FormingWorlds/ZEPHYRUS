@@ -127,7 +127,7 @@ Twenty groups on a typical call. Nothing in the dispatch control flow reads any 
 
 ### The energy group on an eccentric orbit
 
-For `boiloff`, `rate_limit_kg_s` is the [mean in time](../Explanations/regimes/energy_limit.md#an-eccentric-orbit) of the smaller of the limit and the gas flow. If the limit is above the gas flow on the whole orbit, the entry is the limit at apoapsis, the smallest one of the orbit. It is infinite if the heat of the gas pays for everything also there. `rate_interior_kg_s` follows the same rule with the power of the interior alone.
+For `boiloff`, `rate_limit_kg_s` is the [mean in time](../Explanations/regimes/energy_limit.md#an-eccentric-orbit) of the smaller of the limit and the gas flow, the rate without the energy limit. Past the boil-off threshold this rate includes the cap `mdot_luminosity`. If the limit is above the gas flow on the whole orbit, the entry is the limit at apoapsis, the smallest one of the orbit. It is infinite if the heat of the gas pays for everything also there. `rate_interior_kg_s` follows the same rule with the power of the interior alone.
 
 For `nozzle`, both rates are a mean over 64 phases with their time weights, and each phase counts as follows:
 
@@ -137,9 +137,9 @@ For `nozzle`, both rates are a mean over 64 phases with their time weights, and 
 | The heat of the gas pays for everything | the rate that the gas alone sets |
 | The transfer through L1 does not apply | 0 |
 
-If the transfer applies on some phase but none of these phases needs power, both rates are infinite. If it applies nowhere, both rates are the mean over all phases. A phase whose need is just above 0 has a very large limit, and the mean is then far above the rate.
+If the transfer applies on some phase but none of these phases needs power, both rates are infinite. If it applies on no phase, both rates are the mean in time of the limits over all 64 phases. A phase whose need is just above 0 has a very large limit, and the mean of the limits is then far above the L1 rate.
 
-The other entries are means over all phases, also over those without a transfer.
+The other entries of `boiloff` and `nozzle` are means over the whole orbit, for `nozzle` also over phases without a transfer.
 
 ## Two conventions worth adopting
 
