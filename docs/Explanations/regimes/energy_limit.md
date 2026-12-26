@@ -2,7 +2,7 @@
 
 How fast can a planet lose its gas before star and interior run out of power to lift it?
 
-Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. The dispatcher therefore returns the smaller of 2 rates: the one that the gas sets, and the largest one that star and interior can pay for. The flag `energy_limited` marks a result at the limit.
+Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at each point of the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result where the limit lowers the rate, on the whole orbit or on a part of it.
 
 **The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.76 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.5 years. Star and interior pay for 6.1 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 60 years.
 
@@ -41,11 +41,11 @@ $$
 
 $\Phi$ is the potential of planet and star on the line between them. In an envelope that convects, this radius is the top of the convective part. Tang et al. (2025)[^cite-tang2025] take the same disc in their Eq. (13). The disc ends at the photosphere (`P_photo`, 20 mbar by default) or at the Hill radius if one of them is lower. It is never smaller than the planet. `zephyrus.energy.starlight_radius` holds this choice.
 
-**Without the tide there is no Hill radius.** With `tidal = False`, $\Phi$ is the potential of the planet alone and only the photosphere bounds the disc. The limit then depends on the light, but not on the distance to the star.
+**Without the tide there is no Hill radius.** With `tidal = False`, $\Phi$ is the potential of the planet alone and only the photosphere bounds the disc. The same light then gives the same limit at each distance from the star. The rate of the transfer through L1 without the limit still depends on the distance.
 
 ## A worked example
 
-The first loss step of the planet of 0.76 Earth masses and 0.93 Earth radii above, with a surface at 3149 K and an outflow at 635 K:
+These are the numbers at the start of the loss for the young planet of the opening. It has 0.76 Earth masses and 0.93 Earth radii, a surface at 3149 K and an outflow at 635 K:
 
 | Term | Value |
 |---|---|
@@ -60,32 +60,29 @@ The first loss step of the planet of 0.76 Earth masses and 0.93 Earth radii abov
 
 ## An eccentric orbit
 
-Near periapsis, the point of the orbit closest to the star, the light is stronger and the climb is shorter. So the limit changes along the orbit. The dispatcher calculates it at 64 [orbital phases](roche.md#the-orbit-average), each with the starlight and the Hill radius at its distance from the star. The rate is the mean over the orbit in time:
+Near periapsis, the point of the orbit closest to the star, the light is stronger and the climb is shorter. So the limit changes along the orbit, and the rate is a mean over the orbit in time:
 
 $$
-\langle \dot{M} \rangle \;=\; \frac{\sum_k w_k \, \min\!\left[ \dot{M}_\mathrm{gas},\, \dot{M}_\mathrm{max}(d_k) \right]}{\sum_k w_k}, \qquad w_k = 1 - e \cos E_k, \quad d_k = a\, w_k
+\langle \dot{M} \rangle \;=\; \frac{1}{2\pi} \int_0^{2\pi} \min\!\left[ \dot{M}_\mathrm{gas},\, \dot{M}_\mathrm{max}(d) \right] (1 - e \cos E)\, \mathrm{d}E, \qquad d = a\,(1 - e \cos E)
 \tag{4}
 $$
 
-- $e$ is the eccentricity, $a$ the semi-major axis (m) and $E_k$ the eccentric anomaly of phase $k$. The weight $w_k$ gives more time to the phases far from the star, where the planet moves slowly.
-- $\dot{M}_\mathrm{gas}$ is the rate that the gas alone sets. Boil-off has 1 value for the whole orbit, because it takes 1 temperature. The transfer through L1 has its own value at each phase.
-- The starlight at the distance $d$ is $F_\mathrm{bol} \sqrt{1 - e^2}\, (a/d)^2$, where `F_bol` is the mean over the orbit.
+- $e$ is the eccentricity, $a$ the semi-major axis (m), $E$ the eccentric anomaly and $d$ the distance to the star. The factor $1 - e \cos E$ gives more time to the points far from the star, where the planet moves slowly.
+- The starlight at the distance $d$ is $F_\mathrm{bol} \sqrt{1 - e^2}\, (a/d)^2$, where $F_\mathrm{bol}$ is the mean over the orbit. The Hill radius grows in proportion to $d$.
+- $\dot{M}_\mathrm{gas}$ is the rate that the gas alone sets. Boil-off has 1 value for the whole orbit, because it takes 1 temperature. The transfer through L1 has its own value at each point, and 0 where it does not apply.
+- Where the heat of the gas pays for everything ($q \le 0$), there is no $\dot{M}_\mathrm{max}$, and the gas leaves with $\dot{M}_\mathrm{gas}$.
 
-**Power left over at one phase does not help another one.** The model stores no energy from periapsis for the rest of the orbit. So the smaller rate is taken at each phase, before the mean.
+**Power left over at one point does not help another one.** The model stores no energy from periapsis for the rest of the orbit. So the smaller rate is taken at each point, before the mean.
 
-**Example.** A planet of 0.8 Earth masses has its Hill radius at 5 planet radii and a surface at 1500 K. On a circular orbit it loses 5.3 × 10$^{11}$ kg s$^{-1}$. At $e = 0.6$ and the same mean light it loses 1.4 × 10$^{12}$ kg s$^{-1}$. A single limit, from the mean light and the short climb of periapsis, would give 3 times as much.
+**How the mean is calculated.** The limit of boil-off only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow is whole up to 1 point of the orbit, and the limit holds beyond it. The dispatcher finds this point and integrates the limit over the rest. If $q$ is almost 0 at periapsis, the limit has a narrow peak there, and the integral follows it. The transfer through L1 takes a sum over [64 orbital phases](roche.md#the-orbit-average).
+
+**Example.** A planet of 0.8 Earth masses has a Hill radius of 5 planet radii at the semi-major axis, and a surface at 1500 K. On a circular orbit it loses 5.3 × 10$^{11}$ kg s$^{-1}$. At $e = 0.6$ and the same mean light it loses 1.4 × 10$^{12}$ kg s$^{-1}$. A single limit, from the mean light and the short climb of periapsis, would give 3 times this last value.
 
 ### The budget of an orbit
 
-`diagnostics['energy']` holds the mean of each entry over the orbit in time, for `boiloff` and for `nozzle`, the transfer through L1. The mean limit answers 1 question: how much gas can the planet lose per second, as a mean over the orbit? So each phase counts with the rate that it can have:
+`diagnostics['energy']` holds the budget of both rates, `boiloff` and `nozzle` (the transfer through L1), for the whole orbit. Its limit `rate_limit_kg_s` answers 1 question: how much gas can the planet lose per second, as a mean over the orbit?
 
-| Phase | Counts with |
-|---|---|
-| The gas needs power, $q > 0$ | its limit, Eq. (2) |
-| The heat of the gas pays for everything, $q \le 0$ | the rate that the gas alone sets |
-| The transfer through L1 does not apply | 0 |
-
-The rate that the interior alone can pay for follows the same table. A rate that is limited along the whole orbit equals the mean limit. If the limit acts on a part of the orbit only, the rate lies below it. The mean limit is infinite only if no phase that loses gas needs power. If the transfer through L1 applies nowhere, its mean covers the whole orbit.
+For boil-off this is Eq. (4) if the limit lowers the rate anywhere on the orbit, and the rate then equals the limit. If it lowers the rate nowhere, the entry is the limit at apoapsis, the smallest one of the orbit. It shows how far the gas flow is from the limit. The [results reference](../../Reference/results.md#the-energy-group-on-an-eccentric-orbit) says how each phase of the transfer through L1 counts.
 
 ## What the limit gets wrong
 
@@ -93,7 +90,9 @@ The limit is an estimate and no strict bound: it can be too high or too low.
 
 It does not cover the XUV wind. That wind has its own source of energy, the XUV flux, and its own [energy-limited rate](wind.md), so it can win with a rate above this limit.
 
-4 simplifications make it too high:
+### Where it is too high
+
+4 simplifications make the limit too high:
 
 - **Slow losers lose their gas too fast.** Eq. (2) adds the power of star and interior. But starlight does not reach the deepest layers of a thick envelope, so only the interior can lift the gas there. Tang et al. (2024) take the smaller of 2 separate limits. The limit can be more than 10$^4$ times the rate that the interior alone can pay for: in the [tutorial](../../Tutorials/dispatch.md) these are 2.0 × 10$^{12}$ and 3.2 × 10$^{7}$ kg s$^{-1}$.
 - **All of the power goes into the loss.** In reality a part of it radiates to space.
@@ -102,17 +101,25 @@ It does not cover the XUV wind. That wind has its own source of energy, the XUV 
 
 `diagnostics['energy']` shows which planets this affects. It holds the rate that the interior alone can pay for, `rate_interior_kg_s`, beside the limit `rate_limit_kg_s`. A dispatched rate far above `rate_interior_kg_s` rests on the starlight, and the gas can then last much longer than this rate says.
 
+### Where it is too low
+
 Heat that the calculation does not know makes the limit too low:
 
 - **The surface temperature is optional.** Without `T_surf` the gas starts at the temperature of the lowest level. If the surface is hotter, its extra heat is missing.
 - **The heat capacity is optional.** `Profile.cp` gives $c_p$ at each level. Without it the gas counts as diatomic, $c_p = \tfrac{7}{2} k_\mathrm{B} / \mu$, with the Boltzmann constant $k_\mathrm{B}$ and the mean particle mass $\mu$ of the lowest level. Hot molecules also vibrate and hold more heat than this.
 - **Heat of condensation is not counted.** Neither is the heat of chemical reactions, such as hydrogen atoms that form H$_2$.
 
+### Close to the Roche lobe
+
 **The transfer through L1 uses 2 estimates of the lift.** Its [closed form](roche.md#the-transfer-through-l1) takes the mean potential over a surface that encloses a given volume, and the climb ends at L1. There is no climb left when the launch level fills the lobe. The limit takes the potential on the line to the star, from the surface to the Hill radius. The 2 disagree close to the lobe. For example, a planet of 3 Earth masses with a radius of 0.74 Hill radii fills its lobe, so the closed form has no climb, but the limit still asks for 6.9 MJ kg$^{-1}$ of lift.
 
-**An eccentric orbit counts as a chain of steady flows.** The gas needs the time $R_\mathrm{Hill} / c_\mathrm{s}$ to cross the Hill radius. For 5 Earth masses at 0.05 au from the Sun and hydrogen at 800 K this is a fifth of the orbital period. Near the periapsis of a strongly eccentric orbit the light changes faster than that. The real flow can then lag behind the light, and Eq. (4) does not follow this. The temperature of the outflow is also 1 value for the whole orbit. The 64 phases themselves cost about 1% where the limit acts on a part of the orbit only, and far less elsewhere.
+### On an eccentric orbit
 
-**A temperature inversion is a known limitation.** If the gas cools, warms and cools again on its way up, each temperature counts only at the level where the gas first reaches it. The limit then leaves out the heat that the warm layer takes up and gives off again, and the disc of the starlight does not follow it.
+**The orbit counts as a chain of steady flows.** The gas needs the time $R_\mathrm{Hill} / c_\mathrm{s}$ to cross the Hill radius. For 5 Earth masses at 0.05 au from the Sun and molecular hydrogen (H$_2$) at 800 K this is a fifth of the orbital period. Near the periapsis of a strongly eccentric orbit the light changes faster than that. The real flow can then lag behind the light, and Eq. (4) does not follow this. The temperature of the outflow is also 1 value for the whole orbit.
+
+### With a temperature inversion
+
+If the gas cools, warms and cools again on its way up, each temperature counts only at the level where the gas first reaches it. The limit then leaves out the heat that the warm layer takes up and gives off again, and the disc of the starlight does not follow it.
 
 ## Settings
 

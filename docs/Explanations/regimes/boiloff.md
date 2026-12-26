@@ -1,6 +1,6 @@
 # Boil-off
 
-A freshly formed or strongly heated planet can hold an atmosphere so distended that its outer layers approach the sonic point of a thermal wind. The gas then flows out on the planet's own thermal energy, with the stellar continuum keeping it near isothermal, before XUV heating matters. The energy that drives this outflow is the star's total (bolometric) irradiation and the planet's own heat, not its XUV flux, so these pages call it the bolometric wind, and its rate the bolometric candidate. This page defines the criterion that recognises such a state, the rate of the bolometric wind, its two caps, and what happens to the same rate once the criterion no longer holds. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
+A freshly formed or strongly heated planet can hold an atmosphere so distended that its outer layers approach the sonic point of a thermal wind. The gas then flows out on the planet's own thermal energy, with the stellar continuum keeping it near isothermal, before XUV heating matters. The energy that drives this outflow is the star's total (bolometric) irradiation and the planet's own heat, not its XUV flux, so these pages call it the bolometric wind, and its rate the bolometric candidate. This page defines the criterion that recognises such a state, the rate of the bolometric wind and its two caps, what happens to this rate once the criterion no longer holds, and the [energy limit](energy_limit.md) that can lower it. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
 
 ## The boil-off criterion
 
@@ -54,11 +54,7 @@ $$\dot{M}_\mathrm{E} \;=\; \frac{L_\mathrm{int}}{g_\mathrm{p}\,R_\mathrm{p}\,K},
 
 with the tidal factor $K$ of [Eq. (2) of the overview](../regimes.md#tidal-geometry). The denominator is the barrier the energy-limited rate divides by, measured from the same radius. A planet close to filling its Roche lobe has a shallower barrier, so the same interior heat lifts more gas, and an admitted residual and the XUV rate it competes with measure one barrier between them.
 
-Without the energy limit the rate is the smallest of the caps in force,
-
-$$\dot{M}_\mathrm{bol} \;=\; \begin{cases} \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B}\right), & \Lambda < \Lambda_\mathrm{c} \\ \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B},\ \dot{M}_\mathrm{E}\right), & \Lambda \ge \Lambda_\mathrm{c} \end{cases} \tag{6}$$
-
-The bolometric candidate is this rate or the [energy limit](energy_limit.md), whichever is smaller: the gas cannot leave faster than star and interior can lift it. On an [eccentric orbit](energy_limit.md#an-eccentric-orbit) the smaller one is taken at each orbital phase, and the candidate is the mean in time. On a hot, young planet the limit is often the smaller one, by a factor of 10 to 100. `bolometric_limit = False` leaves it out, and the cap $\dot{M}_\mathrm{E}$ past the threshold stays. The candidate is reported in `diagnostics['bolometric']` on every call, and `binding_cap` there names the term that sets it. Whether the residual competes for the rate is the `residual_mode` setting:
+Whether the residual competes for the rate is the `residual_mode` setting:
 
 - `'off'` (default): it is reported and does not compete.
 - `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`.
@@ -75,6 +71,14 @@ Whether a bolometric wind persists after contraction is disputed, and the defaul
 Here the dispute matters only in a narrow range past the threshold, where the closed-form rate of Eq. (3) has not yet shut off ([measured below](#measured-behaviour)). The default follows Tang et al.: it reports the residual and does not dispatch it. The boil-off criterion is then a jump in the dispatched rate wherever the bolometric rate is still the larger one at the threshold, and continuous where the XUV wind has already overtaken it. A run that wants the rate continuous sets `residual_mode = 'luminosity_capped'`, and the two settings differ by the candidate rate that the diagnostics print either way.
 
 The termination timescale of Tang et al. (their Eq. (8)) is computed on the closed-form wind $\min(\dot{M}_\mathrm{P}, \dot{M}_\mathrm{B})$, before the luminosity cap and the energy limit, since that cap and their cooling time are set by the same luminosity. It is reported beside the rate and never used as a criterion, so whichever setting is in force, the reader can see how long the wind would survive under their criterion.
+
+## The energy limit
+
+Without the energy limit the rate is the smallest of the caps in force,
+
+$$\dot{M}_\mathrm{bol} \;=\; \begin{cases} \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B}\right), & \Lambda < \Lambda_\mathrm{c} \\ \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B},\ \dot{M}_\mathrm{E}\right), & \Lambda \ge \Lambda_\mathrm{c} \end{cases} \tag{6}$$
+
+The bolometric candidate is this rate or the [energy limit](energy_limit.md), whichever is smaller: the gas cannot leave faster than star and interior can lift it. On an [eccentric orbit](energy_limit.md#an-eccentric-orbit) the smaller one is taken at each point of the orbit, and the candidate is the mean in time. On a hot, young planet the limit is often the smaller one, by a factor of 10 to 100. `bolometric_limit = False` leaves it out, and the cap $\dot{M}_\mathrm{E}$ past the threshold stays. The candidate is reported in `diagnostics['bolometric']` on every call, and `binding_cap` there names the term that sets it.
 
 ## Competition with the XUV wind
 

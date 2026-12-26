@@ -148,8 +148,8 @@ def test_a_planet_farther_from_its_star_never_has_a_higher_limit(farther, **stat
     near = _budget(**state)
     moved = dict(hill=farther * state['hill'], F_bol=state['F_bol'] / farther**2)
     far = _budget(**state | moved)
-    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
-        assert far[key] <= near[key] * (1.0 + 1e-9)
+    assert far['rate_limit_kg_s'] <= near['rate_limit_kg_s'] * (1.0 + 1e-9)
+    assert far['rate_interior_kg_s'] <= near['rate_interior_kg_s'] * (1.0 + 1e-9)
 
 
 PHASE = st.tuples(
