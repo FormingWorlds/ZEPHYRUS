@@ -58,10 +58,10 @@ $$\dot{M}_\mathrm{E} \;=\; \frac{L_\mathrm{int}}{g_\mathrm{p}\,R_\mathrm{p}\,K},
 
 with the tidal factor $K$ of [Eq. (2) of the overview](../regimes.md#tidal-geometry). The denominator is the barrier the energy-limited rate divides by, measured from the same radius. A planet close to filling its Roche lobe has a shallower barrier, so the same interior heat lifts more gas, and an admitted residual and the XUV rate it competes with measure one barrier between them.
 
-Whether the residual competes for the rate is the `residual_mode` setting:
+The candidate is reported in `diagnostics['bolometric']` on every call, and `binding_cap` there names the term that sets it. Whether the residual competes for the rate is the `residual_mode` setting:
 
 - `'off'` (default): it is reported and does not compete.
-- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`. Where $\dot{M}_\mathrm{E}$ sets its rate the result also carries `luminosity_capped`, and where the energy limit does, `energy_limited`.
+- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`. Where $\dot{M}_\mathrm{E}$ sets its rate the result also carries `luminosity_capped`, and where the [energy limit](energy_limit.md) does, `energy_limited`.
 
 `residual_mode` in the same diagnostics group gives the setting, and `competes` says whether the candidate took part in the comparison.
 
@@ -80,11 +80,11 @@ With `residual_mode = 'luminosity_capped'` the residual competes up to the cap o
 
 ## The energy limit
 
-Without the energy limit the rate is the smallest of the caps in force,
+The gas alone sets the smallest of the caps in force,
 
 $$\dot{M}_\mathrm{bol} \;=\; \begin{cases} \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B}\right), & \Lambda < \Lambda_\mathrm{c} \\ \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B},\ \dot{M}_\mathrm{E}\right), & \Lambda \ge \Lambda_\mathrm{c} \end{cases} \tag{6}$$
 
-The bolometric candidate is this rate or the [energy limit](energy_limit.md), whichever is smaller: the gas cannot leave faster than star and interior can lift it. On an [eccentric orbit](energy_limit.md#an-eccentric-orbit) the smaller one is taken at each point of the orbit, and the candidate is the mean in time. On a hot, young planet the limit is often the smaller one, by a factor of 10 to 100. `bolometric_limit = False` leaves it out, and the cap $\dot{M}_\mathrm{E}$ past the threshold stays. The candidate is reported in `diagnostics['bolometric']` on every call, and `binding_cap` there names the term that sets it.
+The bolometric candidate is this rate or the [energy limit](energy_limit.md), whichever is smaller: the gas cannot leave faster than star and interior can lift it. On an [eccentric orbit](energy_limit.md#an-eccentric-orbit) the smaller one is taken at each point of the orbit, and the candidate is the mean in time. On a hot, young planet the limit is often the smaller one, by a factor of 10 to 100. `bolometric_limit = False` leaves it out, and the cap $\dot{M}_\mathrm{E}$ past the threshold stays.
 
 ## Competition with the XUV wind
 

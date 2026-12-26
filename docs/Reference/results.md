@@ -95,8 +95,8 @@ The five `base_` flags describe the XUV wind base. They reach `flags` when the X
 | `orbit_undersampled` | `True` | The eccentricity is above 0.9966. The 64 phases of the [orbit average](../Explanations/regimes/roche.md#the-orbit-average) then miss over 1% of the mean starlight and can miss a transfer through L1 near periapsis. The boil-off rate is an integral and does not use these phases. The flag describes the orbit, whichever candidate won. | Reporting only |
 | `near_roche` | `True` | The Hill radius is less than 1.5 flow radii, that is, the flow reaches beyond two thirds of the Hill radius, which can already be past the Roche lobe at about 0.70 Hill radii. The tidal factor is steep there. Read `diagnostics['roche']['tidal_inflation']` for how much of the rate it is setting. Not raised on a state already labelled `roche_overflow`, since the warning is about the tidal inflation of a bound rate. | Reporting only |
 | `energy_limited` | `True` | Star and interior cannot pay for the rate that the gas alone would set, so the [energy limit](../Explanations/regimes/energy_limit.md) lowers the dispatched boil-off, residual, or L1 transfer rate. On an eccentric orbit it does so on at least a part of the orbit. Never raised with `bolometric_limit = False`. Compare the rate with `rate_interior_kg_s` in `diagnostics['energy']`: far above it, the rate rests on the starlight and can be much too high. | The rate reflects it |
-| `luminosity_capped` | `True` | The interior luminosity is the term setting the dispatched bolometric rate. The cap applies only once the boil-off criterion no longer holds. Raised only when an admitted residual wins, since only then is the capped rate dispatched, and never with `energy_limited`, also where the energy limit acts on a part of the orbit only. `diagnostics['bolometric']['binding_cap']` names the binding term on every call. | Reporting only |
-| `k_tide_undefined` | `True` | Tides are on and the Hill radius at periapsis is at or below the planetary radius. The lift in the energy limit is zero at each point of the orbit where this holds. The energy-limited rate and interior-luminosity cap use a divisor of 1. The Roche screen labels the state `roche_overflow`. | Reporting only |
+| `luminosity_capped` | `True` | The interior luminosity is the term setting the dispatched bolometric rate. The cap applies only once the boil-off criterion no longer holds. Raised only when an admitted residual wins, since only then is the capped rate dispatched. It never comes together with `energy_limited`, also where the energy limit acts on only a part of the orbit. `diagnostics['bolometric']['binding_cap']` names the binding term on every call. | Reporting only |
+| `k_tide_undefined` | `True` | Tides are on and the Hill radius at periapsis is at or below the planetary radius. The lift in the energy limit is zero at each point of the orbit where the Hill radius is at or below the planetary radius. The energy-limited rate and interior-luminosity cap use a divisor of 1. The Roche screen labels the state `roche_overflow`. | Reporting only |
 | `split_from_base_composition` | `True` | The per-species split used the atomised wind-base composition because the reservoir masses were absent or all zero. | The split reflects it |
 | `rock_former_bij` | list | Rock-forming species (Na, Mg, Si, Fe) are present in the closure. Their scaled coefficients use estimated diameters (class `scaled*`) unless the pair needs a substitute. | Reporting only |
 | `substituted_bij` | list | Elements with no kinetic diameter (Al, P, Cl, K, Ca, Ti, V) are present with other elements. The library chooses substitutes by mass. If both partners map to the same species, the second takes the next closest match. Their own masses still enter the closure. | Reporting only |
@@ -135,7 +135,7 @@ Twenty groups on a typical call. Nothing in the dispatch control flow reads any 
 
 ### The energy group on an eccentric orbit
 
-For `boiloff`, `rate_limit_kg_s` is the [mean in time](../Explanations/regimes/energy_limit.md#an-eccentric-orbit) of the smaller of the limit and the gas flow. If the limit is above the gas flow on the whole orbit, the entry is the limit at apoapsis, the smallest one of the orbit. It is infinite if the heat of the gas pays for everything also there. `rate_interior_kg_s` follows the same rule with the power of the interior alone.
+For `boiloff`, `rate_limit_kg_s` is the [mean in time](../Explanations/regimes/energy_limit.md#an-eccentric-orbit) of the smaller of the limit and the gas flow, the rate without the energy limit. Past the boil-off threshold this rate includes the cap `mdot_luminosity`. If the limit is above the gas flow on the whole orbit, the entry is the limit at apoapsis, the smallest one of the orbit. It is infinite if the heat of the gas pays for everything also there. `rate_interior_kg_s` follows the same rule with the power of the interior alone.
 
 For `nozzle`, both rates are a mean over 64 phases with their time weights, and each phase counts as follows:
 
@@ -145,9 +145,9 @@ For `nozzle`, both rates are a mean over 64 phases with their time weights, and 
 | The heat of the gas pays for everything | the rate that the gas alone sets |
 | The transfer through L1 does not apply | 0 |
 
-If the transfer applies on some phase but none of these phases needs power, both rates are infinite. If it applies nowhere, both rates are the mean over all phases. A phase whose need is just above 0 has a very large limit, and the mean is then far above the rate.
+If the transfer applies on some phase but none of these phases needs power, both rates are infinite. If it applies on no phase, both rates are the mean in time of the limits over all 64 phases. A phase whose need is just above 0 has a very large limit, and the mean of the limits is then far above the L1 rate.
 
-The other entries are means over all phases, also over those without a transfer.
+The other entries of `boiloff` and `nozzle` are means over the whole orbit, for `nozzle` also over phases without a transfer.
 
 ## Two conventions worth adopting
 

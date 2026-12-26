@@ -2,7 +2,7 @@
 
 How fast can a planet lose its gas before star and interior run out of power to lift it?
 
-Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at each point of the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result where the limit lowers the rate, on the whole orbit or on a part of it.
+Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the gas keeps its temperature while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at points along the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result where the limit lowers the rate, on the whole orbit or on a part of it.
 
 **The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.76 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.5 years. Star and interior pay for 6.1 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 60 years.
 
@@ -41,7 +41,7 @@ $$
 
 $\Phi$ is the potential of planet and star on the line between them. In an envelope that convects, this radius is the top of the convective part. Tang et al. (2025)[^cite-tang2025] take the same disc in their Eq. (13). The disc ends at the photosphere (`P_photo`, 20 mbar by default) or at the Hill radius if one of them is lower. It is never smaller than the planet. `zephyrus.energy.starlight_radius` holds this choice.
 
-**Without the tide there is no Hill radius.** With `tidal = False`, $\Phi$ is the potential of the planet alone and only the photosphere bounds the disc. The same light then gives the same limit at each distance from the star. The rate of the transfer through L1 without the limit still depends on the distance.
+**Without the tide there is no Hill radius.** With `tidal = False`, $\Phi$ is the potential of the planet alone and only the photosphere bounds the disc. The same light then gives boil-off the same limit at each distance from the star. The transfer through L1 still depends on the distance: its rate without the limit always uses the pull of the star, and on an eccentric orbit each phase without a transfer counts as 0 in its limit.
 
 ## A worked example
 
@@ -74,15 +74,19 @@ $$
 
 **Power left over at one point does not help another one.** The model stores no energy from periapsis for the rest of the orbit. So the smaller rate is taken at each point, before the mean.
 
-**How the mean is calculated.** The limit of boil-off only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow is whole up to 1 point of the orbit, and the limit holds beyond it. The dispatcher finds this point and integrates the limit over the rest. If $q$ is almost 0 at periapsis, the limit has a narrow peak there, and the integral follows it. The transfer through L1 takes a sum over [64 orbital phases](roche.md#the-orbit-average).
+**Example.** A planet of 0.8 Earth masses and 1 Earth radius has a Hill radius of 5 planet radii at the semi-major axis, and a surface at 1500 K. The mean starlight is 5 × 10$^4$ W m$^{-2}$, and the interior gives 1000 W m$^{-2}$. On a circular orbit it loses 5.3 × 10$^{11}$ kg s$^{-1}$. At $e = 0.6$ and the same mean light it loses 1.4 × 10$^{12}$ kg s$^{-1}$. A single limit, from the mean light and the short climb of periapsis, would give 3 times this last value.
 
-**Example.** A planet of 0.8 Earth masses has a Hill radius of 5 planet radii at the semi-major axis, and a surface at 1500 K. On a circular orbit it loses 5.3 × 10$^{11}$ kg s$^{-1}$. At $e = 0.6$ and the same mean light it loses 1.4 × 10$^{12}$ kg s$^{-1}$. A single limit, from the mean light and the short climb of periapsis, would give 3 times this last value.
+### How the mean is calculated
+
+The limit of boil-off only falls on the way from periapsis to apoapsis, the point farthest from the star. So the gas flow sets the rate from periapsis up to at most 1 point of the orbit, and the limit sets it beyond that point. The dispatcher finds this point, where there is one, and integrates the limit from there to apoapsis. If $q$ is almost 0 at periapsis, the limit has a narrow peak there. The steps of the integral start very short at this end and grow outwards, so they follow the peak.
+
+The transfer through L1 does not use this integral. It takes the smaller rate at each of [64 orbital phases](roche.md#the-orbit-average) and then their mean in time.
 
 ### The budget of an orbit
 
-`diagnostics['energy']` holds the budget of both rates, `boiloff` and `nozzle` (the transfer through L1), for the whole orbit. Its limit `rate_limit_kg_s` answers 1 question: how much gas can the planet lose per second, as a mean over the orbit?
+`diagnostics['energy']` holds the budget of both rates, `boiloff` and `nozzle` (the transfer through L1), for the whole orbit. Each has a limit, `rate_limit_kg_s`.
 
-For boil-off this is Eq. (4) if the limit lowers the rate anywhere on the orbit, and the rate then equals the limit. If it lowers the rate nowhere, the entry is the limit at apoapsis, the smallest one of the orbit. It shows how far the gas flow is from the limit. The [results reference](../../Reference/results.md#the-energy-group-on-an-eccentric-orbit) says how each phase of the transfer through L1 counts.
+For boil-off this is Eq. (4) if the limit lowers the rate anywhere on the orbit, and the rate of boil-off then equals it. If it lowers the rate nowhere, the entry is the limit at apoapsis, the smallest one of the orbit. It shows how far the gas flow is below the limit where the limit is smallest. The [results reference](../../Reference/results.md#the-energy-group-on-an-eccentric-orbit) says how each phase of the transfer through L1 counts.
 
 ## What the limit gets wrong
 
