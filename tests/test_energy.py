@@ -751,7 +751,7 @@ def test_eccentric_boiloff_follows_a_direct_sum_over_time(validation_plot):
             sums.append(orbit.mean())
             olds.append(loss(inp))
         assert olds[0] == pytest.approx(rates[0], rel=1e-9) and olds[-1] > 3.0 * rates[-1]
-        assert whole == (T_base == 1500.0)
+        assert whole == (T_base < 2000.0)  # the cool planet is held on the whole orbit
         lines.append((rates, sums, olds, orbit))
 
     def figure():
