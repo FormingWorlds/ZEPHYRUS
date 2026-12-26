@@ -164,7 +164,7 @@ LEVEL = st.tuples(st.integers(100, 8000), st.integers(100, 30000))  # T [K] and 
     levels=st.lists(LEVEL, min_size=3, max_size=8),
     T_surf=st.integers(100, 8000),
     T_out=st.integers(100, 8000),
-    dtype=st.sampled_from([np.int16, np.float32, np.float64]),
+    dtype=st.sampled_from([np.int16, np.uint16, np.float32, np.float64]),
 )
 def test_the_heat_has_the_sign_of_the_cooling(levels, T_surf, T_out, dtype):
     """Each temperature between surface and outflow counts once, also past inversions.
