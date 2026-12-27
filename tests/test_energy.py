@@ -451,6 +451,19 @@ def _phases(inp):
     return w, [_at_distance(inp, inp.a * x) for x in w]
 
 
+# Semi-major axis [m] where the Hill radius of the default planet is 5 planet radii.
+TIDE = 5.0 * Re * (3.0 * 0.5 * Ms / (0.8 * Me)) ** (1.0 / 3.0)
+# Eccentric boil-off: the limit holds on the whole orbit, or not near periapsis, where the light
+# is strong or the heat of the gas pays for the lift.
+HELD_ORBIT = dict(a=TIDE, e=0.6, T_base=1500.0)
+STRONG_LIGHT = dict(a=0.025 * au2m, e=0.45, T_base=1500.0, F_bol=1e6)
+HEAT_PAYS = HELD_ORBIT | dict(T_base=2500.0)
+# The need is only just above 0 at periapsis, so the limit has a narrow peak there.
+NARROW = HELD_ORBIT | dict(T_base=1755.0, kappa_photo=1e-4, F_bol=1e3, F_int=1.0)
+# Without a tide the need is the same at each phase, and only the light sets the limit.
+BARE = dict(T_base=1500.0, F_int=0.0, settings=DispatchSettings(tidal=False))
+
+
 # Hydrogen and steam, adiabatic from 113 bar to 0.2 Pa. The orbit opens L1 only near periapsis.
 STEAM = dict(
     M_p=4.745e24,
@@ -515,14 +528,18 @@ def test_the_larger_gas_flow_leaves_at_each_phase(state, branch, held, l1_part):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('kappa', [2.814221136269793e-4, 2.8142211362697933e-4, 3.162e-4])
-def test_the_first_phase_of_l1_takes_only_its_own_share(kappa):
+@pytest.mark.parametrize(
+    'kappa, shared',
+    [(2.814221136269793e-4, False), (2.8142211362697933e-4, True), (3.162e-4, True)],
+)
+def test_the_first_phase_of_l1_takes_only_its_own_share(kappa, shared):
     """L1 takes over 1 phase or a few of a boil-off whose limit has a narrow peak at periapsis.
 
     Between the first 2 opacities, 1 step of round-off apart, L1 begins to have the larger gas
-    flow at a phase. Reference: the integral of boil-off alone, less boil-off and plus the
-    transfer at the phases of L1 among 64 circular planets. A plain sum over these planets misses
-    the peak and is 3.6 times too low. 16,384 circular planets give 2.694e12 kg/s for the third.
+    flow at a phase; at the first one both flows are equal, and boil-off keeps the phase.
+    Reference: the integral of boil-off alone, less boil-off and plus the transfer at the phases
+    of L1 among 64 circular planets. A plain sum over these planets misses the peak and is 3.6
+    times too low.
     """
     inp = _state(**NARROW | dict(kappa_photo=kappa))
     res = dispatch(inp)
@@ -535,8 +552,70 @@ def test_the_first_phase_of_l1_takes_only_its_own_share(kappa):
     loss = np.array([c.mdot for c in alone])
     assert res.mdot == pytest.approx(whole + np.average(loss - boil, weights=w), rel=1e-4)
     assert np.average(loss, weights=w) < 0.28 * res.mdot
-    if kappa == 3.162e-4:
-        assert res.mdot == pytest.approx(2.694e12, rel=1e-3)
+    assert res.flags.get('nozzle_orbit_averaged', False) is shared
+
+
+# Orbits where L1 leaves at periapsis, on the narrow peak of the limit of boil-off. The last 2
+# planets are random ones: one in weak light, one with the light of its orbit.
+PEAK_AT_L1 = NARROW | dict(kappa_photo=0.02, F_bol=10.0, F_xuv=0.0)
+COLUMNS = [_column(0.8 * Me, Re, T_base, 850.0) for T_base in (1756.0, 1760.0)]
+WEAK_LIGHT = dict(M_p=2.99983811e24, R_p=1.005813237e7, a=5.434785517e9, e=0.54508094655)
+WEAK_LIGHT |= dict(T_base=1320.7808086, kappa_photo=1.26418e-4, F_bol=12.80425, F_int=45.439705)
+OWN_LIGHT = dict(M_p=4.69036927e24, R_p=1.390751387e7, a=5.081629431e9, e=0.44493395732)
+OWN_LIGHT |= dict(T_base=1322.7921717, kappa_photo=1.136325e-4, F_bol=226594.0, F_int=1.6739666)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state',
+    [
+        PEAK_AT_L1 | dict(profile=COLUMNS[0]),
+        PEAK_AT_L1 | dict(profile=COLUMNS[1]),
+        WEAK_LIGHT,
+        OWN_LIGHT,
+    ],
+    ids=['peak missed', 'peak overrated', 'weak light', 'light of the orbit'],
+)
+def test_boiloff_takes_nothing_from_the_phases_of_l1(state):
+    """Where L1 leaves at periapsis, the narrow peak of boil-off there adds nothing to the loss.
+
+    Reference: 64 circular planets, each with the outflow of its phase. The peak lies on the
+    phases of L1, so a sum over the others is accurate to 2 percent. Boil-off alone, with its
+    peak, differs from its own sum by over 20 percent of the loss.
+    """
+    inp = _state(**state)
+    res = dispatch(inp)
+    w, circles = _phases(inp)
+    alone = [dispatch(c) for c in circles]
+    loss = np.array([c.mdot for c in alone])
+    l1 = np.array([c.rate_branch == 'roche_overflow' for c in alone])
+    assert l1[0] and l1[-1] and 0 < l1.sum() < 64
+    assert res.mdot == pytest.approx(np.average(loss, weights=w), rel=0.02)
+    boil = np.array([c.diagnostics['bolometric']['rate_kg_s'] for c in alone])
+    peak = res.diagnostics['bolometric']['rate_kg_s'] - np.average(boil, weights=w)
+    assert abs(peak) > 0.2 * res.mdot
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('kappa', [3e-4, 5e-3])
+def test_a_shared_orbit_without_starlight_has_1_budget(kappa):
+    """In the dark the interior pays for everything, so both reported limits are the same.
+
+    L1 leaves on a part of the orbit, which grows with the opacity. With light the interior
+    alone pays for less.
+    """
+    state = NARROW | dict(kappa_photo=kappa, F_xuv=0.0)
+    dark, lit = (dispatch(_state(**state | dict(F_bol=F_bol))) for F_bol in (0.0, 1e3))
+    for res in (dark, lit):
+        alone = [res.diagnostics[name]['rate_kg_s'] for name in ('bolometric', 'nozzle')]
+        assert res.flags['nozzle_orbit_averaged'] and res.mdot not in alone  # both leave
+    held = [
+        res.diagnostics['power'][HELD[res.diagnostics['roche']['rate_branch']]]
+        for res in (dark, lit)
+    ]
+    assert held[0]['rate_interior_kg_s'] == pytest.approx(held[0]['rate_limit_kg_s'], rel=1e-12)
+    assert held[0]['rate_limit_kg_s'] == pytest.approx(dark.mdot, rel=1e-12)
+    assert held[1]['rate_interior_kg_s'] < 0.99 * held[1]['rate_limit_kg_s']
 
 
 @pytest.mark.physics_invariant
@@ -744,19 +823,6 @@ def test_the_nozzle_limit_takes_the_gas_at_l1(T_end, off, e):
     assert res.mdot == pytest.approx(np.average(laws, weights=w), rel=1e-6)
     budget = res.diagnostics['power']['nozzle']
     assert budget['rate_limit_kg_s'] == pytest.approx(res.mdot, rel=1e-12)
-
-
-# Semi-major axis [m] where the Hill radius of the default planet is 5 planet radii.
-TIDE = 5.0 * Re * (3.0 * 0.5 * Ms / (0.8 * Me)) ** (1.0 / 3.0)
-# Eccentric boil-off: the limit holds on the whole orbit, or not near periapsis, where the light
-# is strong or the heat of the gas pays for the lift.
-HELD_ORBIT = dict(a=TIDE, e=0.6, T_base=1500.0)
-STRONG_LIGHT = dict(a=0.025 * au2m, e=0.45, T_base=1500.0, F_bol=1e6)
-HEAT_PAYS = HELD_ORBIT | dict(T_base=2500.0)
-# The need is only just above 0 at periapsis, so the limit has a narrow peak there.
-NARROW = HELD_ORBIT | dict(T_base=1755.0, kappa_photo=1e-4, F_bol=1e3, F_int=1.0)
-# Without a tide the need is the same at each phase, and only the light sets the limit.
-BARE = dict(T_base=1500.0, F_int=0.0, settings=DispatchSettings(tidal=False))
 
 
 def _mean_loss(inp, gas, **column):
@@ -1085,14 +1151,24 @@ def test_a_temperature_or_flux_outside_its_range_is_refused(name, value):
     assert dispatch(_state(T_surf=3000.0)).mdot > 0.0
 
 
+@pytest.mark.physics_invariant
 def test_a_flux_in_single_precision_changes_no_rate():
-    """1000 and 0.5 W/m2 are exact in single precision, so each rate stays the same bit for bit."""
+    """A flux that is exact in single precision gives the same rate as in double precision.
+
+    The last planet has a residual wind with a luminosity cap on a shared eccentric orbit. The
+    cap itself is then rounded to single precision, 6e-8.
+    """
     for _, state in OUTFLOWS:
         full = dispatch(_state(**state | dict(F_bol=1000.0, F_int=0.5)))
         short = dispatch(
             _state(**state | dict(F_bol=np.float32(1000.0), F_int=np.float32(0.5)))
         )
         assert short.mdot == full.mdot
+    settings = DispatchSettings(residual_mode='luminosity_capped', lambda_crit=0.05)
+    state = STEAM | dict(e=0.85, F_bol=5e4, settings=settings)
+    full, short = (dispatch(_state(**state | dict(F_int=f(1e5)))) for f in (float, np.float32))
+    assert full.flags['bolometric_residual'] and full.flags['nozzle_partial_orbit']
+    assert short.mdot == pytest.approx(full.mdot, rel=2e-7)
 
 
 @pytest.mark.parametrize('value', [0, 1, 'false', None, math.nan])
