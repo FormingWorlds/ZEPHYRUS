@@ -916,33 +916,40 @@ def test_the_mean_over_an_orbit_never_passes_the_gas_flow():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('limited', [True, False])
+@pytest.mark.parametrize('share, limited', [(2.0, True), (0.5, True), (0.5, False)])
 @pytest.mark.parametrize('e, edge', [(0.3, 0.95), (0.3, 0.9999), (0.3, 1.0 - 1e-9), (0.9, 0.3)])
-def test_a_gas_that_needs_power_only_near_apoapsis_has_its_mean_power(e, edge, limited):
+def test_a_gas_that_needs_power_only_near_apoapsis_has_its_mean_power(e, edge, share, limited):
     """The mean power counts the part of the orbit where the heat of the gas falls short.
 
     The need is ``x - x0`` J/kg at the separation x, and 0 at ``edge`` of the way from periapsis to
-    apoapsis. The lift stays below the heat of the gas there. The integral of
-    ``(x - x0) x`` over E from E0 to pi with x = 1 - e cos E has a closed form.
+    apoapsis. The lift stays below the heat of the gas there. The power at hand is ``share`` of
+    the one that the flow needs at apoapsis, so for 0.5 the limit acts around apoapsis.
     """
     flow, x0 = 3.0, 1.0 - e + 2.0 * e * edge
+    largest = 2.0 * e * (1.0 - edge)  # need at apoapsis
 
     def budget_at(x):
         need = x - x0
-        limit = 1e9 / need if need > 0.0 else math.inf
+        limit = share * flow * largest / need if need > 0.0 else math.inf
         parts = dict(need_J_kg=need, lift_J_kg=need, kinetic_J_kg=5.0, heat_J_kg=5.0)
         rates = dict(rate_limit_kg_s=limit, rate_interior_kg_s=limit)
         return UNIT_NEED | parts | rates
 
     budget = en.orbit_budget(budget_at, flow, e, limited)
-    back = 2.0 * math.asin(math.sqrt(1.0 - edge))  # pi - E0
-    # With E = pi - y: x = 1 + e cos y, and x0 = 1 + e cos(back).
-    y, weight = np.polynomial.legendre.leggauss(40)
-    y, weight = 0.5 * back * (1.0 + y), 0.5 * back * weight
+    # With E = pi - y: x = 1 + e cos y, and the need is 2 e (sin^2(back / 2) - sin^2(y / 2)).
+    back, held = (
+        2.0 * math.asin(math.sqrt(part * (1.0 - edge))) for part in (1.0, max(1.0 - share, 0.0))
+    )
+    node, weight = np.polynomial.legendre.leggauss(40)
+    ends = np.array([[0.0, held], [held, back]])
+    y = ends[:, :1] + np.diff(ends) * 0.5 * (1.0 + node)
+    time = np.diff(ends) * 0.5 * weight * (1.0 + e * np.cos(y)) / math.pi
     need = 2.0 * e * np.sin(0.5 * (back + y)) * np.sin(0.5 * (back - y))
-    power = flow * np.sum(weight * need * (1.0 + e * np.cos(y))) / math.pi
+    power = flow * np.sum(time * (np.minimum(need, share * largest) if limited else need))
     assert budget['power_needed_W'] == pytest.approx(power, rel=1e-5)
-    assert budget['rate_limit_kg_s'] == pytest.approx(1e9 / (2.0 * e * (1.0 - edge)), rel=1e-5)
+    lost = np.sum(time[0] * (1.0 - share * largest / need[0]))  # part of the flow, 0 if idle
+    limit = flow * (share if held == 0.0 else 1.0 - lost)
+    assert budget['rate_limit_kg_s'] == pytest.approx(limit, rel=1e-5)
 
 
 @pytest.mark.parametrize('e', [0.3, 0.32, 0.5, 0.95])
@@ -1354,6 +1361,25 @@ def test_a_transfer_above_the_flow_of_its_phases_stops_the_run(state):
         full, noz = nozzle_candidate(*args, **options)
         noz['rate_applicable_kg_s'] *= 1.05
         return full, noz
+
+    with (
+        mock.patch.object(dispatcher.nz, 'nozzle_candidate', faulty),
+        pytest.raises(RuntimeError, match='star and interior'),
+    ):
+        dispatch(_state(**state))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('state', [MIXED, PARTIAL, LOBE], ids=['mixed', 'partial', 'circular'])
+def test_a_transfer_without_its_limit_stops_the_run(state):
+    """Each phase counts with at most the gas that its own power pays for.
+
+    Here the transfer ignores the limit. Its rate then agrees with the sum of its own flows, so
+    only the limit of each phase shows the fault.
+    """
+
+    def faulty(*args, **options):
+        return nozzle_candidate(*args, **options | {'rate_limit': None})
 
     with (
         mock.patch.object(dispatcher.nz, 'nozzle_candidate', faulty),

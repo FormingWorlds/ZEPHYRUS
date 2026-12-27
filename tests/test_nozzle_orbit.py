@@ -286,32 +286,37 @@ def test_a_short_transfer_near_periapsis_has_its_closed_form(a):
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('shift', [-1e-5, 0.0, 1e-6, 1e-5, 1e-3])
 @pytest.mark.parametrize('limited', [True, False], ids=['limited', 'free'])
-def test_a_narrow_peak_of_the_limit_at_periapsis_counts(shift, limited):
+@pytest.mark.parametrize('light', [0.1, 100.0])
+def test_a_narrow_peak_of_the_limit_at_periapsis_counts(shift, limited, light):
     """The limit goes to infinity where the heat of the gas starts to pay for the lift.
 
     With little light and interior heat the gas crosses L1 almost only next to this distance,
     which is ``shift`` inside or outside periapsis. The rate at 12 nodes on the
     arc is wrong by up to 60 percent. Without the limit the reported limit has the same peak.
+    More ``light`` [W m^-2] widens the peak of this limit, not the one of the interior alone.
     """
     state = 0.55, 3.0, 1.4, 'H2O', 1e8, 3000.0, 1100.0, 0.5
-    inp = _planet(*state, 0.009, 0.1, 0.001)
+    inp = _planet(*state, 0.009, light, 0.001)
     noz = _dispatched(inp)[0].diagnostics['nozzle']
 
-    def need(d):
-        budget = dispatcher._power_budget(inp, noz['r_launch'], noz['T_K'], noz['v_th'], d)
-        return budget['need_J_kg']
+    def budget(d):
+        return dispatcher._power_budget(inp, noz['r_launch'], noz['T_K'], noz['v_th'], d)
 
-    d = bisect(need, 0.5 * inp.a * (1.0 - inp.e), inp.a, rtol=1e-15)
+    d = bisect(lambda d: budget(d)['need_J_kg'], 0.5 * inp.a * (1.0 - inp.e), inp.a, rtol=1e-15)
     inp = dataclasses.replace(inp, a=d / (1.0 - inp.e) * (1.0 + shift))
     res, circular = _dispatched(inp)
-    mean = _mean_in_time(circular, inp.a, inp.e, grading=5.0)
+    mean, interior = (
+        _mean_in_time(rate, inp.a, inp.e, parts=1600, grading=5.0)
+        for rate in (circular, lambda d: min(circular(d), budget(d)['rate_interior_kg_s']))
+    )
     if not limited:
         settings = dataclasses.replace(inp.settings, bolometric_limit=False)
         res = dispatch(dataclasses.replace(inp, settings=settings))
         assert res.diagnostics['nozzle']['rate_kg_s'] > 10.0 * mean
     assert res.rate_branch == 'roche_overflow'
-    limit = res.diagnostics['energy']['nozzle']['rate_limit_kg_s']
-    assert limit == pytest.approx(mean, rel=2e-3)
+    reported = res.diagnostics['energy']['nozzle']
+    assert reported['rate_limit_kg_s'] == pytest.approx(mean, rel=2e-3)
+    assert reported['rate_interior_kg_s'] == pytest.approx(interior, rel=2e-3)
 
 
 @pytest.mark.physics_invariant
