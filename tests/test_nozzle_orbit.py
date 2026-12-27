@@ -189,15 +189,18 @@ def test_many_peaks_of_a_rate_share_the_error(waves):
     """A rate with many narrow peaks along the orbit has its mean to 1 percent.
 
     The peaks are the ones of a limit that passes a need of 0 many times, cut at the flow 1. An
-    error that each peak passes on its own adds up to 8 and 14 percent here. Reference: the
-    midpoint rule with 400 000 steps.
+    error that each peak passes on its own adds up to 8 and 14 percent here. The number of states
+    stays bounded, because finished parts count in the total. Reference: the midpoint rule with
+    400 000 steps.
     """
     e = 0.5
 
     def limited(x):
         return 1.0 / np.maximum(1.0, 100.0 * np.abs(np.sin(waves * x)))
 
-    phases = orbit_phases(lambda x: x, lambda x: (), e, lambda x: (limited(x),))
+    state = mock.Mock(side_effect=lambda x: x)
+    phases = orbit_phases(state, lambda x: (), e, lambda x: (limited(x),))
+    assert state.call_count < 70 * waves
     mean = math.fsum(w * limited(x) for w, x, _ in phases) / math.fsum(w for w, *_ in phases)
     x = 1.0 - e * np.cos((np.arange(400_000) + 0.5) * math.pi / 400_000)
     assert mean == pytest.approx(np.average(limited(x), weights=x), rel=1e-2)
