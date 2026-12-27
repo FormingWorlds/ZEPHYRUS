@@ -238,6 +238,23 @@ def test_the_needed_power_has_its_mean_where_the_flow_is_smooth():
     assert plain < 0.9 * mean
 
 
+def test_a_transfer_that_opens_for_no_time_does_not_apply():
+    """A state without time next to a switch can be open, but the transfer then moves no gas."""
+    a = 0.02 * au2m
+    gas = dict(rho_ph=0.1, r_ph=2.0 * Re, T=1200.0, mu_kg=2.3 * amu, sigma_m2=2e-19)
+
+    def power(d, T, c_s):
+        return math.inf if d < a else 0.0
+
+    def phases(state_at, *_):
+        return [(0.0, 0.5, state_at(0.5)), (1.0, 1.5, state_at(1.5))]
+
+    with mock.patch('zephyrus.nozzle.orbit_phases', phases):
+        rate, noz = nozzle_candidate(3.0 * Me, Ms, a, 0.5, rate_limit=power, **gas)
+    assert rate > 0.0 and noz['phases'][0][-1] > 0.0  # gas leaves in the state without time
+    assert noz['rate_applicable_kg_s'] == 0.0 and noz['applicable'] is False
+
+
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
 def test_an_open_orbit_has_no_phases(e):
     """A time over the orbit needs a closed orbit. A NaN is refused too."""

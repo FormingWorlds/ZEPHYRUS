@@ -931,7 +931,7 @@ def test_a_gas_that_needs_power_only_near_apoapsis_has_its_mean_power(e, edge, s
     def budget_at(x):
         need = x - x0
         limit = share * flow * largest / need if need > 0.0 else math.inf
-        parts = dict(need_J_kg=need, lift_J_kg=need, kinetic_J_kg=5.0, heat_J_kg=5.0)
+        parts = dict(need_J_kg=need, lift_J_kg=need + 3.0, kinetic_J_kg=1.0, heat_J_kg=4.0)
         rates = dict(rate_limit_kg_s=limit, rate_interior_kg_s=limit)
         return UNIT_NEED | parts | rates
 
