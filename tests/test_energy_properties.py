@@ -5,15 +5,9 @@ module so the ``importorskip`` skips only them. The physical invariants swept he
 
 - Bounds: a dispatched rate is finite, not negative, at most the rate that the gas
   alone sets, and at most the rate that star and interior pay for.
-- The heat of the gas has the sign of its cooling, for every column.
 - The starlight disc lies between the surface and its upper bound.
 - The mean over an orbit: no phase loses more than the limit of the open phases allows.
-- The limit never rises with the distance to the star, so 2 sums bracket the mean over an orbit.
-- Without the tide of the star the orbit does not change the loss of a limited planet.
-- Monotonicity: more light, more interior heat or a hotter surface never lowers
-  the limit.
-- Inputs: a heat capacity or surface temperature that is no positive finite number
-  is refused.
+- Inputs: a heat capacity that is no positive finite number is refused.
 
 See ``docs/How-to/run_tests.md`` for the tier and marker conventions.
 """

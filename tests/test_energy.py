@@ -875,6 +875,14 @@ def test_a_temperature_or_flux_outside_its_range_is_refused(name, value):
     assert dispatch(_state(T_surf=3000.0)).mdot > 0.0
 
 
+@pytest.mark.parametrize('value', [0, 1, 'false', None, math.nan])
+def test_the_switch_takes_only_a_bool(value):
+    """A text such as 'false' counts as true in Python and would leave the limit on."""
+    with pytest.raises(ValueError, match='power_limit must be True or False'):
+        DispatchSettings(power_limit=value).validate()
+    assert DispatchSettings().power_limit is True
+
+
 @pytest.mark.physics_invariant
 def test_a_rate_above_the_power_stops_the_run():
     """The final check refuses a rate above its ceiling or a NaN and lets round-off pass."""
