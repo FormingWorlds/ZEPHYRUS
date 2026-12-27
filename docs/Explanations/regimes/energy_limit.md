@@ -2,7 +2,9 @@
 
 How fast can a planet lose its gas before star and interior run out of power to lift it?
 
-Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the outflow does not cool the gas while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at points along the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result where the limit lowers the rate, on the whole orbit or on a part of it.
+Two rates of the dispatcher follow from the gas alone: [boil-off](boiloff.md) and the [transfer through L1](roche.md#the-transfer-through-l1), the inner Lagrange point between planet and star. They assume that the outflow does not cool the gas while it climbs out of the gravity of the planet. Something has to supply the energy for that climb. For each of the 2 rates, the dispatcher therefore takes the smaller of 2 values: the rate that the gas sets, and the largest one that star and interior can pay for. On an eccentric orbit it does this at points along the orbit and returns the [mean in time](#an-eccentric-orbit). The flag `energy_limited` marks a result whose own rate the limit lowers, on the whole orbit or on a part of it.
+
+**The flag describes the winner only.** The dispatcher compares all rates after the limit and returns the largest one. If the limit lowers boil-off or the transfer so far that another branch wins, the flag does not show this, although the limit has changed the result. `diagnostics['energy']` holds the limit of both rates on every call. The limit lowers boil-off if `binding_cap` in `diagnostics['bolometric']` is `'energy'`, and the transfer if `energy_limited_orbit_fraction` in `diagnostics['nozzle']` is above 0.
 
 **The limit can slow the loss by a factor of 10 to 100.** A young planet of 0.77 Earth masses would boil off at 2.6 × 10$^{14}$ kg s$^{-1}$ and lose its gas in 1.6 years. Star and interior pay for 5.4 × 10$^{12}$ kg s$^{-1}$, so the gas lasts for about 75 years.
 
@@ -107,8 +109,9 @@ It does not cover the XUV wind. That wind has its own source of energy, the XUV 
 
 ### Where it is too low
 
-Heat that the calculation does not know makes the limit too low:
+Starlight and heat that the calculation leaves out make the limit too low:
 
+- **Starlight above the disc is not counted.** The disc ends at $R_\mathrm{disc}$, but the gas above it also absorbs starlight, and this light can help to lift it. The gap is large where the gas brings little heat of its own. With a surface at 1000 K, the planet of the [worked example](#a-worked-example) would have a disc of 1.10 planet radii. A photosphere at 2 planet radii takes up 3.3 times the light of this disc. If the surface is colder than the outflow, the disc is the bare planet. Eq. (3) is our choice and does not follow from the first law.
 - **The surface temperature is optional.** Without `T_surf` the gas starts at the temperature of the lowest level. If the surface is hotter, its extra heat is missing.
 - **The heat capacity is optional.** `Profile.cp` gives $c_p$ at each level. Without it the gas counts as diatomic, $c_p = \tfrac{7}{2} k_\mathrm{B} / \mu$, with the Boltzmann constant $k_\mathrm{B}$ and the mean particle mass $\mu$ of the lowest level. Hot molecules also vibrate and hold more heat than this.
 - **Heat of condensation is not counted.** Neither is the heat of chemical reactions, such as hydrogen atoms that form H$_2$.

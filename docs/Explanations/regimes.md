@@ -45,7 +45,7 @@ Units are SI throughout. Mean molecular masses written $\mu$ with a level subscr
 | $a$, $e$ | Semi-major axis and eccentricity | `a`, `e` |
 | $T_\mathrm{eq}$ | Equilibrium temperature | `T_eq` |
 | $F_\mathrm{XUV}$ | XUV flux at the planet | `F_xuv` |
-| $F_\mathrm{bol}$ | Bolometric flux at the planet | `F_bol` |
+| $F_\mathrm{bol}$ | Bolometric flux of the star at the planet, the mean over the orbit in time | `F_bol` |
 | $F_\mathrm{int}$ | Interior heat flux, with $L_\mathrm{int} = 4\pi R_\mathrm{p}^2 F_\mathrm{int}$ | `F_int` |
 | $\kappa$ | Grey photospheric opacity | `kappa_photo` |
 
