@@ -78,10 +78,10 @@ def starlight_radius(M_p: float, R_p: float, heat: float, r_max: float, r_hill: 
 
     The height that the gas reaches with its own heat, where ``lift`` equals
     ``heat``; above it the gas needs power from outside. In an adiabatic envelope
-    this is the radiative-convective
-    boundary, the disc radius of Tang et al. (2025, ApJ 989, 28, Eq. 13).
-    Tang et al. (2024, p. 13) take the larger radius where the starlight reaches
-    an optical depth of about 10.
+    this is the radiative-convective boundary, the disc radius of Tang et al.
+    (2025, ApJ 989, 28, Eq. 13). Tang et al. (2024, p. 13) take the larger radius
+    where the starlight reaches an optical depth of about 10. The starlight that
+    the gas absorbs above this disc is left out, so the limit can be too low.
 
     Parameters
     ----------
