@@ -63,14 +63,14 @@ The candidate is reported in `diagnostics['bolometric']` on every call, and `bin
 
 ### Why the residual is off by default
 
-Whether a bolometric wind persists after contraction is disputed, and the default takes the side that dispatches less.
+Whether a bolometric wind persists after contraction is disputed, and the default takes the side of the rapid shut-off.
 
 - Gupta & Schlichting (2019)[^cite-gupta2019] find that a bolometric wind fed by the cooling interior, core-powered mass loss, persists for gigayears, at the smaller of the Bondi-limited rate and the cooling-luminosity rate of Eq. (5).
 - Tang et al. (2024)[^cite-tang2024] find that once boil-off is initialised self-consistently, the same wind removes at most 0.1% of the envelope over gigayears. They attribute the persistent rate to coupling the wind to the core luminosity, to a missing energy-loss term in the wind, and to initial conditions set before boil-off.
 
-Here the dispute matters only in a narrow range past the threshold, where the closed-form rate of Eq. (3) has not yet shut off ([measured below](#measured-behaviour)). The default follows Tang et al.: it reports the residual and does not dispatch it. The boil-off criterion is then a jump in the dispatched rate wherever the bolometric rate is still the larger one at the threshold, and continuous where the XUV wind has already overtaken it. A run that wants the rate continuous sets `residual_mode = 'luminosity_capped'`, and the two settings differ by the candidate rate that the diagnostics print either way.
+Here the dispute matters only in a narrow range past the threshold, where the closed-form rate of Eq. (3) has not yet shut off ([measured below](#measured-behaviour)). The default follows Tang et al. (2024): it reports the residual and does not dispatch it. The boil-off criterion is then a jump in the dispatched rate wherever the bolometric rate is still the larger one at the threshold, and continuous where the XUV wind has already overtaken it. A run that wants the rate continuous sets `residual_mode = 'luminosity_capped'`, and the two settings differ by the candidate rate that the diagnostics print either way. One case differs: a residual with the larger gas flow keeps the [transfer through L1](roche.md#energy) out, and the rate can then be lower than without the residual.
 
-The termination timescale of Tang et al. (their Eq. (8)) is computed on the closed-form wind $\min(\dot{M}_\mathrm{P}, \dot{M}_\mathrm{B})$, before the luminosity cap and the power limit, since that cap and their cooling time are set by the same luminosity. It is reported beside the rate and never used as a criterion, so whichever setting is in force, the reader can see how long the wind would survive under their criterion.
+The termination timescale of Tang et al. (2024) (their Eq. (8)) is computed on the closed-form wind $\min(\dot{M}_\mathrm{P}, \dot{M}_\mathrm{B})$, before the luminosity cap and the power limit, since that cap and their cooling time are set by the same luminosity. It is reported beside the rate and never used as a criterion, so whichever setting is in force, the reader can see how long the wind would survive under their criterion.
 
 ## The rate of the gas alone
 
@@ -92,7 +92,7 @@ $$q \;=\; \frac{G M_\mathrm{p}}{R_\mathrm{p}}\, K \;+\; \frac{c_\mathrm{s}^2}{2}
 
 - **Lift.** $K$ is the [tidal factor](../regimes.md#tidal-geometry): the pull of the star makes the climb shorter. With `tidal = False` the gas climbs to infinity and $K = 1$.
 - **Speed.** $c_\mathrm{s}$ is the isothermal sound speed (m s$^{-1}$) at the temperature of the outflow $T_\mathrm{out}$ (K). For boil-off $T_\mathrm{out} = T_\mathrm{eq} / 2^{1/4}$, and for the transfer it is the temperature of the gas at L1.
-- **Heat of the gas.** On its way from the surface temperature $T_\mathrm{surf}$ (K) to $T_\mathrm{out}$ the gas gives off heat, with the heat capacity $c_p$ (J kg$^{-1}$ K$^{-1}$). If this heat pays for everything, $q \le 0$ and there is no limit.
+- **Heat of the gas.** On its way from the surface temperature $T_\mathrm{surf}$ (K) to $T_\mathrm{out}$ the gas gives off heat, with the heat capacity $c_p$ (J kg$^{-1}$ K$^{-1}$). Where the column has a temperature inversion, each temperature counts once, with the $c_p$ at the level where the gas first reaches it. If this heat pays for everything, $q \le 0$ and there is no limit.
 
 ### The power
 
@@ -105,7 +105,7 @@ On an eccentric orbit both the light and the climb change with the distance to t
 The limit is an estimate and no strict bound. It is too high because:
 
 - **All of the power goes into the loss**, while in reality a part of it radiates to space.
-- **Starlight counts for the whole envelope**, while it does not reach the deepest layers of a thick one. Tang et al. (2024) and Tang et al. (2025) add a separate limit, where the interior alone pays for these layers. ZEPHYRUS does not apply it, because it comes from one group and we know of no independent test of it. The two can differ by more than 10$^4$: a rate far above `rate_interior_kg_s` in `diagnostics['power']` rests on the starlight.
+- **Starlight counts for the whole envelope**, while it does not reach the deepest layers of a thick one. Tang et al. (2024) and Tang et al. (2025) add a separate limit, where the interior alone pays for these layers. ZEPHYRUS does not apply it, because it comes from one group and we know of no independent test of it. The limit can be more than 10$^4$ times the rate that the interior alone can pay for: a rate far above `rate_interior_kg_s` in `diagnostics['power']` rests on the starlight.
 - **The gas leaves at the speed of sound.** If the Hill radius lies outside the sonic point, the gas is faster there and costs more.
 - **The interior does not cool faster.** A coupled model that also radiates $F_\mathrm{int}$ to space counts this heat twice.
 

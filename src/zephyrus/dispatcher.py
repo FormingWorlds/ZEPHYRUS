@@ -686,23 +686,24 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         branch that carries more mass stands for both. The limit never raises the rate.
         """
         gas = dict(boiloff=bolo_gas, residual=bolo_gas, nozzle=noz['rate_gas_kg_s'])
-        held = dict(rates, nozzle=noz['rate_applicable_kg_s'])
-        acts = bolo_rate < bolo_gas or noz['power_limited_orbit_fraction'] > 0.0
-        if not (acts and inputs.e > 0.0 and bolo['competes'] and noz['applicable']):
-            return gas, held, None
+        limited = dict(rates, nozzle=noz['rate_applicable_kg_s'])
+        limit_acts = bolo_rate < bolo_gas or noz['power_limited_orbit_fraction'] > 0.0
+        shared = inputs.e > 0.0 and bolo['competes'] and bolo_gas > 0.0 and noz['applicable']
+        if not (limit_acts and shared):
+            return gas, limited, None
         part, *mixed = larger_flows(phases, bolo_gas, bolo_rate, boil_budget, phase_budget)
         part['residual'] = part['boiloff']
         if mixed[0] is None:
-            return part, held, None
+            return part, limited, None
         both = min(part['boiloff'] + part['nozzle'], max(gas.values()))
         # The other branch keeps its own rate, which the Roche screen compares with the wind.
         lead = max(part.values())
-        return part, held | {name: both for name in part if part[name] == lead}, mixed
+        return part, limited | {name: both for name in part if part[name] == lead}, mixed
 
-    gas_rates, held, mixed = compete(noz, phases)
+    gas_rates, limited, mixed = compete(noz, phases)
     # A nozzle win keeps the bound winner's flow radius: the lobe radius
     # would pin xi_flow at the fixed lobe-to-Hill ratio.
-    winner, bound = select_outflow(admit, gas_rates, held)
+    winner, bound = select_outflow(admit, gas_rates, limited)
     flow_radii = {
         'hydrostatic': hsd['r_exo'],
         'boiloff': bolo['R_sonic'],
@@ -710,7 +711,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         'residual': bolo['R_sonic'],
     }
     flow_radius = flow_radii[bound]
-    rate = held[winner]
+    rate = limited[winner]
     per_species = dict(hs_per_element) if winner == 'hydrostatic' else None
     branch_of = {
         'hydrostatic': 'hydrostatic',
