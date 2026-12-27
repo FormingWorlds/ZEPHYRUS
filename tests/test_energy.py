@@ -34,7 +34,7 @@ from zephyrus.constants import G, amu, au2m, ergpersecondtowatt, kb
 from zephyrus.dispatcher import DispatchSettings, EscapeInputs, dispatch
 from zephyrus.hydrodynamic import k_tide
 from zephyrus.planets_parameters import Me, Ms, Re
-from zephyrus.profiles import Profile
+from zephyrus.profiles import Profile, isothermal_profile
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
@@ -155,6 +155,37 @@ def test_nozzle_stops_at_the_power_of_star_and_interior():
     assert need > 0.0
     assert noz['rate_full_orbit_kg_s'] > 10.0 * limit
     assert res.mdot == pytest.approx(limit, rel=1e-6, abs=0.0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'M_p, R_p, a, warmth, branch',
+    [(3.0, 1.5, 0.03, 1.3, 'roche_overflow'), (2.952, 2.537, 0.01347, 0.6424, 'boiloff')],
+    ids=['more gas through L1', 'more gas by boil-off'],
+)
+def test_the_outflow_with_more_gas_wins_whatever_it_costs(M_p, R_p, a, warmth, branch):
+    """The gas picks between boil-off and the L1 transfer, and the limit then lowers the winner.
+
+    2 hydrogen and helium planets of a Sun-like star, isothermal at ``warmth`` times T_eq. The gas
+    at L1 is hotter than the boil-off wind on the first one and colder on the second one, and hotter
+    gas has less heat to give, so it needs more power. With its own limit the loser would lose gas
+    over 1.2 times faster than the winner, and the choice would follow the temperature.
+    """
+    gas = {'H2': 0.86, 'He': 0.14}
+    F_bol = 1361.0 / a**2
+    T_eq = (F_bol / 4.0 / Stefan_Boltzmann) ** 0.25
+    column = isothermal_profile(M_p * Me, R_p * Re, warmth * T_eq, gas, 1e8, 1e-3)
+    state = dict(M_star=Ms, a=a * au2m, F_bol=F_bol, F_int=1.0, profile=column)
+    inp = _state(M_p * Me, R_p * Re, T_eq, **state)
+    res, off = dispatch(inp), dispatch(dataclasses.replace(inp, settings=OFF))
+    assert res.rate_branch == off.rate_branch == branch
+    assert res.flags['energy_limited'] is True and res.mdot < off.mdot
+    limits = {
+        name: res.diagnostics['energy'][held]['rate_limit_kg_s'] for name, held in HELD.items()
+    }
+    assert res.mdot == pytest.approx(limits.pop(branch), rel=1e-12)
+    (loser,) = limits.values()
+    assert loser > 1.2 * res.mdot
 
 
 @pytest.mark.physics_invariant
