@@ -137,7 +137,7 @@ Every candidate is computed at every call. Three conditions on the state then de
 | no | no | yes | `hydrostatic`, `hydrodynamic` |
 | no | no | no | `hydrostatic` |
 
-Two more candidates can join on any row: `residual` when the boil-off criterion fails and the setting `residual_mode = 'luminosity_capped'` admits it, and `nozzle` where the transfer through L1 applies on some part of the orbit ([Roche overflow](regimes/roche.md), Eqs. (5) and (6)). Boil-off (or the residual) and the transfer draw on the same power of star and interior. If both are admitted, only the one with the larger gas flow, the rate before the [power limit](regimes/boiloff.md#the-power-limit), stays. The dispatched rate is the largest one left,
+Two more candidates can join on any row: `residual` when the boil-off criterion fails and the setting `residual_mode = 'luminosity_capped'` admits it, and `nozzle` where the transfer through L1 applies on some part of the orbit ([Roche overflow](regimes/roche.md), Eqs. (5) and (6)). Boil-off (or the residual) and the transfer draw on the same power of star and interior. If both are admitted, only the one with the larger gas flow, the rate before the [power limit](regimes/boiloff.md#the-power-limit), stays. On an eccentric orbit where this limit acts, the choice is made at each phase, and the 2 rates add up to 1 candidate ([Boil-off or transfer](regimes/roche.md#energy)). The dispatched rate is the largest one left,
 
 $$\dot{M} \;=\; \max_{c \,\in\, \mathcal{A}} \dot{M}_c \tag{3}$$
 

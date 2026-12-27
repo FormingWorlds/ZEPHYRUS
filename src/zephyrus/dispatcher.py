@@ -53,7 +53,8 @@ from zephyrus.profiles import Profile, photospheric_level, wind_base_level
 # 5. The final rate is the largest of the surviving branch rate, the
 #    admitted bolometric residual, and the L1 nozzle rate (Jackson et al.
 #    2017), labeled by the winner. Of the bolometric candidate and the
-#    nozzle only the one with the larger gas flow competes.
+#    nozzle only the one with the larger gas flow competes; where the power
+#    limit acts on an eccentric orbit, each phase makes this choice.
 # 6. The Roche screen tests the winning branch's flow radius against the
 #    periapsis Hill radius and renames an overflowing state
 #    ``roche_overflow`` without changing its rate.
