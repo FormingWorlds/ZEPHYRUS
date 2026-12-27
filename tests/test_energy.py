@@ -12,7 +12,8 @@ Invariants checked here:
 - Bounds: the disc of the starlight lies between the surface, the photosphere and
   the Hill radius; the limit never raises a rate and never changes other branches.
 - An eccentric orbit: boil-off and the L1 nozzle keep to the power of each orbital phase,
-  and the reported limit covers the phases on which gas leaves.
+  the larger gas flow of each phase leaves, and the reported limit covers the phases on
+  which gas leaves.
 - Without the tide of the star the limit depends on the light and not on the distance.
 - With ``power_limit`` off, both rates are the ones that the gas alone sets.
 
@@ -489,6 +490,98 @@ def _phases(inp):
     return w, [_at_distance(inp, inp.a * x) for x in w]
 
 
+# Hydrogen and steam, adiabatic from 113 bar to 0.2 Pa. The orbit opens L1 only near periapsis.
+STEAM = dict(
+    M_p=4.745e24,
+    R_p=6.3635e6,
+    M_star=Ms,
+    a=0.06 * au2m,
+    e=0.5,
+    T_eq=1310.0,
+    F_bol=4.45e5,
+    F_int=1.03e5,
+    profile=Profile(
+        p=np.array([1.131e7, 2205.0, 0.2283, 2.364e-5, 1.059e-5]),
+        r=6.3635e6 * np.array([1.0001, 5.3343, 6.8422, 6.8581, 6.8591]),
+        T=np.array([3227.0, 2090.0, 878.6, 658.5, 620.0]),
+        vmr={'H2': np.full(5, 0.86), 'H2O': np.full(5, 0.14)},
+        mmw=np.full(5, 4.64 * amu),
+    ),
+)
+BRIGHT = STEAM | dict(a=0.045 * au2m, F_bol=4.45e7)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state, branch, held, l1_part',
+    [
+        (STEAM, 'boiloff', 'boiloff', (0.0, 0.1)),
+        (BRIGHT, 'roche_overflow', 'nozzle', (0.6, 0.7)),
+    ],
+)
+def test_the_larger_gas_flow_leaves_at_each_phase(state, branch, held, l1_part):
+    """The loss is the mean of 64 circular planets, each with the outflow of its phase.
+
+    L1 opens near periapsis and there carries more gas than boil-off, which leaves on the rest
+    of the orbit. The branch with more mass names the regime. A choice for the whole orbit
+    loses the other outflow: for the first planet its rate is 17 times too low.
+    """
+    inp = _state(**state)
+    res = dispatch(inp)
+    w, circles = _phases(inp)
+    alone = [dispatch(c) for c in circles]
+    l1 = np.array([c.rate_branch == 'roche_overflow' for c in alone])
+    loss = np.array([c.mdot for c in alone])
+    mean = np.average(loss, weights=w)
+    assert res.mdot == pytest.approx(mean, rel=1e-9)
+    assert res.rate_branch == branch and res.flags['power_limited'] is True
+    assert l1_part[0] < np.average(loss * l1, weights=w) / mean < l1_part[1]
+    for part in (loss * l1, loss * ~l1):
+        assert np.average(part, weights=w) < 0.99 * res.mdot
+    limit = res.diagnostics['power'][held]['rate_limit_kg_s']
+    assert res.mdot <= limit * (1.0 + 1e-12)
+    assert dispatch(dataclasses.replace(inp, settings=OFF)).mdot > 1.2 * res.mdot
+
+
+@pytest.mark.physics_invariant
+def test_the_residual_wind_and_l1_share_an_eccentric_orbit():
+    """A wind with a luminosity cap, 1 value for the orbit, also leaves where L1 carries less.
+
+    Reference: at each of 64 circular orbits the larger of this cap and the gas flow at L1,
+    held below the energy balance. The wind alone loses over 15 percent less.
+    """
+    settings = DispatchSettings(residual_mode='luminosity_capped', lambda_crit=0.05)
+    inp = _state(**STEAM, settings=settings)
+    res = dispatch(inp)
+    cap = res.diagnostics['bolometric']['mdot_luminosity']
+    w, circles = _phases(inp)
+    loss = []
+    for circle in circles:
+        diag = dispatch(circle).diagnostics
+        noz, limit = diag['nozzle'], diag['power']['boiloff']['rate_limit_kg_s']
+        l1_wins = noz['applicable'] and noz['rate_gas_kg_s'] > cap
+        loss.append(noz['rate_kg_s'] if l1_wins else min(cap, limit))
+    assert res.mdot == pytest.approx(np.average(loss, weights=w), rel=1e-9)
+    assert res.flags['bolometric_residual'] is True and res.flags['power_limited'] is True
+    assert res.diagnostics['bolometric']['rate_kg_s'] < 0.85 * res.mdot
+
+
+@pytest.mark.physics_invariant
+def test_the_power_limit_never_raises_the_rate_of_an_eccentric_orbit():
+    """The rate of both outflows stops at the rate without the limit, one outflow all orbit long.
+
+    With this much light the limit acts only far from the star. The mean of the larger gas
+    flow is then above the rate of the same planet with the limit off.
+    """
+    inp = _state(**BRIGHT | dict(F_bol=1.29e8))
+    res, off = dispatch(inp), dispatch(dataclasses.replace(inp, settings=OFF))
+    w, circles = _phases(inp)
+    assert np.average([dispatch(c).mdot for c in circles], weights=w) > 1.001 * res.mdot
+    assert res.mdot == off.mdot and res.flags['power_limited'] is True
+    dim = dispatch(dataclasses.replace(inp, F_bol=1.25e8))
+    assert 0.98 * off.mdot < dim.mdot < off.mdot
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('e, F_bol, F_int', [(0.1, 2e4, 1.0), (0.3, 2e5, 1.0), (0.5, 2e4, 1e3)])
 def test_an_eccentric_nozzle_keeps_to_the_power_of_each_phase(e, F_bol, F_int):
@@ -605,11 +698,15 @@ def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
     the rate itself, and the one of the interior follows the same rule, to 1e-3, the error
     of the sum. One limit from the mean light and the periapsis misses by over 5 percent, and
     64 phases miss the narrow peak by over 50 percent. The test reads the boil-off candidate,
-    since L1 carries more gas in 4 of the 6 states.
+    since L1 carries more gas in 4 of the 6 states, and its budget with the limit off, since
+    a dispatched rate can hold the gas of both.
     """
     inp = _state(**state)
     res = dispatch(inp)
-    wind, budget = res.diagnostics['bolometric'], res.diagnostics['power']['boiloff']
+    off = dispatch(
+        dataclasses.replace(inp, settings=dataclasses.replace(inp.settings, power_limit=False))
+    )
+    wind, budget = res.diagnostics['bolometric'], off.diagnostics['power']['boiloff']
     rate, gas = wind['rate_kg_s'], min(wind['mdot_parker'], wind['mdot_bondi'])
     column = dict(T_out=wind['T_wind'], r_photo=res.diagnostics['nozzle']['r_launch'])
     expected, part = _mean_loss(inp, gas, **column)
@@ -716,11 +813,12 @@ def test_the_reported_nozzle_limit_covers_the_phases_that_lose_gas(state, ratio)
     without starlight. A phase where L1 is closed counts with 0, and an orbit without an
     open phase counts as a whole. The limit is infinite only where no open phase needs power.
     Reference: circular orbits at 64 separations, each with its own energy balance. Without the
-    gas of the free phases the ratio of the first planet is above 1.
+    gas of the free phases the ratio of the first planet is above 1. The budget comes from the
+    run with the limit off, where L1 alone sets the rate.
     """
     inp = _state(**state)
     res, off = dispatch(inp), dispatch(_state(settings=OFF, **state))
-    noz, budget = res.diagnostics['nozzle'], res.diagnostics['power']['nozzle']
+    noz, budget = res.diagnostics['nozzle'], off.diagnostics['power']['nozzle']
     w, circles = _phases(inp)
     free = [
         dispatch(dataclasses.replace(c, settings=OFF)).diagnostics['nozzle'] for c in circles
@@ -742,7 +840,6 @@ def test_the_reported_nozzle_limit_covers_the_phases_that_lose_gas(state, ratio)
         if 0 < is_open.sum() < 64:
             assert np.average(paid, weights=w) > 1.4 * expected
     assert noz['rate_kg_s'] / budget['rate_limit_kg_s'] == pytest.approx(ratio, rel=1e-6)
-    assert off.diagnostics['power']['nozzle'] == budget
 
 
 # 4 boil-off states without the tide of the star.
@@ -756,13 +853,13 @@ NO_TIDE |= dict(settings=DispatchSettings(tidal=False))
     [
         ({}, 6451606200110.22, 'boiloff'),
         (dict(a=TIDE), 21697600744884.594, 'roche_overflow'),
-        (dict(a=TIDE, e=0.81), 46412760632386.664, 'roche_overflow'),
+        (dict(a=TIDE, e=0.81), 65978948764174.5, 'roche_overflow'),
         (NO_TIDE | dict(a=0.006 * au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=0.006 * au2m, e=0.2), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=au2m, e=0.2), 1834504482366.5535, 'boiloff'),
         (MIXED, 22925159395018.418, 'roche_overflow'),
-        (PARTIAL, 1002390470.5241483, 'roche_overflow'),
+        (PARTIAL, 1051976218.5054758, 'roche_overflow'),
     ],
 )
 def test_the_rates_of_known_planets_stay(state, rate, branch):
