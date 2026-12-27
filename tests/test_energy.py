@@ -525,6 +525,7 @@ def test_the_larger_gas_flow_leaves_at_each_phase(state, branch, held, l1_part):
         paid = [c.diagnostics['power'][HELD[c.rate_branch]][key] for c in alone]
         assert budget[key] == pytest.approx(np.average(paid, weights=w), rel=rel)
     assert res.flags['nozzle_orbit_averaged'] and res.flags['nozzle_partial_orbit']
+    assert 'bolometric_residual' not in res.flags
     assert dispatch(dataclasses.replace(inp, settings=OFF)).mdot > 1.2 * res.mdot
 
 
