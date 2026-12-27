@@ -1277,7 +1277,8 @@ def test_each_limited_rate_meets_the_final_check(monkeypatch):
     for state, name in (({}, 'boiloff'), (LOBE, 'nozzle'), (STEAM, 'boiloff')):
         res = dispatch(_state(**state))
         limit = res.diagnostics['power'][name]['rate_limit_kg_s']
-        assert seen.pop() == (res.mdot, pytest.approx(limit, rel=1e-12))
+        assert seen == [(res.mdot, pytest.approx(limit, rel=1e-12))]
+        seen.clear()
     dispatch(_state(settings=OFF))
     dispatch(_state(a=au2m, T_eq=300.0, T_base=300.0, F_xuv=100.0))  # the XUV wind wins
     assert not seen

@@ -412,6 +412,7 @@ def test_collisionality_at_l1_gates_each_phase():
         rate_limit=lambda *phase: 0.0,
     )[1]
     assert not shut['applicable'] and ecc_mid['power_limited_orbit_fraction'] == 0.0
+    assert [flow for *_, flow in shut['phases']] == [None] * 64
     assert shut['power_limited_orbit_fraction'] == ecc_mid['applicable_orbit_fraction']
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):
