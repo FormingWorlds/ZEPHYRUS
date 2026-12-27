@@ -313,30 +313,6 @@ def _collisional(st: dict, kn_crit: float) -> bool:
     return _kn_l1(*_l1_density_and_width(st), st['sigma_m2']) <= kn_crit
 
 
-def orbit_nodes(a: float, e: float, n_phase: int = 64) -> list[tuple[float, float]]:
-    """Time weight and separation [m] of each node of an average over the orbit.
-
-    The nodes are midpoints in the eccentric anomaly E. The separation is
-    ``a (1 - e cos E)``, and by Kepler ``dt`` is proportional to ``(1 - e cos E) dE``.
-    """
-    anomaly = ((i + 0.5) * 2.0 * math.pi / n_phase for i in range(n_phase))
-    weights = [1.0 - e * math.cos(E) for E in anomaly]
-    return [(w, a * w) for w in weights]
-
-
-def starlight_deficit(e: float, n_phase: int = 64) -> float:
-    """Part of the mean starlight that the phases of :func:`orbit_nodes` miss.
-
-    The light at the separation d goes as ``1 / d^2``, so its time-weighted mean is the mean
-    of ``1 / (1 - e cos E)`` over E. This function has the Fourier coefficients
-    ``r^k / sqrt(1 - e^2)`` with ``r = e / (1 + sqrt(1 - e^2))``, and n midpoints (at least 2)
-    add those with k a multiple of n, with alternating signs. The sum is the exact mean times
-    ``(1 - z) / (1 + z)`` with ``z = r^n``.
-    """
-    z = (e / (1.0 + math.sqrt(1.0 - e**2))) ** n_phase
-    return 2.0 * z / (1.0 + z)
-
-
 def nozzle_candidate(
     M_p: float,
     M_star: float,
@@ -445,11 +421,15 @@ def nozzle_candidate(
     a_curv = curvature_a(q)
 
     # A secular caller needs mass per unit time, so each phase takes the
-    # circular formula at its separation, weighted with its time.
+    # circular formula at its separation a (1 - e cos E), time-weighted by
+    # Kepler's dt proportional to (1 - e cos E) dE.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
     applicable_sum = saturated_sum = limited_sum = gas_sum = 0.0
     phases = []
-    for w, sep in orbit_nodes(a, e, n_phase):
+    for i in range(n_phase):
+        ecc_anomaly = (i + 0.5) * 2.0 * math.pi / n_phase
+        w = 1.0 - e * math.cos(ecc_anomaly)
+        sep = a * w
         st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
         w_sum += w
         rate_sum += w * st['rate']

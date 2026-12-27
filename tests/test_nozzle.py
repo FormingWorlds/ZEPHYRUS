@@ -32,8 +32,6 @@ from zephyrus.nozzle import (
     isothermal_column_density,
     l1_distance,
     nozzle_candidate,
-    orbit_nodes,
-    starlight_deficit,
     volume_averaged_potential,
 )
 from zephyrus.planets_parameters import Me, Ms, Re
@@ -386,7 +384,7 @@ def test_collisionality_at_l1_gates_each_phase():
     )[1]
     assert 0.0 < ecc_mid['applicable_orbit_fraction'] < 1.0
     # The flow of each phase gives the applicable rate and its arc, also below a rate limit.
-    w = [weight for weight, _ in orbit_nodes(a, 0.3)]
+    w = [1.0 - 0.3 * math.cos((i + 0.5) * math.pi / 32) for i in range(64)]
     limit = 0.5 * ecc_mid['rate_applicable_kg_s']
     held = nozzle_candidate(
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, rate_limit=lambda *phase: limit
@@ -507,23 +505,3 @@ def test_orbit_average_rejects_an_empty_quadrature():
     one, _ = nozzle_candidate(*args, n_phase=1)
     many, _ = nozzle_candidate(*args, n_phase=64)
     assert one == pytest.approx(many, rel=1e-12)
-
-
-@pytest.mark.physics_invariant
-def test_the_phases_miss_starlight_on_a_very_eccentric_orbit():
-    """The closed form of the missing starlight equals the sum over the phases.
-
-    The light falls with the square of the separation d, and its mean over the orbit in
-    time is 1 / sqrt(1 - e^2) of the one at the semi-major axis. 64 phases miss 1 percent
-    of it at e = 0.9965894243 and 58 percent at e = 0.9999. At e = 0.99, 32 phases miss
-    2 percent and 64 phases 0.02.
-    """
-    for n in (2, 32, 64):
-        for e in (0.0, 0.3, 0.81, 0.99, 0.9965, 0.999, 0.9999):
-            nodes = orbit_nodes(1.0, e, n)
-            light = math.fsum(w / d**2 for w, d in nodes) / math.fsum(w for w, _ in nodes)
-            missing = 1.0 - math.sqrt(1.0 - e**2) * light
-            assert starlight_deficit(e, n) == pytest.approx(missing, abs=1e-12)
-    assert starlight_deficit(0.9965894243) == pytest.approx(0.01, rel=1e-6)
-    assert starlight_deficit(0.9999) == pytest.approx(0.576, abs=1e-3)
-    assert starlight_deficit(0.99, 32) > 0.02 > 1e-3 > starlight_deficit(0.99)

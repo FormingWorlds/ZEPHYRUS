@@ -1298,19 +1298,6 @@ def test_the_rates_of_known_planets_stay(state, rate):
     assert res.rate_branch == ('boiloff' if state.get('M_p') is None else 'roche_overflow')
 
 
-@pytest.mark.parametrize('e, raised', [(0.0, False), (0.9965, False), (0.9967, True)])
-def test_an_orbit_that_the_phases_miss_raises_a_flag(e, raised):
-    """Where the 64 phases hold over 1 percent too little starlight, the result says so.
-
-    The flag describes the orbit and not the winner: a transfer near periapsis that falls
-    between 2 phases does not win.
-    """
-    for state in (dict(a=0.05 * au2m / (1.0 - e)), dict(a=au2m, T_eq=300.0, T_base=310.0)):
-        res = dispatch(_state(e=e, **state))
-        assert res.flags.get('orbit_undersampled', False) is raised
-        assert math.isfinite(res.mdot) and res.mdot >= 0.0
-
-
 @pytest.mark.physics_invariant
 def test_the_fluid_test_at_l1_uses_the_limited_flow():
     """A nozzle with little power has thin gas at L1, so it is no fluid there.

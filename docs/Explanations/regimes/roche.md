@@ -66,14 +66,7 @@ $$\langle \dot{M}_\mathrm{L1} \rangle \;=\; \frac{\sum_k (1 - e \cos E_k)\; \chi
 
 The sums run over 64 orbital phases, numbered $k = 0$ to 63 and spaced evenly in eccentric anomaly at the midpoints $E_k$. The weight $1 - e \cos E_k$ turns equal steps in eccentric anomaly into equal steps in time, so a phase near apoapsis, where the planet moves slowly, counts for more. $\chi_k$ is 1 on the phases that satisfy Eqs. (5) and (6) and 0 elsewhere. On a circular orbit the average is the instantaneous rate. The applicable arc surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result, and the average without $\chi_k$ is kept in the diagnostics so the rate stays comparable with the source's published values.
 
-#### How accurate 64 phases are
-
-64 phases are too few for an orbit that is almost a parabola, because no phase then lies close to periapsis. Compared with the exact mean, the phases catch the part $(1 - z) / (1 + z)$ of the starlight, with $z = \left[ e / (1 + \sqrt{1 - e^2}) \right]^{64}$. Above $e = 0.9966$ they miss over 1%, and the result carries the flag `orbit_undersampled`. At $e = 0.999$ they miss 11%.
-
-**The transfer itself can be off by more than 1% at a smaller eccentricity, and no flag marks this.** The rate changes along the orbit more steeply than the starlight does, and it can start or stop between 2 phases. For random planets, the sum differs from the exact mean as follows:
-
-- Where the transfer is open on the whole orbit, the error is above 1% for more than half of the planets at $e = 0.8$. The largest errors are 7% at $e = 0.8$, 12% at $e = 0.9$ and 17% at $e = 0.95$.
-- Where it is open on only a part of the orbit, the error is often a few percent and in rare cases above 20%.
+The sum is coarse where the rate changes steeply along the orbit, or where the transfer starts or stops between 2 phases, and no flag marks this. For random planets it differs from the exact mean by up to 7% at $e = 0.8$ and 17% at $e = 0.95$ where the transfer is open on the whole orbit. Where it is open on only a part of the orbit, the error is often a few percent and in rare cases above 20%.
 
 ### Energy
 
