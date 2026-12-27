@@ -49,6 +49,7 @@ from zephyrus.dispatcher import (
     dispatch,
     roche_label,
     select,
+    select_outflow,
 )
 from zephyrus.escape import EL_escape
 from zephyrus.hydrodynamic import caldiroli_efficiency
@@ -2658,6 +2659,20 @@ def test_transfer_takes_the_composition_found_at_l1():
     assert noz['kn_L1'] == pytest.approx(kn_l1, rel=1e-2, abs=0.0)
     lift = noz['power_lift_full_orbit_W'] / noz['rate_full_orbit_kg_s']
     assert lift == pytest.approx(noz['delta_phi'] + 0.5 * noz['v_th'] ** 2, rel=1e-9, abs=0.0)
+
+
+def test_an_outflow_that_lost_on_gas_never_counts_as_the_bound_winner():
+    """L1 has more gas than boil-off, and the XUV wind beats its limited rate, so the wind is bound.
+
+    The limited boil-off rate is the largest of all, but it left the comparison before.
+    """
+    names = ('boiloff', 'hydrodynamic', 'nozzle')
+    gas, limited = (
+        dict(boiloff=6.0, nozzle=9.0),
+        dict(boiloff=5.0, hydrodynamic=4.0, nozzle=3.0),
+    )
+    assert select_outflow(names, gas, limited) == ('hydrodynamic', 'hydrodynamic')
+    assert select_outflow(names, gas, limited | {'nozzle': 4.5}) == ('nozzle', 'boiloff')
 
 
 def test_nozzle_win_keeps_the_losing_branch_flow_radius():

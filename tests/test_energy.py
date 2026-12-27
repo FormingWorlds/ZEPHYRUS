@@ -617,6 +617,10 @@ def test_the_roche_screen_takes_the_strongest_wind_beside_l1():
     roche = diag['roche']
     assert roche['flow_radius'] < roche['R_hill_periapsis'] < diag['bolometric']['R_sonic']
     assert res.flags['roche_subflag'] == 'neither'
+    # Without interior heat the residual wind is 0 and leaves the orbit to L1.
+    calm = dispatch(_envelope(F_int=0.0))
+    assert calm.rate_branch == 'roche_overflow' and 'bolometric_residual' not in calm.flags
+    assert calm.mdot == calm.diagnostics['nozzle']['rate_kg_s'] > 0.0
 
 
 @pytest.mark.physics_invariant
@@ -861,6 +865,18 @@ def test_an_open_orbit_or_a_negative_flow_is_refused(flow, e):
 
 
 @pytest.mark.physics_invariant
+def test_a_limit_above_the_gas_flow_reports_its_value_at_apoapsis():
+    """With much starlight the limit lowers no phase, and the smallest one of the orbit is reported."""
+    inp = _state(e=0.3, F_bol=1e9)
+    res = dispatch(inp)
+    wind, budget = res.diagnostics['bolometric'], res.diagnostics['power']['boiloff']
+    far = _at_distance(inp, 1.3 * inp.a)
+    law, _ = _balance(far, wind['T_wind'], r_photo=res.diagnostics['nozzle']['r_launch'])
+    assert budget['rate_limit_kg_s'] == pytest.approx(law, rel=1e-6)
+    assert wind['rate_kg_s'] == wind['rate_gas_kg_s'] < 0.5 * law
+
+
+@pytest.mark.physics_invariant
 def test_a_circular_orbit_takes_the_limit_itself():
     """Without eccentricity the rate and its limit are the ones of 1 budget, bit for bit."""
     inp = _state(a=TIDE)
@@ -945,7 +961,7 @@ NO_TIDE |= dict(settings=DispatchSettings(tidal=False))
     [
         ({}, 6451606200110.22, 'boiloff'),
         (dict(a=TIDE), 21697600744884.594, 'roche_overflow'),
-        (dict(a=TIDE, e=0.81), 65978948764174.5, 'roche_overflow'),
+        (dict(a=TIDE, e=0.81), 66405772328038.09, 'roche_overflow'),
         (NO_TIDE | dict(a=0.006 * au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=0.006 * au2m, e=0.2), 1834504482366.5535, 'boiloff'),
@@ -1014,7 +1030,10 @@ def test_a_dispatched_limit_takes_the_heat_capacity_and_the_surface_temperature(
 
 @pytest.mark.parametrize(
     'bad',
-    [{'M_p': math.nan}, {'R_p': 0.0}, {'r_hill': -Re}, {'F_bol': -1.0}, {'F_int': math.nan}],
+    [
+        *({'M_p': math.nan}, {'R_p': 0.0}, {'r_hill': -Re}, {'T_out': math.inf}),
+        *({'F_bol': -1.0}, {'F_int': math.nan}, {'F_bol': math.inf}),
+    ],
     ids=lambda bad: next(iter(bad)),
 )
 def test_the_limit_refuses_an_input_outside_its_range(bad):
@@ -1022,7 +1041,9 @@ def test_the_limit_refuses_an_input_outside_its_range(bad):
     args = dict(M_p=Me, R_p=Re, r_hill=9.0 * Re, r_photo=3.0 * Re, F_bol=1e5, F_int=50.0)
     args |= dict(profile=_gas([3e3, 2e3, 1e3]), T_surf=3e3, T_out=1e3, c_s=2e3)
     assert 0.0 < en.outflow_limit(**args)['rate_limit_kg_s'] < math.inf
-    with pytest.raises(ValueError, match=f'{next(iter(bad))} must be'):
+    name = next(iter(bad))
+    bound = 'finite and >= 0' if name in ('F_bol', 'F_int') else 'positive and finite'
+    with pytest.raises(ValueError, match=f'{name} must be {bound}'):
         en.outflow_limit(**args | bad)
 
 
@@ -1093,3 +1114,16 @@ def test_a_rate_above_the_power_stops_the_run():
     for rate, ceiling in [*refused, (1e-300, 0.0), (5e-324, 0.0)]:
         with pytest.raises(RuntimeError, match='star and interior give'):
             en.check_rate(rate, ceiling)
+
+
+def test_each_limited_rate_meets_the_final_check(monkeypatch):
+    """``dispatch`` hands its rate and the ceiling of the outflows that leave to ``check_rate``."""
+    seen = []
+    monkeypatch.setattr(en, 'check_rate', lambda *given: seen.append(given))
+    for state, name in (({}, 'boiloff'), (LOBE, 'nozzle'), (STEAM, 'boiloff')):
+        res = dispatch(_state(**state))
+        limit = res.diagnostics['power'][name]['rate_limit_kg_s']
+        assert seen.pop() == (res.mdot, pytest.approx(limit, rel=1e-12))
+    dispatch(_state(settings=OFF))
+    dispatch(_state(a=au2m, T_eq=300.0, T_base=300.0, F_xuv=100.0))  # the XUV wind wins
+    assert not seen
