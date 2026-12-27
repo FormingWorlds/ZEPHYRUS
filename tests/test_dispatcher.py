@@ -1138,6 +1138,32 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     assert 'thermostat_clamped' not in photo.flags
 
 
+def test_a_wind_launched_transfer_carries_the_clamp_of_the_wind_base():
+    """The clamped base reaches the flags of an L1 transfer that starts on the wind column.
+
+    The column of a 6.4 Earth-mass carbon dioxide planet ends below the wind base, and the
+    thermostat finds a root, so it adds no warning.
+    """
+    out = dispatch(
+        _inputs(
+            6.4 * Me,
+            3.6 * Re,
+            394.0,
+            {'CO2': 0.9, 'N2': 0.1},
+            F_xuv=35.0,
+            a=0.03 * AU,
+            M_star=0.32 * Ms,
+            p_surf=1.8e6,
+            p_top=1e-3,
+            settings=DispatchSettings(nozzle_temperature='wind'),
+        )
+    )
+    assert out.rate_branch == 'roche_overflow'
+    assert out.flags.get('base_clamped') is True and out.flags['base_clamp_decades'] > 0.5
+    assert out.diagnostics['thermostat']['clamped'] is None
+    assert 'thermostat_clamped' not in out.flags
+
+
 @pytest.mark.physics_invariant
 def test_exobase_temperature_estimator_uses_the_surface_averaged_flux():
     """The thermostat estimate of the exobase temperature is taken at F_xuv / 4.

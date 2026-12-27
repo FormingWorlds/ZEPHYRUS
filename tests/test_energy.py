@@ -557,6 +557,22 @@ def test_the_first_phase_of_l1_takes_only_its_own_share(kappa, shared):
 
 
 @pytest.mark.physics_invariant
+def test_a_shared_orbit_carries_the_warnings_of_the_wind_column():
+    """Boil-off has more mass, and L1 leaves near periapsis from a clamped wind column.
+
+    Without the wind column the transfer starts at the photosphere and has no such warning.
+    """
+    state = HELD_ORBIT | dict(F_xuv=0.0, kappa_photo=1.0)
+    wind = dispatch(_state(**state, settings=DispatchSettings(nozzle_temperature='wind')))
+    assert wind.rate_branch == 'boiloff' and wind.flags.get('nozzle_partial_orbit') is True
+    assert wind.flags.get('base_clamped') is True
+    assert wind.flags.get('thermostat_clamped') == 'low'
+    photo = dispatch(_state(**state))
+    assert photo.rate_branch == 'roche_overflow' and photo.mdot > 0.0
+    assert not {'base_clamped', 'thermostat_clamped'} & photo.flags.keys()
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('gas_l1, part_l1', [(5.0, 0.0), (5.001, 0.25)], ids=['tie', 'more'])
 def test_boiloff_keeps_a_phase_where_both_gas_flows_are_equal(gas_l1, part_l1):
     """Boil-off carries 5 kg/s everywhere, and the gas flow of L1 meets it on 1 phase of 2.

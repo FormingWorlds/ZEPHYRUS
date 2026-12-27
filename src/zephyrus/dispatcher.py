@@ -756,7 +756,6 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     ceiling = nozzle_ceiling if winner == 'nozzle' else bolo_ceiling
     if mixed and winner in gas_rates:
         flags.update(candidate_flags['boiloff' if gate_open else 'residual'], **nozzle_flags)
-        flags['power_limited'] = True
         diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = mixed
         ceiling = mixed['rate_limit_kg_s']
     # Only the warnings of the outflows that leave reach the result.
