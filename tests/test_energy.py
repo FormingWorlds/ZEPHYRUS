@@ -755,7 +755,7 @@ def test_the_roche_screen_takes_the_strongest_wind_beside_l1():
     """
     res = dispatch(_envelope())
     diag = res.diagnostics
-    assert res.rate_branch == 'roche_overflow' and res.flags['bolometric_residual'] is True
+    assert res.rate_branch == 'roche_overflow' and res.flags.get('bolometric_residual') is True
     assert res.mdot > diag['nozzle']['rate_kg_s']  # both leave
     assert _xuv_wind(diag) > 100.0 * diag['bolometric']['rate_kg_s'] > 0.0
     roche = diag['roche']
@@ -801,7 +801,9 @@ def test_the_residual_wind_and_l1_share_an_eccentric_orbit():
         l1_wins = noz['applicable'] and noz['rate_gas_kg_s'] > cap
         loss.append(noz['rate_kg_s'] if l1_wins else min(cap, limit))
     assert res.mdot == pytest.approx(np.average(loss, weights=w), rel=1e-9)
-    assert res.flags['bolometric_residual'] is True and res.flags['power_limited'] is True
+    assert (
+        res.flags.get('bolometric_residual') is True and res.flags.get('power_limited') is True
+    )
     assert res.diagnostics['bolometric']['rate_kg_s'] < 0.85 * res.mdot
 
 
