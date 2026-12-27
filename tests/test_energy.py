@@ -147,7 +147,7 @@ def test_the_outflow_with_more_gas_wins_whatever_it_costs(M_p, R_p, a, warmth, b
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_the_rate_is_the_smaller_of_gas_flow_and_energy_balance(validation_plot):
+def test_the_rate_is_the_smaller_of_gas_flow_and_energy_balance():
     """Both branches follow the closed form over 8 decades of starlight.
 
     Physical scenario: a hydrogen planet that boils off and one that overflows
@@ -159,9 +159,9 @@ def test_the_rate_is_the_smaller_of_gas_flow_and_energy_balance(validation_plot)
     surface, a quarter of the flux, a gas that keeps its heat, and a gas that leaves at
     rest all miss by over 5 percent.
     """
-    flux, lines = np.logspace(0.0, 8.0, 17), []
+    flux = np.logspace(0.0, 8.0, 17)
     for branch, state in OUTFLOWS:
-        rates, laws = [], []
+        laws = []
         for F_bol in flux:
             inp = _state(F_bol=F_bol, **state)
             res, off = dispatch(inp), dispatch(_state(F_bol=F_bol, settings=OFF, **state))
@@ -172,7 +172,6 @@ def test_the_rate_is_the_smaller_of_gas_flow_and_energy_balance(validation_plot)
             free = off.mdot
             assert res.mdot == pytest.approx(min(law, free), rel=1e-6)
             assert res.flags.get('power_limited', False) == (law < free)
-            rates.append(res.mdot)
             laws.append(law)
         # The scan meets all 3 cases: interior alone, star, no limit.
         assert laws[0] == pytest.approx(_balance(inp, T_out, F_bol=0.0)[0], rel=1e-2)
@@ -191,26 +190,6 @@ def test_the_rate_is_the_smaller_of_gas_flow_and_energy_balance(validation_plot)
             assert abs(_balance(inp, T_out, **wrong)[0] / right - 1.0) > 0.05, wrong
         need = _balance(inp, T_out)[1]
         assert need / (need - 0.5 * kb * T_out / MU_H2) > 1.05  # a gas that leaves at rest
-        lines.append((rates, laws, free))
-
-    def figure():
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.4, 5))
-        for (rates, laws, free), name in zip(lines, ('Boil-off', 'L1')):
-            (line,) = ax.loglog(flux, laws, '-', label=f'{name}, energy balance')
-            ax.axhline(free, ls='--', color=line.get_color(), label=f'{name}, gas alone')
-            ax.loglog(flux, rates, 'o', color=line.get_color(), label=f'{name}, code')
-        ax.set_xlabel(r'Bolometric flux of the star $F_\mathrm{bol}$ [W m$^{-2}$]')
-        ax.set_ylabel(r'Mass-loss rate [kg s$^{-1}$]')
-        ax.minorticks_off()
-        ax.set_ylim(
-            0.3 * min(min(line[1]) for line in lines), 30 * max(line[2] for line in lines)
-        )
-        fig.legend(loc='outside upper center', ncols=2, fontsize=9)
-        return fig
-
-    validation_plot(figure, 'power_limit_closed_form')
 
 
 def _tang_figures():
@@ -228,7 +207,7 @@ def _tang_figures():
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
+def test_the_starlight_limit_follows_the_run_of_tang_2024():
     """The limit without interior heat gives the bolometric-limited rate of Tang et al.
 
     Physical scenario: a core of 3.6 Earth masses with a H/He envelope of 1.3 to 4.7
@@ -281,24 +260,6 @@ def test_the_starlight_limit_follows_the_run_of_tang_2024(validation_plot):
     assert np.all(with_tide / tang > 1.15) and np.all(with_tide / tang < 1.3)
     depth_10 = fig['L_bol'] * ergpersecondtowatt / need
     assert np.all(depth_10 / tang > 1.15) and np.all(free / tang > 1.5)
-
-    def figure():
-        import matplotlib.pyplot as plt
-
-        gas = 100.0 * fig['fraction_free']
-        fig_, ax = plt.subplots(figsize=(6.4, 5))
-        ax.semilogy(gas, tang, '-', label='Tang et al. (2024), star limit')
-        ax.semilogy(gas, depth_10, '--', label='Disc at optical depth 10')
-        ax.semilogy(gas, free, ':', label='Tang et al. (2024), no limit')
-        ax.semilogy(gas, limits, 'o', label='ZEPHYRUS, starlight only')
-        ax.set_xlabel('Gas in the envelope [% of the planet mass]')
-        ax.set_ylabel(r'Mass-loss rate [kg s$^{-1}$]')
-        ax.minorticks_off()
-        ax.set_ylim(2e12, 2e16)
-        fig_.legend(loc='outside upper center', ncols=2, fontsize=9)
-        return fig_
-
-    validation_plot(figure, 'power_limit_tang2024')
 
 
 @pytest.mark.physics_invariant
