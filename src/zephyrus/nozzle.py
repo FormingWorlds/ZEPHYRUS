@@ -403,6 +403,7 @@ def nozzle_candidate(
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
         over the arc where the overflow description applies and held below
+        ``rate_limit``, and ``detail['rate_gas_kg_s']`` is the one without
         ``rate_limit``; ``detail['phases']`` lists time weight, separation, temperature
         and sound speed at L1, and this rate at each phase, ``None`` off the arc.
         The detail dict holds the mass ratio and curvature; the
@@ -446,7 +447,7 @@ def nozzle_candidate(
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
-    applicable_sum = saturated_sum = limited_sum = 0.0
+    applicable_sum = saturated_sum = limited_sum = gas_sum = 0.0
     phases = []
     for w, sep in orbit_nodes(a, e, n_phase):
         st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
@@ -457,9 +458,11 @@ def nozzle_candidate(
         # the nozzle carries nothing.
         sonic = st['R_sonic'] >= st['R_L1']
         is_open = sonic and _collisional(st, kn_crit)
-        if sonic and st['flow'] < st['rate']:
-            # The limit counts also where it leaves too little gas for a fluid.
-            limited_sum += w * _collisional(st | {'flow': st['rate']}, kn_crit)
+        # The limit counts also where it leaves too little gas for a fluid.
+        gas_open = sonic and _collisional(st | {'flow': st['rate']}, kn_crit)
+        if gas_open:
+            gas_sum += w * st['rate']
+            limited_sum += w * (st['flow'] < st['rate'])
         phases.append((w, sep, st['T'], st['v_th'], st['flow'] if is_open else None))
         if is_open:
             duty_rate_sum += w * st['flow']
@@ -494,6 +497,7 @@ def nozzle_candidate(
         rate_periapsis_kg_s=peri['rate'],
         rate_apoapsis_kg_s=apo['rate'],
         rate_applicable_kg_s=duty_rate_sum / w_sum,
+        rate_gas_kg_s=gas_sum / w_sum,
         phases=phases,
         n_L1_m3=n_l1,
         H_L1_m=h_l1,

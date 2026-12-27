@@ -51,7 +51,8 @@ from zephyrus.profiles import Profile, photospheric_level, wind_base_level
 #    competes and the larger one wins; contested conventions are flagged.
 # 5. The final rate is the largest of the surviving branch rate, the
 #    admitted bolometric residual, and the L1 nozzle rate (Jackson et al.
-#    2017), labeled by the winner.
+#    2017), labeled by the winner. Of the bolometric candidate and the
+#    nozzle only the one with the larger gas flow competes.
 # 6. The Roche screen tests the winning branch's flow radius against the
 #    periapsis Hill radius and renames an overflowing state
 #    ``roche_overflow`` without changing its rate.
@@ -71,8 +72,8 @@ REGIME_LABELS = (
 # for the erosion scaling law; the dispatcher does not yet route to it).
 
 # The final comparison. Each candidate is admitted by a condition on the
-# state and the largest admitted rate is dispatched; ties go to the earlier
-# entry. The table is the reference the regimes page reproduces.
+# state and the largest rate that ``select_outflow`` leaves is dispatched;
+# ties go to the earlier entry. The table is the reference the regimes page reproduces.
 CANDIDATES = ('hydrostatic', 'boiloff', 'hydrodynamic', 'residual', 'nozzle')
 
 _TINY = 1e-300
@@ -119,6 +120,24 @@ def select(candidates: tuple[str, ...], rates: dict[str, float]) -> str:
         if rates[name] > rates[best]:
             best = name
     return best
+
+
+def select_outflow(
+    candidates: tuple[str, ...], gas_rates: dict[str, float], rates: dict[str, float]
+) -> tuple[str, str]:
+    """The winning candidate, and the winner among those bound to the planet.
+
+    Boil-off (or its residual) and the L1 transfer draw on the same power, so ``gas_rates``,
+    the rates [kg/s] without the power of star and interior, pick the one that competes. Its
+    limited rate in ``rates`` [kg/s] then meets the other candidates. A nozzle win leaves the
+    largest of the other rates as the bound winner; any other winner is bound itself.
+    """
+    pair = tuple(name for name in candidates if name in gas_rates)
+    chosen = select(pair, gas_rates) if pair else None
+    winner = select(tuple(c for c in candidates if c == chosen or c not in pair), rates)
+    if winner != 'nozzle':
+        return winner, winner
+    return winner, select(tuple(c for c in candidates if c != 'nozzle'), rates)
 
 
 def roche_label(
@@ -378,6 +397,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         bolo_rate,
         inputs.e,
     )
+    bolo_gas = bolo['rate_gas_kg_s'] = bolo_rate
     bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
     if st.bolometric_limit and bolo_ceiling < bolo_rate:
         bolo_rate = bolo_ceiling
@@ -622,10 +642,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         residual=bolo_rate,
         nozzle=nozzle_rate,
     )
-    winner = select(admit, rates)
+    gas_rates = dict(boiloff=bolo_gas, residual=bolo_gas, nozzle=noz['rate_gas_kg_s'])
     # A nozzle win keeps the bound winner's flow radius: the lobe radius
     # would pin xi_flow at the fixed lobe-to-Hill ratio.
-    bound = select(tuple(c for c in admit if c != 'nozzle'), rates)
+    winner, bound = select_outflow(admit, gas_rates, rates)
     flow_radii = {
         'hydrostatic': hsd['r_exo'],
         'boiloff': bolo['R_sonic'],
@@ -703,10 +723,11 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         adm = admitted(
             gate_open, kn_sc <= edge, unstable, bolo['competes'], noz_e['applicable']
         )
-        bound_e = select(tuple(c for c in adm if c != 'nozzle'), rates_e)
+        won, bound_e = select_outflow(
+            adm, dict(gas_rates, nozzle=noz_e['rate_gas_kg_s']), rates_e
+        )
         radius = flow_radii[bound_e]
         xi_e = r_hill / radius if radius > 0 else math.inf
-        won = select(adm, rates_e)
         renamed_e = roche_label(xi_e, xi_ktide, won == 'nozzle', reaches_lobe)[0]
         counterfactual[edge] = 'roche_overflow' if renamed_e else branch_of[won]
     diag['knudsen']['counterfactual_labels'] = counterfactual
