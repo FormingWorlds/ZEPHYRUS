@@ -572,7 +572,6 @@ def nozzle_candidate(
         st['is_limited'] = would_flow and st['flow'] < st['rate']
         st['switches'] = (
             *(st[key] for key in ('is_open', 'is_limited', 'saturated')),
-            st['flow'] < st['rate'],
             *(budget_switches(st['budget'], st['rate']) if budget_at else ()),
         )
         return st
