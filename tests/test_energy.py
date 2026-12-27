@@ -458,6 +458,8 @@ TIDE = 5.0 * Re * (3.0 * 0.5 * Ms / (0.8 * Me)) ** (1.0 / 3.0)
 HELD_ORBIT = dict(a=TIDE, e=0.6, T_base=1500.0)
 STRONG_LIGHT = dict(a=0.025 * au2m, e=0.45, T_base=1500.0, F_bol=1e6)
 HEAT_PAYS = HELD_ORBIT | dict(T_base=2500.0)
+# The heat lifts the gas to the Hill radius near periapsis only, so the disc of the light has a kink.
+HEAT_LIFTS = dict(a=0.5 * TIDE, e=0.2, T_base=1750.0, F_bol=2e5, F_int=1.0, kappa_photo=1e-3)
 # The need is only just above 0 at periapsis, so the limit has a narrow peak there.
 NARROW = HELD_ORBIT | dict(T_base=1755.0, kappa_photo=1e-4, F_bol=1e3, F_int=1.0)
 # Without a tide the need is the same at each phase, and only the light sets the limit.
@@ -911,8 +913,17 @@ def _mean_loss(inp, gas, **column):
         (HEAT_PAYS | dict(e=0.9), 0.90),
         (NARROW, 1.0),
         (BARE | dict(e=0.6, a=0.08 * au2m, F_bol=8e6), 0.50),
+        (HEAT_LIFTS, 0.92),
     ],
-    ids=['whole orbit', 'strong light', 'heat pays', 'high e', 'narrow peak', 'no tide'],
+    ids=[
+        'whole orbit',
+        'strong light',
+        'heat pays',
+        'high e',
+        'narrow peak',
+        'no tide',
+        'disc',
+    ],
 )
 def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
     """Over an orbit the rate is the mean of the smaller of gas flow and energy balance.
@@ -922,7 +933,7 @@ def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
     the rate itself, and the one of the interior follows the same rule, to 1e-3, the error
     of the sum. One limit from the mean light and the periapsis misses by over 5 percent, and
     64 phases miss the narrow peak by over 50 percent. The test reads the boil-off candidate,
-    since L1 carries more gas in 4 of the 6 states, and its budget with the limit off, since
+    since L1 carries more gas in 4 of the 7 states, and its budget with the limit off, since
     a dispatched rate can hold the gas of both.
     """
     inp = _state(**state)
