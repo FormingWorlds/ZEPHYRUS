@@ -1,6 +1,6 @@
 """
 !!! info "`energy.py`"
-    Energy limit of the bolometrically driven outflows, boil-off and the L1 nozzle.<br>
+    Power limit of the bolometrically driven outflows, boil-off and the L1 nozzle.<br>
     Author: Tim Lichtenberg
 """
 
@@ -116,7 +116,7 @@ def outflow_limit(
 ) -> dict:
     """Largest mass-loss rate that star and interior can pay for.
 
-    First law for 1 kg of gas in a steady stream, from rest at the surface to the
+    Energy balance of 1 kg of gas in a steady stream, from rest at the surface to the
     sound speed at the Hill radius (Erkaev et al. 2007, Eq. 14, p. 331), or at infinity
     without the tide of the star::
 
@@ -249,7 +249,7 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
         Budget of :func:`outflow_limit` at a separation in units of the semi-major axis. Its
         limits must not rise with the separation, and its lift must not fall.
     flow : float
-        Rate without the energy limit [kg s^-1].
+        Rate without the power limit [kg s^-1].
     e : float
         Eccentricity.
 

@@ -72,7 +72,7 @@ In a coupled run the atmosphere module supplies the profile. Here `isothermal_pr
 - The top pressure, $0.1\,\mathrm{nbar}$. The XUV wind base sits near $1\,\mathrm{nbar}$ ($2\,\mathrm{nbar}$ on this carbon dioxide planet, step 5). If the profile stops below the wind base, the code clamps the base: a clamp, in the code's terms, replaces a value outside the range the code can evaluate with the nearest value inside it. Here the base would be placed at the profile top, and the flags `base_clamped` and `base_clamp_decades` would report it and how many decades of pressure it moved.
 - The photospheric opacity, $0.01\,\mathrm{m^2\,kg^{-1}}$. It sets the level the boil-off outflow of step 4 starts from, and the boil-off rate scales as its inverse. The value is a typical grey opacity, not a computed one. A coupled run should pass the mean opacity that the atmosphere model (AGNI, in PROTEUS) finds at the photospheric level.
 - The orbit. At $0.0775\,\mathrm{au}$ from a star of one solar luminosity, the equilibrium temperature is $1000\,\mathrm{K}$. Deriving the temperature and the bolometric flux from the orbit keeps the three consistent.
-- The interior heat flux, $1\,\mathrm{W\,m^{-2}}$. Together with the starlight it pays for the lift of the gas, so it is a part of the energy limit in step 4. The starlight gives far more on this planet, so the interior changes that limit by less than 0.01%.
+- The interior heat flux, $1\,\mathrm{W\,m^{-2}}$. Together with the starlight it pays for the lift of the gas, so it is a part of the power limit in step 4. The starlight gives far more on this planet, so the interior changes that limit by less than 0.01%.
 
 The age and the element inventories (`reservoirs`, here one Earth atmosphere of $\mathrm{CO_2}$ by mass) are optional. Supply them anyway: the diagnostics use them to check whether the rate could have been sustained for that long (step 5).
 
@@ -197,12 +197,12 @@ regime     boiloff
 mdot       2.006e+12 kg/s
 Lambda     2.89
 threshold  20, band (15.0, 35.0)
-flags      ['energy_limited']
+flags      ['power_limited']
 ```
 
 At $1\,M_\oplus$ and $1.5\,R_\oplus$, this hydrogen and helium envelope has $\Lambda = 2.89$, far below 20, and loses $2.0 \times 10^{12}\,\mathrm{kg\,s^{-1}}$. Boil-off is the regime of the first few million years, while young planets are still hot and inflated. The threshold itself has a literature range of 15 to 35, printed beside it.
 
-The flag `energy_limited` says what sets this rate. The gas alone would flow out faster, but it needs energy to climb out of the planet's gravity, and star and interior give only so much power. The dispatcher returns the largest rate that they can pay for, the [energy limit](../Explanations/regimes/energy_limit.md). Without the limit (`bolometric_limit = False`) the loss would be 67 times faster. The limited rate rests on the starlight, which does not reach the deepest layers of a thick envelope, so the true rate can be much lower ([what the limit gets wrong](../Explanations/regimes/energy_limit.md#what-the-limit-gets-wrong)).
+The flag `power_limited` says what sets this rate. The gas alone would flow out faster, but it needs energy to climb out of the planet's gravity, and star and interior give only so much power. The dispatcher returns the largest rate that they can pay for, the [power limit](../Explanations/regimes/boiloff.md#the-power-limit). Without the limit (`power_limit = False`) the loss would be 67 times faster. The limited rate rests on the starlight, which does not reach the deepest layers of a thick envelope, so the true rate can be much lower ([where the limit is too high or too low](../Explanations/regimes/boiloff.md#where-the-limit-is-too-high-or-too-low)).
 
 No other flag fires here, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
 

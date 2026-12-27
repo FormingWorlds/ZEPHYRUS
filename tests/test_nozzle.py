@@ -389,7 +389,7 @@ def test_collisionality_at_l1_gates_each_phase():
     held = nozzle_candidate(
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, rate_limit=lambda *phase: limit
     )[1]
-    assert 0.0 < held['energy_limited_orbit_fraction']
+    assert 0.0 < held['power_limited_orbit_fraction']
     assert max(flow for *_, flow in held['phases']) == limit
     for detail in (ecc_mid, held):
         flows = [flow for *_, flow in detail['phases']]
@@ -411,8 +411,8 @@ def test_collisionality_at_l1_gates_each_phase():
         kn_crit=3.0 * ecc_kn_peri,
         rate_limit=lambda *phase: 0.0,
     )[1]
-    assert not shut['applicable'] and ecc_mid['energy_limited_orbit_fraction'] == 0.0
-    assert shut['energy_limited_orbit_fraction'] == ecc_mid['applicable_orbit_fraction']
+    assert not shut['applicable'] and ecc_mid['power_limited_orbit_fraction'] == 0.0
+    assert shut['power_limited_orbit_fraction'] == ecc_mid['applicable_orbit_fraction']
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=bad)
@@ -433,7 +433,7 @@ def test_a_limit_counts_only_where_the_gas_would_cross_l1():
     shut = nozzle_candidate(*state, rate_limit=lambda *phase: 0.0)[1]
     assert free['R_sonic_over_R_L1'] > 1.0 > free['R_sonic_over_R_L1_apoapsis']
     assert 0.0 < free['applicable_orbit_fraction'] < 1.0
-    assert shut['energy_limited_orbit_fraction'] == free['applicable_orbit_fraction']
+    assert shut['power_limited_orbit_fraction'] == free['applicable_orbit_fraction']
 
 
 def test_curvature_rejects_unphysical_mass_ratio():

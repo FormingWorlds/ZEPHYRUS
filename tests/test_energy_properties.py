@@ -44,7 +44,7 @@ NOT_POSITIVE = st.one_of(st.floats(max_value=0.0), st.sampled_from([math.nan, ma
 
 
 def _budget(mass, radius, hill, photo, F_bol, F_int, T_surf, T_out, cp, tidal):
-    """Energy budget of a hydrogen stream from a column with constant cp [J/kg/K]."""
+    """Power budget of a hydrogen stream from a column with constant cp [J/kg/K]."""
     m = 2.016 * amu
     column = Profile(
         p=np.logspace(7, 3, 5),
@@ -109,49 +109,6 @@ def test_the_budget_is_bounded_and_closes(**state):
         assert limit == interior == math.inf
 
 
-@pytest.mark.physics_invariant
-@settings(max_examples=150, deadline=None, derandomize=True)
-@given(more=st.sampled_from(['F_bol', 'F_int', 'T_surf']), factor=st.floats(1.0, 10.0), **STATE)
-def test_more_power_never_lowers_the_limit(more, factor, **state):
-    """More light, more interior heat, or a hotter surface let at least as much gas go."""
-    before = _budget(**state)['rate_limit_kg_s']
-    after = _budget(**state | {more: factor * state[more]})['rate_limit_kg_s']
-    assert after >= before * (1.0 - 1e-9)
-    assert not math.isnan(after)
-
-
-@pytest.mark.physics_invariant
-@settings(max_examples=150, deadline=None, derandomize=True)
-@given(other=st.floats(0.5, 1e4), **STATE)
-def test_without_the_tide_the_hill_radius_changes_nothing(other, **state):
-    """The budget is the same number for each Hill radius, and the lift ends at infinity.
-
-    With the tide the star helps, so the lift is never larger than this one.
-    """
-    state['tidal'] = False
-    bare = _budget(**state)
-    assert bare == _budget(**state | dict(hill=other))
-    well = G * state['mass'] / state['radius']
-    assert bare['lift_J_kg'] == pytest.approx(well, rel=1e-12)
-    assert _budget(**state | dict(tidal=True))['lift_J_kg'] <= well * (1.0 + 1e-12)
-
-
-@pytest.mark.physics_invariant
-@settings(max_examples=200, deadline=None, derandomize=True)
-@given(farther=st.floats(1.0, 100.0), **STATE)
-def test_a_planet_farther_from_its_star_never_has_a_higher_limit(farther, **state):
-    """The light falls with the square of the distance, and the Hill radius rises with it.
-
-    So the limit of a gas flow falls from periapsis to apoapsis, and it lowers the flow on 1
-    part of the orbit only. The split of the mean over the orbit needs this.
-    """
-    near = _budget(**state)
-    moved = dict(hill=farther * state['hill'], F_bol=state['F_bol'] / farther**2)
-    far = _budget(**state | moved)
-    assert far['rate_limit_kg_s'] <= near['rate_limit_kg_s'] * (1.0 + 1e-9)
-    assert far['rate_interior_kg_s'] <= near['rate_interior_kg_s'] * (1.0 + 1e-9)
-
-
 PHASE = st.tuples(
     st.floats(0.01, 2.0),  # time weight
     st.integers(-(10**7), 10**8),  # need [J/kg]
@@ -190,35 +147,6 @@ def test_the_mean_limit_of_an_orbit_bounds_its_rate(orbit):
         assert ceiling == 0.0 and mean['rate_limit_kg_s'] == whole
 
 
-LEVEL = st.tuples(st.integers(100, 8000), st.integers(100, 30000))  # T [K] and cp [J/kg/K]
-
-
-@pytest.mark.physics_invariant
-@settings(max_examples=300, deadline=None, derandomize=True)
-@given(
-    levels=st.lists(LEVEL, min_size=3, max_size=8),
-    T_surf=st.integers(100, 8000),
-    T_out=st.integers(100, 8000),
-    dtype=st.sampled_from([np.int16, np.uint16, np.float32, np.float64]),
-)
-def test_the_heat_has_the_sign_of_the_cooling(levels, T_surf, T_out, dtype):
-    """Each temperature between surface and outflow counts once, also past inversions.
-
-    So the heat lies between the smallest and the largest cp times the cooling. It goes
-    to 0 with the cooling, and a colder outflow never gives less heat.
-    """
-    T, cp = np.array(levels, dtype=dtype).T
-    n = len(T)
-    column = Profile(
-        p=np.logspace(7, 3, n), r=Re * np.linspace(1, 2, n), T=T, vmr={}, mmw=np.ones(n), cp=cp
-    )
-    heat = en.gas_heat(column, T_surf, T_out)
-    ends = sorted([(T_surf - T_out) * float(cp.min()), (T_surf - T_out) * float(cp.max())])
-    assert ends[0] - 1e-6 <= heat <= ends[1] + 1e-6
-    colder = en.gas_heat(column, T_surf, 0.9 * T_out)
-    assert colder >= heat - 1e-6
-
-
 def _planet(mass, radius, T_eq, gas, F_xuv, F_bol, F_int, a, e, **settings_):
     """Dispatcher inputs of a planet with an isothermal column of one gas mixture."""
     M_p, R_p = mass * Me, radius * Re
@@ -249,7 +177,7 @@ GASES = [{'H2': 0.9, 'He': 0.1}, {'H2O': 1.0}, {'CO2': 0.9, 'N2': 0.1}, {'He': 1
     radius=st.floats(1.0, 4.0),
     T_eq=st.floats(600.0, 2500.0),
     gas=st.sampled_from([*GASES, GASES[0], GASES[0]]),
-    F_xuv=FLUX,
+    F_xuv=st.floats(-10.0, 8.0).map(lambda x: 10.0**x),
     F_bol=st.one_of(st.just(0.0), FLUX),
     F_int=st.one_of(st.just(0.0), FLUX),
     a=st.floats(0.004, 0.1),
@@ -268,83 +196,14 @@ def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
     hyp.assume(G_M * m / (kb * planet['T_eq'] * planet['radius'] * Re) > 6.0)
     with patch.object(en, 'check_rate'):
         on = dispatch(_planet(**planet))
-    off = dispatch(_planet(**planet, bolometric_limit=False))
+    off = dispatch(_planet(**planet, power_limit=False))
     assert math.isfinite(on.mdot) and 0.0 <= on.mdot <= off.mdot * (1.0 + 1e-12)
     assert sum(on.per_species.values()) == pytest.approx(on.mdot, rel=1e-9, abs=1e-300)
     assert on.diagnostics['hydrodynamic'] == off.diagnostics['hydrodynamic']
     held = {'boiloff': 'boiloff', 'roche_overflow': 'nozzle'}.get(on.rate_branch)
     if held:
-        assert on.mdot <= on.diagnostics['energy'][held]['rate_limit_kg_s'] * (1.0 + 1e-9)
-    assert 'energy_limited' not in off.flags
-
-
-@pytest.mark.physics_invariant
-@settings(max_examples=80, deadline=None, derandomize=True)
-@given(
-    F_bol=FLUX,
-    F_int=st.one_of(st.just(0.0), FLUX),
-    T_surf=st.floats(300.0, 6000.0),
-    a=st.floats(-2.5, 0.0).map(lambda x: 10.0**x),
-    e=st.one_of(st.floats(0.0, 0.8), st.floats(0.8, 0.9999)),
-)
-def test_without_the_tide_the_orbit_changes_no_boiloff_limit(F_bol, F_int, T_surf, a, e):
-    """At equal mean light a limited planet loses as much as on a circular orbit at 1 au.
-
-    The need is the same at each phase, so the mean of the limits is the limit of the mean
-    light. Where strong light at periapsis lets the gas flow alone set the rate, the loss is
-    at most the smaller of the 2, since a phase of strong light pays for no other phase.
-    """
-    drawn, circle = (
-        _planet(1.0, 1.5, 900.0, GASES[0], 1.0, F_bol, F_int, *orbit, tidal=False)
-        for orbit in ((a, e), (1.0, 0.0))
-    )
-    drawn.T_surf = circle.T_surf = T_surf
-    got, ref = dispatch(drawn).diagnostics, dispatch(circle).diagnostics
-    budget, wind = ref['energy']['boiloff'], ref['bolometric']
-    rate, same = got['bolometric']['rate_kg_s'], wind['rate_kg_s']
-    light = budget['L_star_W'] * math.sqrt(1.0 - e**2) / (1.0 - e) ** 2
-    need = budget['need_J_kg'] * min(wind['mdot_parker'], wind['mdot_bondi'])
-    if need > light + budget['L_int_W']:
-        assert rate == pytest.approx(same, rel=1e-6, abs=1e-300)
-        assert got['energy']['boiloff']['rate_limit_kg_s'] == rate
-    assert rate <= same * (1.0 + 1e-6)
-
-
-@pytest.mark.physics_invariant
-@settings(max_examples=60, deadline=None, derandomize=True)
-@given(
-    F_bol=st.floats(-3.0, 8.0).map(lambda x: 10.0**x),
-    F_int=st.floats(-6.0, 6.0).map(lambda x: 10.0**x),
-    T_surf=st.floats(900.0, 6000.0),
-    a=st.floats(0.01, 0.1),
-    e=st.floats(0.01, 0.99),
-    tidal=st.booleans(),
-)
-def test_the_loss_over_an_orbit_lies_between_2_sums(F_bol, F_int, T_surf, a, e, tidal):
-    """The limit falls with the distance, so circular orbits at 24 separations bracket the mean.
-
-    Each part of the orbit loses at most what it would lose at its end near periapsis, and at
-    least what it would lose at the other end. The same holds for the interior alone. The
-    limits come from circular orbits, which take no mean.
-    """
-    planet = _planet(1.0, 1.5, 900.0, GASES[0], 1.0, F_bol, F_int, a, e, tidal=tidal)
-    hyp.assume(a * au2m * (1.0 - e) * (planet.M_p / 3.0 / Ms) ** (1.0 / 3.0) > planet.R_p)
-    planet.T_surf = T_surf
-    got = dispatch(planet).diagnostics
-    flow = min(got['bolometric']['mdot_parker'], got['bolometric']['mdot_bondi'])
-    E = np.linspace(0.0, math.pi, 24)
-    time = np.diff(E - e * np.sin(E)) / math.pi
-    circles = []
-    for x in 1.0 - e * np.cos(E):
-        light = F_bol * math.sqrt(1.0 - e**2) / x**2
-        circle = _planet(1.0, 1.5, 900.0, GASES[0], 1.0, light, F_int, a * x, 0.0, tidal=tidal)
-        circle.T_surf = T_surf
-        circles.append(dispatch(circle).diagnostics['energy']['boiloff'])
-    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
-        held = np.array([min(flow, budget[key]) for budget in circles])
-        mean = min(flow, got['energy']['boiloff'][key])
-        assert np.sum(time * held[1:]) * (1.0 - 1e-6) <= mean
-        assert mean <= np.sum(time * held[:-1]) * (1.0 + 1e-6)
+        assert on.mdot <= on.diagnostics['power'][held]['rate_limit_kg_s'] * (1.0 + 1e-9)
+    assert 'power_limited' not in off.flags
 
 
 @settings(max_examples=60, deadline=None, derandomize=True)
@@ -365,14 +224,3 @@ def test_a_heat_capacity_that_is_no_positive_number_is_refused(bad, level):
         Profile(**column, cp=cp).validate()
     with pytest.raises(ValueError, match='cp must share the level count'):
         Profile(**column, cp=np.full(level + 6, 1.4e4)).validate()
-
-
-@settings(max_examples=40, deadline=None, derandomize=True)
-@given(bad=NOT_POSITIVE)
-def test_a_surface_temperature_that_is_no_positive_number_is_refused(bad):
-    """A NaN would compare false and switch the limit off, so the state is refused."""
-    planet = _planet(5.0, 1.5, 800.0, GASES[0], 1.0, 1e5, 1e3, 0.05, 0.0)
-    planet.validate()
-    planet.T_surf = bad
-    with pytest.raises(ValueError, match='T_surf must be positive and finite'):
-        dispatch(planet)

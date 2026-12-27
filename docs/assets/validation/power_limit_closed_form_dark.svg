@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_energy.py::test_the_rate_is_the_smaller_of_gas_flow_and_first_law; command: pytest tests/test_energy.py::test_the_rate_is_the_smaller_of_gas_flow_and_first_law --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[17, 0.0, 8.0, 4.0, 1.5, 10.67044934818032, 16.107544770592966, 12.607829752714174, 1.1039323165011243], [1, 0.0, 0.0, 0.0, 0.0, 14.410247818568541, 14.410247818568541, 14.410247818568541, 0.0], [17, 0.0, 8.0, 4.0, 1.5, 10.67044934818032, 14.410247818568541, 12.384932461322798, 0.9044464887525112], [17, 0.0, 8.0, 4.0, 1.5, 10.614624492225698, 15.297734576520192, 12.08130482831366, 0.9235022102079545], [1, 0.0, 0.0, 0.0, 0.0, 13.163358262620845, 13.163358262620845, 13.163358262620845, 0.0], [17, 0.0, 8.0, 4.0, 1.5, 10.614624492225698, 13.163358262620845, 11.74759022392691, 0.636466530988824]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_energy.py::test_the_rate_is_the_smaller_of_gas_flow_and_energy_balance; command: pytest tests/test_energy.py::test_the_rate_is_the_smaller_of_gas_flow_and_energy_balance --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[17, 0.0, 8.0, 4.0, 1.5, 10.67044934818032, 16.107544770592966, 12.607829752714174, 1.1039323165011243], [1, 0.0, 0.0, 0.0, 0.0, 14.410247818568541, 14.410247818568541, 14.410247818568541, 0.0], [17, 0.0, 8.0, 4.0, 1.5, 10.67044934818032, 14.410247818568541, 12.384932461322798, 0.9044464887525112], [17, 0.0, 8.0, 4.0, 1.5, 10.614624492225698, 15.297734576520192, 12.08130482831366, 0.9235022102079545], [1, 0.0, 0.0, 0.0, 0.0, 13.163358262620845, 13.163358262620845, 13.163358262620845, 0.0], [17, 0.0, 8.0, 4.0, 1.5, 10.614624492225698, 13.163358262620845, 11.74759022392691, 0.636466530988824]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -42,7 +42,7 @@ z
      <g id="line2d_1">
       <path d="M 121.129545 323.1 
 L 121.129545 45.9 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_2">
       <defs>
@@ -113,7 +113,7 @@ z
      <g id="line2d_3">
       <path d="M 202.293182 323.1 
 L 202.293182 45.9 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_4">
       <g>
@@ -174,7 +174,7 @@ z
      <g id="line2d_5">
       <path d="M 283.456818 323.1 
 L 283.456818 45.9 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_6">
       <g>
@@ -226,7 +226,7 @@ z
      <g id="line2d_7">
       <path d="M 364.620455 323.1 
 L 364.620455 45.9 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_8">
       <g>
@@ -830,7 +830,7 @@ z
      <g id="line2d_9">
       <path d="M 64.315 279.65893 
 L 421.435 279.65893 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_10">
       <defs>
@@ -856,7 +856,7 @@ L -3.5 0
      <g id="line2d_11">
       <path d="M 64.315 231.829735 
 L 421.435 231.829735 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_12">
       <g>
@@ -904,7 +904,7 @@ z
      <g id="line2d_13">
       <path d="M 64.315 184.000539 
 L 421.435 184.000539 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_14">
       <g>
@@ -925,7 +925,7 @@ L 421.435 184.000539
      <g id="line2d_15">
       <path d="M 64.315 136.171344 
 L 421.435 136.171344 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_16">
       <g>
@@ -965,7 +965,7 @@ z
      <g id="line2d_17">
       <path d="M 64.315 88.342149 
 L 421.435 88.342149 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #1a2230; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_18">
       <g>
@@ -1125,12 +1125,12 @@ L 344.329545 107.110648
 L 364.620455 83.197687 
 L 384.911364 59.283608 
 L 405.202273 35.369174 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="line2d_20">
     <path d="M 64.315 116.549521 
 L 421.435 116.549521 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #f2f5f7; stroke-width: 2.2"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #f2f5f7; stroke-width: 2.2"/>
    </g>
    <g id="line2d_21">
     <defs>
@@ -1146,7 +1146,7 @@ C -1.81853 3.131218 -0.928211 3.5 0 3.5
 z
 " style="stroke: #f2f5f7"/>
     </defs>
-    <g clip-path="url(#pdf2ddbad87)">
+    <g clip-path="url(#p7e0bab2061)">
      <use xlink:href="#m25a5a5b916" x="80.547727" y="295.421072" style="fill: #f2f5f7; stroke: #f2f5f7"/>
      <use xlink:href="#m25a5a5b916" x="100.838636" y="295.298554" style="fill: #f2f5f7; stroke: #f2f5f7"/>
      <use xlink:href="#m25a5a5b916" x="121.129545" y="294.915805" style="fill: #f2f5f7; stroke: #f2f5f7"/>
@@ -1184,12 +1184,12 @@ L 344.329545 145.832352
 L 364.620455 121.927063 
 L 384.911364 98.01541 
 L 405.202273 74.101744 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke: #e23d28; stroke-width: 2.2; stroke-linecap: square"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke: #e23d28; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="line2d_23">
     <path d="M 64.315 176.187245 
 L 421.435 176.187245 
-" clip-path="url(#pdf2ddbad87)" style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #e23d28; stroke-width: 2.2"/>
+" clip-path="url(#p7e0bab2061)" style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #e23d28; stroke-width: 2.2"/>
    </g>
    <g id="line2d_24">
     <defs>
@@ -1205,7 +1205,7 @@ C -1.81853 3.131218 -0.928211 3.5 0 3.5
 z
 " style="stroke: #e23d28"/>
     </defs>
-    <g clip-path="url(#pdf2ddbad87)">
+    <g clip-path="url(#p7e0bab2061)">
      <use xlink:href="#m21a0762dc7" x="80.547727" y="298.09113" style="fill: #e23d28; stroke: #e23d28"/>
      <use xlink:href="#m21a0762dc7" x="100.838636" y="298.06949" style="fill: #e23d28; stroke: #e23d28"/>
      <use xlink:href="#m21a0762dc7" x="121.129545" y="298.001205" style="fill: #e23d28; stroke: #e23d28"/>
@@ -1238,14 +1238,14 @@ L 421.435 323.1
   </g>
   <g id="legend_1">
    <g id="line2d_25">
-    <path d="M 116.887578 11.43 
-L 125.887578 11.43 
-L 134.887578 11.43 
+    <path d="M 92.524297 11.52 
+L 101.524297 11.52 
+L 110.524297 11.52 
 " style="fill: none; stroke: #f2f5f7; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="text_12">
-    <!-- Boil-off, first law -->
-    <g style="fill: #e9eef2" transform="translate(142.087578 14.58) scale(0.09 -0.09)">
+    <!-- Boil-off, energy balance -->
+    <g style="fill: #e9eef2" transform="translate(117.724297 14.67) scale(0.09 -0.09)">
      <defs>
       <path id="InstrumentSans-Regular-2c" d="M 493 -922 
 L 493 -659 
@@ -1260,57 +1260,6 @@ Q 1139 -275 985 -544
 Q 832 -813 493 -922 
 z
 " transform="scale(0.015625)"/>
-      <path id="InstrumentSans-Regular-77" d="M 1178 0 
-L 179 3264 
-L 698 3264 
-L 1466 467 
-L 1338 467 
-L 2259 3264 
-L 2675 3264 
-L 3603 467 
-L 3475 467 
-L 4237 3264 
-L 4730 3264 
-L 3731 0 
-L 3315 0 
-L 2394 2733 
-L 2528 2733 
-L 1594 0 
-L 1178 0 
-z
-" transform="scale(0.015625)"/>
-     </defs>
-     <use xlink:href="#InstrumentSans-Regular-42"/>
-     <use xlink:href="#InstrumentSans-Regular-6f" transform="translate(63.599991 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-69" transform="translate(121.999985 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-6c" transform="translate(145.999969 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-2d" transform="translate(169.999954 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-6f" transform="translate(220.599945 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-66" transform="translate(278.999939 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-66" transform="translate(314.399933 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-2c" transform="translate(349.799927 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-20" transform="translate(375.299911 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-66" transform="translate(395.299896 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-69" transform="translate(430.69989 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-72" transform="translate(454.699875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-73" transform="translate(492.19986 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-74" transform="translate(539.499847 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-20" transform="translate(577.199844 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-6c" transform="translate(597.199829 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-61" transform="translate(621.199814 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-77" transform="translate(674.499802 0)"/>
-    </g>
-   </g>
-   <g id="line2d_26">
-    <path d="M 116.887578 24.345 
-L 125.887578 24.345 
-L 134.887578 24.345 
-" style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #f2f5f7; stroke-width: 2.2"/>
-   </g>
-   <g id="text_13">
-    <!-- Boil-off, gas alone -->
-    <g style="fill: #e9eef2" transform="translate(142.087578 27.495) scale(0.09 -0.09)">
-     <defs>
       <path id="InstrumentSans-Regular-6e" d="M 512 0 
 L 512 3264 
 L 992 3264 
@@ -1335,7 +1284,87 @@ L 3360 0
 L 2848 0 
 z
 " transform="scale(0.015625)"/>
+      <path id="InstrumentSans-Regular-79" d="M 794 -1312 
+L 1523 384 
+L 1638 563 
+L 2707 3264 
+L 3232 3264 
+L 1338 -1312 
+L 794 -1312 
+z
+M 1581 -32 
+L 115 3264 
+L 678 3264 
+L 1939 314 
+L 1581 -32 
+z
+" transform="scale(0.015625)"/>
+      <path id="InstrumentSans-Regular-62" d="M 2125 -58 
+Q 1664 -58 1350 166 
+Q 1037 390 922 800 
+L 992 813 
+L 992 0 
+L 512 0 
+L 512 4608 
+L 1024 4608 
+L 1024 2502 
+L 954 2522 
+Q 1075 2899 1398 3113 
+Q 1722 3328 2170 3328 
+Q 2605 3328 2928 3117 
+Q 3251 2906 3430 2528 
+Q 3610 2150 3610 1645 
+Q 3610 1133 3424 749 
+Q 3238 365 2905 153 
+Q 2573 -58 2125 -58 
+z
+M 2048 390 
+Q 2534 390 2809 726 
+Q 3085 1062 3085 1645 
+Q 3085 2221 2809 2550 
+Q 2534 2880 2048 2880 
+Q 1562 2880 1280 2544 
+Q 998 2208 998 1626 
+Q 998 1056 1280 723 
+Q 1562 390 2048 390 
+z
+" transform="scale(0.015625)"/>
      </defs>
+     <use xlink:href="#InstrumentSans-Regular-42"/>
+     <use xlink:href="#InstrumentSans-Regular-6f" transform="translate(63.599991 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-69" transform="translate(121.999985 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6c" transform="translate(145.999969 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-2d" transform="translate(169.999954 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6f" transform="translate(220.599945 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-66" transform="translate(278.999939 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-66" transform="translate(314.399933 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-2c" transform="translate(349.799927 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-20" transform="translate(375.299911 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-65" transform="translate(395.299896 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6e" transform="translate(451.69989 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-65" transform="translate(511.599884 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-72" transform="translate(567.999878 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-67" transform="translate(605.499863 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-79" transform="translate(666.099854 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-20" transform="translate(718.399841 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-62" transform="translate(738.399826 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-61" transform="translate(798.999817 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6c" transform="translate(852.299805 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-61" transform="translate(876.299789 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6e" transform="translate(929.599777 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-63" transform="translate(989.499771 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-65" transform="translate(1042.799759 0)"/>
+    </g>
+   </g>
+   <g id="line2d_26">
+    <path d="M 92.524297 24.525 
+L 101.524297 24.525 
+L 110.524297 24.525 
+" style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #f2f5f7; stroke-width: 2.2"/>
+   </g>
+   <g id="text_13">
+    <!-- Boil-off, gas alone -->
+    <g style="fill: #e9eef2" transform="translate(117.724297 27.675) scale(0.09 -0.09)">
      <use xlink:href="#InstrumentSans-Regular-42"/>
      <use xlink:href="#InstrumentSans-Regular-6f" transform="translate(63.599991 0)"/>
      <use xlink:href="#InstrumentSans-Regular-69" transform="translate(121.999985 0)"/>
@@ -1359,12 +1388,12 @@ z
    </g>
    <g id="line2d_27">
     <g>
-     <use xlink:href="#m25a5a5b916" x="125.887578" y="37.26" style="fill: #f2f5f7; stroke: #f2f5f7"/>
+     <use xlink:href="#m25a5a5b916" x="101.524297" y="37.44" style="fill: #f2f5f7; stroke: #f2f5f7"/>
     </g>
    </g>
    <g id="text_14">
     <!-- Boil-off, code -->
-    <g style="fill: #e9eef2" transform="translate(142.087578 40.41) scale(0.09 -0.09)">
+    <g style="fill: #e9eef2" transform="translate(117.724297 40.59) scale(0.09 -0.09)">
      <defs>
       <path id="InstrumentSans-Regular-64" d="M 2886 0 
 L 2886 762 
@@ -1414,14 +1443,14 @@ z
     </g>
    </g>
    <g id="line2d_28">
-    <path d="M 234.653984 11.43 
-L 243.653984 11.43 
-L 252.653984 11.43 
+    <path d="M 234.653984 11.52 
+L 243.653984 11.52 
+L 252.653984 11.52 
 " style="fill: none; stroke: #e23d28; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="text_15">
-    <!-- L1, first law -->
-    <g style="fill: #e9eef2" transform="translate(259.853984 14.58) scale(0.09 -0.09)">
+    <!-- L1, energy balance -->
+    <g style="fill: #e9eef2" transform="translate(259.853984 14.67) scale(0.09 -0.09)">
      <defs>
       <path id="InstrumentSans-Regular-4c" d="M 550 0 
 L 550 4608 
@@ -1441,26 +1470,31 @@ z
      <use xlink:href="#InstrumentSans-Regular-31" transform="translate(58.799988 0)"/>
      <use xlink:href="#InstrumentSans-Regular-2c" transform="translate(97.899979 0)"/>
      <use xlink:href="#InstrumentSans-Regular-20" transform="translate(123.399963 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-66" transform="translate(143.399948 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-69" transform="translate(178.799942 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-72" transform="translate(202.799927 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-73" transform="translate(240.299911 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-74" transform="translate(287.599899 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-20" transform="translate(325.299896 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-6c" transform="translate(345.299881 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-61" transform="translate(369.299866 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-77" transform="translate(422.599854 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-65" transform="translate(143.399948 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6e" transform="translate(199.799942 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-65" transform="translate(259.699936 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-72" transform="translate(316.09993 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-67" transform="translate(353.599915 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-79" transform="translate(414.199905 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-20" transform="translate(466.499893 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-62" transform="translate(486.499878 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-61" transform="translate(547.099869 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6c" transform="translate(600.399857 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-61" transform="translate(624.399841 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-6e" transform="translate(677.699829 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-63" transform="translate(737.599823 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-65" transform="translate(790.899811 0)"/>
     </g>
    </g>
    <g id="line2d_29">
-    <path d="M 234.653984 24.255 
-L 243.653984 24.255 
-L 252.653984 24.255 
+    <path d="M 234.653984 24.435 
+L 243.653984 24.435 
+L 252.653984 24.435 
 " style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #e23d28; stroke-width: 2.2"/>
    </g>
    <g id="text_16">
     <!-- L1, gas alone -->
-    <g style="fill: #e9eef2" transform="translate(259.853984 27.405) scale(0.09 -0.09)">
+    <g style="fill: #e9eef2" transform="translate(259.853984 27.585) scale(0.09 -0.09)">
      <use xlink:href="#InstrumentSans-Regular-4c"/>
      <use xlink:href="#InstrumentSans-Regular-31" transform="translate(58.799988 0)"/>
      <use xlink:href="#InstrumentSans-Regular-2c" transform="translate(97.899979 0)"/>
@@ -1478,12 +1512,12 @@ L 252.653984 24.255
    </g>
    <g id="line2d_30">
     <g>
-     <use xlink:href="#m21a0762dc7" x="243.653984" y="37.17" style="fill: #e23d28; stroke: #e23d28"/>
+     <use xlink:href="#m21a0762dc7" x="243.653984" y="37.35" style="fill: #e23d28; stroke: #e23d28"/>
     </g>
    </g>
    <g id="text_17">
     <!-- L1, code -->
-    <g style="fill: #e9eef2" transform="translate(259.853984 40.32) scale(0.09 -0.09)">
+    <g style="fill: #e9eef2" transform="translate(259.853984 40.5) scale(0.09 -0.09)">
      <use xlink:href="#InstrumentSans-Regular-4c"/>
      <use xlink:href="#InstrumentSans-Regular-31" transform="translate(58.799988 0)"/>
      <use xlink:href="#InstrumentSans-Regular-2c" transform="translate(97.899979 0)"/>
@@ -1497,7 +1531,7 @@ L 252.653984 24.255
   </g>
  </g>
  <defs>
-  <clipPath id="pdf2ddbad87">
+  <clipPath id="p7e0bab2061">
    <rect x="64.315" y="45.9" width="357.12" height="277.2"/>
   </clipPath>
  </defs>

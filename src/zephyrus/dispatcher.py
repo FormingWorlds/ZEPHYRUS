@@ -39,7 +39,7 @@ from zephyrus.profiles import Profile, photospheric_level, wind_base_level
 #    (Gupta & Schlichting 2019), competing only when ``residual_mode``
 #    admits it, off by default since its persistence is disputed (Tang et
 #    al. 2024). The power of star and interior caps the candidate, and the
-#    nozzle rate of step 5 too, unless ``bolometric_limit`` is off.
+#    nozzle rate of step 5 too, unless ``power_limit`` is off.
 # 2. The hydrodynamic candidate: wind base by the configured method, wind
 #    temperature from the thermostat, rate min(EL, RR, PL) with the
 #    winner naming the sub-label.
@@ -193,7 +193,7 @@ class DispatchSettings:
     hydrostatic_levels_min: int = 200  # first quadrature grid of the supply integrals
     hydrostatic_levels_max: int = 3200  # refinement ceiling
     hydrostatic_rtol: float = 1.0e-2  # target relative change in the bulk rate
-    bolometric_limit: bool = True  # cap boil-off and nozzle at the power of star and interior
+    power_limit: bool = True  # cap boil-off and nozzle at the power of star and interior
 
     def validate(self) -> None:
         """Raise ``ValueError`` on an unsupported option combination."""
@@ -218,10 +218,8 @@ class DispatchSettings:
             or self.cool_recombination
         ):
             raise ValueError('all cooling channels disabled; at least one must stay on')
-        if not isinstance(self.bolometric_limit, bool):
-            raise ValueError(
-                f'bolometric_limit must be True or False, got {self.bolometric_limit!r}'
-            )
+        if not isinstance(self.power_limit, bool):
+            raise ValueError(f'power_limit must be True or False, got {self.power_limit!r}')
         # Numeric bounds. Outside them the closed forms leave their domains
         # and fail with a bare math error or a silently different label.
         for name, value in (
@@ -281,8 +279,8 @@ class EscapeInputs:
     e: float  # eccentricity
     T_eq: float  # K, equilibrium temperature
     F_xuv: float  # W m^-2
-    F_bol: float  # W m^-2, bolometric instellation, mean over the orbit (energy limit)
-    F_int: float  # W m^-2, interior heat flux (luminosity cap and energy limit)
+    F_bol: float  # W m^-2, bolometric instellation, mean over the orbit (power limit)
+    F_int: float  # W m^-2, interior heat flux (luminosity cap and power limit)
     kappa_photo: float  # m^2 kg^-1, photospheric opacity
     profile: Profile
     settings: DispatchSettings = field(default_factory=DispatchSettings)
@@ -332,7 +330,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     returns an :class:`EscapeResult`. Raises ``ValueError`` on malformed
     input, and on a non-finite candidate rate, which is a defect rather
     than a physical state, and ``RuntimeError`` on a boil-off or nozzle rate
-    that needs more power than its energy limit holds. Every physically posed
+    that needs more power than star and interior give. Every physically posed
     state returns a labeled, finite, non-negative result whose per-species
     rates sum to the bulk rate.
     """
@@ -394,11 +392,11 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     )
     bolo_gas = bolo['rate_gas_kg_s'] = bolo_rate
     bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
-    if st.bolometric_limit and bolo_ceiling < bolo_rate:
+    if st.power_limit and bolo_ceiling < bolo_rate:
         bolo_rate = bolo_ceiling
-        bolo.update(rate_kg_s=bolo_rate, binding_cap='energy')
+        bolo.update(rate_kg_s=bolo_rate, binding_cap='power')
         bolo['flags'].pop('luminosity_capped', None)
-        bolo['flags']['energy_limited'] = True
+        bolo['flags']['power_limited'] = True
     # Candidate warnings are merged only if that candidate wins, so the flags
     # describe the dispatched rate; input-hygiene flags describe the state
     # and merge as they are found.
@@ -524,7 +522,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         mu_kg=mu_nozzle,
         sigma_m2=sigma_nozzle,
         column=column,
-        rate_limit=nozzle_limit if st.bolometric_limit else None,
+        rate_limit=nozzle_limit if st.power_limit else None,
     )
     nozzle_full, noz = nz.nozzle_candidate(
         inputs.M_p, inputs.M_star, inputs.a, inputs.e, kn_crit=st.kn_crit, **nozzle_args
@@ -550,7 +548,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     noz['L_int_W'] = 4.0 * math.pi * inputs.R_p**2 * inputs.F_int
     noz['L_bol_intercepted_W'] = math.pi * inputs.R_p**2 * inputs.F_bol
     diag['nozzle'] = dict(noz)
-    diag['energy'] = dict(boiloff=bolo_budget, nozzle=nozzle_budget)
+    diag['power'] = dict(boiloff=bolo_budget, nozzle=nozzle_budget)
 
     # Step 3: the sonic-point Knudsen switch.
     n_sc = rr['rho_s'] / (rr['mu_plus_wind'] * m_p)  # heavy-particle density
@@ -792,7 +790,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     tot = sum(per_species.values())
     if tot > 0.0 and rate > 0.0 and abs(tot - rate) / rate > 1e-9:
         per_species = {el: v * rate / tot for el, v in per_species.items()}
-    if st.bolometric_limit and winner in ('boiloff', 'residual', 'nozzle'):
+    if st.power_limit and winner in ('boiloff', 'residual', 'nozzle'):
         en.check_rate(rate, nozzle_ceiling if winner == 'nozzle' else bolo_ceiling)
     return EscapeResult(
         regime=label,
@@ -862,8 +860,8 @@ def _nozzle_flags(noz: dict, e: float) -> dict:
         # The description holds only on an arc around periapsis, so the
         # duty-cycled rate omits the wind driven on the rest of the orbit.
         out['nozzle_partial_orbit'] = True
-    if noz['energy_limited_orbit_fraction'] > 0.0:
-        out['energy_limited'] = True
+    if noz['power_limited_orbit_fraction'] > 0.0:
+        out['power_limited'] = True
     return out
 
 

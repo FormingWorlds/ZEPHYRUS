@@ -485,7 +485,7 @@ def nozzle_candidate(
         applicable=applicable_sum > 0.0,
         applicable_orbit_fraction=applicable_sum / w_sum,
         saturated_orbit_fraction=saturated_sum / w_sum,
-        energy_limited_orbit_fraction=limited_sum / w_sum,
+        power_limited_orbit_fraction=limited_sum / w_sum,
         power_lift_W=duty_power_sum / w_sum,
         power_lift_full_orbit_W=power_sum / w_sum,
     )

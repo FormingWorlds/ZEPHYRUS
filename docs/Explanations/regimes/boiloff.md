@@ -1,6 +1,6 @@
 # Boil-off
 
-A freshly formed or strongly heated planet can hold an atmosphere so distended that its outer layers approach the sonic point of a thermal wind. The gas then flows out on the planet's own thermal energy, with the stellar continuum keeping it near isothermal, before XUV heating matters. The energy that drives this outflow is the star's total (bolometric) irradiation and the planet's own heat, not its XUV flux, so these pages call it the bolometric wind, and its rate the bolometric candidate. This page defines the criterion that recognises such a state, the rate of the bolometric wind and its two caps, what happens to this rate once the criterion no longer holds, and the [energy limit](energy_limit.md) that can lower it. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
+A freshly formed or strongly heated planet can hold an atmosphere so distended that its outer layers approach the sonic point of a thermal wind. The gas then flows out on the planet's own thermal energy, with the stellar continuum keeping it near isothermal, before XUV heating matters. The energy that drives this outflow is the star's total (bolometric) irradiation and the planet's own heat, not its XUV flux, so these pages call it the bolometric wind, and its rate the bolometric candidate. This page defines the criterion that recognises such a state, the rate of the bolometric wind and its two caps, what happens to this rate once the criterion no longer holds, and the [power limit](#the-power-limit) that can lower it. Symbols shared across the section are in the [notation tables](../regimes.md#notation).
 
 ## The boil-off criterion
 
@@ -57,7 +57,7 @@ with the tidal factor $K$ of [Eq. (2) of the overview](../regimes.md#tidal-geome
 The candidate is reported in `diagnostics['bolometric']` on every call, and `binding_cap` there names the term that sets it. Whether the residual competes for the rate is the `residual_mode` setting:
 
 - `'off'` (default): it is reported and does not compete.
-- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`. Where the [energy limit](energy_limit.md) lowers its rate, the result also carries `energy_limited`.
+- `'luminosity_capped'`: it enters the final comparison, and if it is the largest admitted rate it takes the rate and the label `boiloff`, with the flag `bolometric_residual`. Where the [power limit](#the-power-limit) lowers its rate, the result also carries `power_limited`.
 
 `residual_mode` in the same diagnostics group gives the setting, and `competes` says whether the candidate took part in the comparison.
 
@@ -70,15 +70,50 @@ Whether a bolometric wind persists after contraction is disputed, and the defaul
 
 Here the dispute matters only in a narrow range past the threshold, where the closed-form rate of Eq. (3) has not yet shut off ([measured below](#measured-behaviour)). The default follows Tang et al.: it reports the residual and does not dispatch it. The boil-off criterion is then a jump in the dispatched rate wherever the bolometric rate is still the larger one at the threshold, and continuous where the XUV wind has already overtaken it. A run that wants the rate continuous sets `residual_mode = 'luminosity_capped'`, and the two settings differ by the candidate rate that the diagnostics print either way.
 
-The termination timescale of Tang et al. (their Eq. (8)) is computed on the closed-form wind $\min(\dot{M}_\mathrm{P}, \dot{M}_\mathrm{B})$, before the luminosity cap and the energy limit, since that cap and their cooling time are set by the same luminosity. It is reported beside the rate and never used as a criterion, so whichever setting is in force, the reader can see how long the wind would survive under their criterion.
+The termination timescale of Tang et al. (their Eq. (8)) is computed on the closed-form wind $\min(\dot{M}_\mathrm{P}, \dot{M}_\mathrm{B})$, before the luminosity cap and the power limit, since that cap and their cooling time are set by the same luminosity. It is reported beside the rate and never used as a criterion, so whichever setting is in force, the reader can see how long the wind would survive under their criterion.
 
-## The energy limit
+## The rate of the gas alone
 
 The gas alone sets the smallest of the caps in force,
 
 $$\dot{M}_\mathrm{bol} \;=\; \begin{cases} \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B}\right), & \Lambda < \Lambda_\mathrm{c} \\ \min\left(\dot{M}_\mathrm{P},\ \dot{M}_\mathrm{B},\ \dot{M}_\mathrm{E}\right), & \Lambda \ge \Lambda_\mathrm{c} \end{cases} \tag{6}$$
 
-The bolometric candidate is this rate or the [energy limit](energy_limit.md), whichever is smaller: the gas cannot leave faster than star and interior can lift it. On an [eccentric orbit](energy_limit.md#an-eccentric-orbit) the smaller one is taken at each point of the orbit, and the candidate is the mean in time. On a hot, young planet the limit is often the smaller one, by a factor of 10 to 100. `bolometric_limit = False` leaves it out, and the cap $\dot{M}_\mathrm{E}$ past the threshold stays.
+The bolometric candidate is this rate or the power limit, whichever is smaller.
+
+## The power limit
+
+How fast can the gas leave before star and interior run out of power to lift it? The rates above assume that the outflow stays warm while it climbs out of the gravity of the planet, and something has to supply the energy for that climb. The dispatcher therefore holds boil-off, an admitted residual and the [transfer through L1](roche.md#the-transfer-through-l1) at the largest rate that star and interior can pay for. On a hot, young planet this is often 10 to 100 times below the rate of the gas alone.
+
+### The energy balance
+
+1 kg of gas starts at rest at the surface and leaves at the Hill radius with the speed of sound. In a steady flow it needs the energy $q$ (J kg$^{-1}$) from outside, as in Eq. (14) of Erkaev et al. (2007)[^cite-erkaev2007] and Eq. (18) of Tang et al. (2024):
+
+$$q \;=\; \frac{G M_\mathrm{p}}{R_\mathrm{p}}\, K \;+\; \frac{c_\mathrm{s}^2}{2} \;-\; \int_{T_\mathrm{out}}^{T_\mathrm{surf}} c_p \, \mathrm{d}T, \qquad \dot{M}_\mathrm{max} \;=\; \frac{\pi R_\mathrm{disc}^2 F_\mathrm{bol} + 4 \pi R_\mathrm{p}^2 F_\mathrm{int}}{q} \tag{7}$$
+
+- **Lift.** $K$ is the [tidal factor](../regimes.md#tidal-geometry): the pull of the star makes the climb shorter. With `tidal = False` the gas climbs to infinity and $K = 1$.
+- **Speed.** $c_\mathrm{s}$ is the isothermal sound speed (m s$^{-1}$) at the temperature of the outflow $T_\mathrm{out}$ (K). For boil-off $T_\mathrm{out} = T_\mathrm{eq} / 2^{1/4}$, and for the transfer it is the temperature of the gas at L1.
+- **Heat of the gas.** On its way from the surface temperature $T_\mathrm{surf}$ (K) to $T_\mathrm{out}$ the gas gives off heat, with the heat capacity $c_p$ (J kg$^{-1}$ K$^{-1}$). If this heat pays for everything, $q \le 0$ and there is no limit.
+
+### The power
+
+The interior gives its heat flux $F_\mathrm{int}$ (W m$^{-2}$) through the whole surface, as in Eq. (8) of Gupta & Schlichting (2019). The star gives its flux $F_\mathrm{bol}$ (W m$^{-2}$) on a disc of radius $R_\mathrm{disc}$. Below this radius the gas lifts itself with its own heat, and above it the gas needs help. In an envelope that convects, this is the top of the convective part, the disc in Eq. (13) of Tang et al. (2025)[^cite-tang2025]. The photosphere and the Hill radius bound the disc from above, and the planet from below.
+
+On an eccentric orbit both the light and the climb change with the distance to the star. The smaller of gas flow and limit is then taken at each point of the orbit, and the rate is the mean in time. Power left over near the star does not help the gas farther out. `zephyrus.energy.orbit_budget` does this for boil-off, and [the sum over 64 phases](roche.md#the-orbit-average) for the transfer.
+
+### Where the limit is too high or too low
+
+The limit is an estimate and no strict bound. It is too high because:
+
+- **All of the power goes into the loss**, while in reality a part of it radiates to space.
+- **Starlight counts for the whole envelope**, while it does not reach the deepest layers of a thick one. Tang et al. (2024) and Tang et al. (2025) add a separate limit, where the interior alone pays for these layers. ZEPHYRUS does not apply it, because it comes from one group and we know of no independent test of it. The two can differ by more than 10$^4$: a rate far above `rate_interior_kg_s` in `diagnostics['power']` rests on the starlight.
+- **The gas leaves at the speed of sound.** If the Hill radius lies outside the sonic point, the gas is faster there and costs more.
+- **The interior does not cool faster.** A coupled model that also radiates $F_\mathrm{int}$ to space counts this heat twice.
+
+It is too low because the starlight above $R_\mathrm{disc}$ and the heat of condensation and of chemical reactions are left out. Without the optional inputs `T_surf` and `Profile.cp` the gas starts at the temperature of the lowest level and has the heat capacity of a diatomic gas, which is also too little heat for hot molecules.
+
+Two more cases need care. Near the periapsis of a strongly eccentric orbit the light can change faster than the gas crosses the Hill radius, while the limit takes each point as a steady flow. Close to the Roche lobe the limit still asks for a lift where the closed form of the transfer has none left.
+
+**Where this is checked.** The [validation page](../../Validation/energy.md) compares the limit with its closed form and with a published run.
 
 ## Competition with the XUV wind
 
@@ -104,3 +139,7 @@ Numbers measured with this code, on the states named:
 [^cite-tang2024]: Y. Tang, J. J. Fortney, R. Murray-Clay, *[Assessing Core-powered Mass Loss in the Context of Early Boil-off: Minimal Long-lived Mass Loss for the Sub-Neptune Population](https://doi.org/10.3847/1538-4357/ad8567)*, The Astrophysical Journal, 976, 221, 2024. [SciX](https://scixplorer.org/abs/2024ApJ...976..221T/abstract).
 
 [^cite-owen2024]: J. E. Owen, H. E. Schlichting, *[Mapping out the parameter space for photoevaporation and core-powered mass-loss](https://doi.org/10.1093/mnras/stad3972)*, Monthly Notices of the Royal Astronomical Society, 528, 1615-1629, 2024. [SciX](https://scixplorer.org/abs/2024MNRAS.528.1615O/abstract).
+
+[^cite-erkaev2007]: N. V. Erkaev, Yu. N. Kulikov, H. Lammer, F. Selsis, D. Langmayr, G. F. Jaritz, H. K. Biernat, *[Roche lobe effects on the atmospheric loss from “Hot Jupiters”](https://doi.org/10.1051/0004-6361:20066929)*, Astronomy & Astrophysics, 472, 329-334, 2007. [SciX](https://scixplorer.org/abs/2007A%26A...472..329E/abstract).
+
+[^cite-tang2025]: Y. Tang, J. J. Fortney, F. Nimmo, D. Thorngren, K. Ohno, R. Murray-Clay, *[Reassessing Sub-Neptune Structure, Radii, and Thermal Evolution](https://doi.org/10.3847/1538-4357/ade7ff)*, The Astrophysical Journal, 989, 28, 2025. [SciX](https://scixplorer.org/abs/2025ApJ...989...28T/abstract).
