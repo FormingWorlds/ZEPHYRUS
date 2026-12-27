@@ -6,7 +6,8 @@ module so the ``importorskip`` skips only them. The physical invariants swept he
 - Bounds: a dispatched rate is finite, not negative, at most the rate that the gas
   alone sets, and at most the rate that star and interior pay for.
 - The starlight disc lies between the surface and its upper bound.
-- The mean over an orbit: no phase loses more than the limit of the open phases allows.
+- The mean over an orbit: no phase loses more than the limit of the open phases allows, and
+  the means over the parts of an orbit add up to the one over all of it.
 - Inputs: a heat capacity that is no positive finite number is refused.
 
 See ``docs/How-to/run_tests.md`` for the tier and marker conventions.
@@ -141,6 +142,42 @@ def test_the_mean_limit_of_an_orbit_bounds_its_rate(orbit):
         assert ceiling == 0.0 and mean['rate_limit_kg_s'] == whole
 
 
+@pytest.mark.physics_invariant
+@settings(max_examples=100, deadline=None, derandomize=True)
+@given(
+    e=st.floats(0.01, 0.95),
+    cuts=st.sets(st.integers(1, 31), min_size=1, max_size=6),
+    flow=st.floats(1e-3, 1e3),
+    margin=st.floats(-0.5, 1.0),
+)
+def test_the_parts_of_an_orbit_add_up_to_the_whole(e, cuts, flow, margin):
+    """The orbit is cut into parts, and every second one goes into the first of 2 means.
+
+    With the time of each part, (E - e sin E) / pi from Kepler, both means give the one over the
+    whole orbit. The need falls towards periapsis and passes 0 on the orbit for some margins.
+    """
+
+    def budget_at(x):
+        need = 2.0 + margin - (1.0 - e) / x  # 1 + margin at periapsis
+        rates = [math.inf if need <= 0.0 else L / need for L in (0.5 + x**-2, 0.5)]
+        parts = dict(need_J_kg=need, lift_J_kg=need + 1.0, heat_J_kg=1.0)
+        return parts | dict(zip(('rate_limit_kg_s', 'rate_interior_kg_s'), rates, strict=True))
+
+    edges = [0.0, *(cut * math.pi / 32 for cut in sorted(cuts)), math.pi]
+    arcs = list(zip(edges, edges[1:]))
+    whole, total = en.orbit_budget(budget_at, flow, e), dict.fromkeys(budget_at(1.0), 0.0)
+    for part in (arcs[::2], arcs[1::2]):
+        time = sum(b - a - e * (math.sin(b) - math.sin(a)) for a, b in part) / math.pi
+        mean = en.orbit_budget(budget_at, flow, e, tuple(part))
+        for key in total:
+            rate = key.startswith('rate')
+            total[key] += time * (min(flow, mean[key]) if rate else mean[key])
+    for key in total:
+        expected = min(flow, whole[key]) if key.startswith('rate') else whole[key]
+        assert total[key] == pytest.approx(expected, rel=1e-6)
+    assert 0.0 < total['rate_interior_kg_s'] <= total['rate_limit_kg_s'] * (1.0 + 1e-12)
+
+
 def _planet(mass, radius, T_eq, gas, F_xuv, F_bol, F_int, a, e, **settings_):
     """Dispatcher inputs of a planet with an isothermal column of one gas mixture."""
     M_p, R_p = mass * Me, radius * Re
@@ -196,7 +233,9 @@ def test_a_dispatched_rate_never_exceeds_gas_flow_or_power(**planet):
     assert on.diagnostics['hydrodynamic'] == off.diagnostics['hydrodynamic']
     held = {'boiloff': 'boiloff', 'roche_overflow': 'nozzle'}.get(on.rate_branch)
     if held:
-        assert on.mdot <= on.diagnostics['power'][held]['rate_limit_kg_s'] * (1.0 + 1e-9)
+        budget = on.diagnostics['power'][held]
+        assert on.mdot <= budget['rate_limit_kg_s'] * (1.0 + 1e-9)
+        assert budget['rate_interior_kg_s'] <= budget['rate_limit_kg_s'] * (1.0 + 1e-12)
     assert 'power_limited' not in off.flags
 
 

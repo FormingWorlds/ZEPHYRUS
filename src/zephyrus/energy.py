@@ -234,7 +234,12 @@ def orbit_mean(phases: list[tuple[float, dict, float | None]]) -> tuple[dict, fl
     return mean, ceiling
 
 
-def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
+def orbit_budget(
+    budget_at: Callable,
+    flow: float,
+    e: float,
+    arcs: tuple[tuple[float, float], ...] = ((0.0, math.pi),),
+) -> dict:
     """Mean over an orbit of the budget of a gas flow that is the same along the whole orbit.
 
     Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers
@@ -253,12 +258,16 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
         Rate without the power limit [kg s^-1].
     e : float
         Eccentricity.
+    arcs : tuple of (float, float)
+        Parts of the half orbit from periapsis (0) to apoapsis (pi) in eccentric anomaly that
+        the mean covers, without overlap. The other half mirrors it.
 
     Returns
     -------
     dict
-        The mean of each entry. The 2 rates are the mean of the smaller of flow and limit if
-        the limit lowers the flow anywhere, and else the limit at apoapsis, the smallest one.
+        The mean of each entry over the arcs. The 2 rates are the mean of the smaller of flow and
+        limit if the limit lowers the flow anywhere on the orbit, and else the limit at apoapsis,
+        the smallest one.
 
     Raises
     ------
@@ -276,7 +285,7 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
         return x, budget_at(x)
 
     (_, near), (_, far) = at(0.0), at(math.pi)
-    breaks = {0.0, math.pi}
+    breaks = {edge for arc in arcs for edge in arc}
     for changed in (
         lambda budget: budget['rate_limit_kg_s'] < flow,
         lambda budget: budget['rate_interior_kg_s'] < flow,
@@ -288,6 +297,8 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
     nodes, weights = np.polynomial.legendre.leggauss(12)
     phases = []
     for start, stop in pairwise(sorted(breaks)):
+        if not any(low <= start < high for low, high in arcs):
+            continue
         edges = start + (stop - start) * np.append(0.0, 4.0 ** np.arange(-17, 1))
         for low, high in pairwise(np.unique(edges)):
             for node, weight in zip(nodes, weights, strict=True):
