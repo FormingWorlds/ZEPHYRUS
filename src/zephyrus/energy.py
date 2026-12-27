@@ -169,11 +169,12 @@ def outflow_limit(
     """
     positive = dict(M_p=M_p, R_p=R_p, r_hill=r_hill, r_photo=r_photo)
     positive |= dict(T_surf=T_surf, T_out=T_out, c_s=c_s)
-    for name, value in (positive | dict(F_bol=F_bol, F_int=F_int)).items():
+    given = positive | dict(F_bol=F_bol, F_int=F_int)
+    for name, value in given.items():
         if not (0.0 <= value < math.inf) or (name in positive and value == 0.0):
             bound = 'positive and finite' if name in positive else 'finite and >= 0'
             raise ValueError(f'{name} must be {bound}, got {value!r}')
-    M_p, R_p, r_hill, r_photo, T_surf, T_out, c_s = map(float, positive.values())
+    M_p, R_p, r_hill, r_photo, T_surf, T_out, c_s, F_bol, F_int = map(float, given.values())
     r_hill = r_hill if tidal else math.inf
     heat = gas_heat(profile, T_surf, T_out)
     climb = lift(M_p, R_p, max(r_hill, R_p), r_hill) if tidal else G * M_p / R_p
@@ -288,7 +289,7 @@ def orbit_budget(budget_at: Callable, flow: float, e: float) -> dict:
     phases = []
     for start, stop in pairwise(sorted(breaks)):
         edges = start + (stop - start) * np.append(0.0, 4.0 ** np.arange(-17, 1))
-        for low, high in pairwise(edges):
+        for low, high in pairwise(np.unique(edges)):
             for node, weight in zip(nodes, weights, strict=True):
                 x, budget = at(0.5 * (low + high + (high - low) * node))
                 phases.append((weight * (high - low) * x, budget))
