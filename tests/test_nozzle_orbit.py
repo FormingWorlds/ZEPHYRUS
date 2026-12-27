@@ -233,6 +233,9 @@ def test_the_needed_power_has_its_mean_where_the_flow_is_smooth():
     needed = math.fsum(w * flow * need(d) for w, d, _, _, flow in phases)
     mean = _mean_in_time(power, a, e, grading=5.0)
     assert needed / math.fsum(w for w, *_ in phases) == pytest.approx(mean, rel=1e-3)
+    equal = orbit_phases(lambda x: x, lambda x: (), e)  # the 33 steps
+    plain = math.fsum(w * power(x * a) for w, x, _ in equal) / math.fsum(w for w, *_ in equal)
+    assert plain < 0.9 * mean
 
 
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
