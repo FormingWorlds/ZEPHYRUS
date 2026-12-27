@@ -27,7 +27,7 @@ from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile, isothermal_profile
 
 hyp = pytest.importorskip('hypothesis')
-given = hyp.given
+example, given = hyp.example, hyp.given
 settings = hyp.settings
 st = hyp.strategies
 
@@ -148,13 +148,15 @@ def test_the_mean_limit_of_an_orbit_bounds_its_rate(orbit):
     e=st.floats(0.01, 0.95),
     cuts=st.sets(st.integers(1, 31), min_size=1, max_size=6),
     flow=st.floats(1e-3, 1e3),
-    margin=st.floats(-0.5, 1.0),
+    margin=st.floats(-2.0, 1.0),
 )
+@example(e=0.5, cuts={8, 20}, flow=1.0, margin=-1.1)
 def test_the_parts_of_an_orbit_add_up_to_the_whole(e, cuts, flow, margin):
     """The orbit is cut into parts, and every second one goes into the first of 2 means.
 
     With the time of each part, (E - e sin E) / pi from Kepler, both means give the one over the
-    whole orbit. The need falls towards periapsis and passes 0 on the orbit for some margins.
+    whole orbit. The need falls towards periapsis and passes 0 on the orbit for
+    some margins, as in the example, where gas at periapsis has no limit.
     """
 
     def budget_at(x):

@@ -513,16 +513,17 @@ def test_the_larger_gas_flow_leaves_at_each_phase(state, branch, held, l1_part):
     loss = np.array([c.mdot for c in alone])
     mean = np.average(loss, weights=w)
     # Boil-off is an integral over its part of the orbit, 6e-5 off its sum over the phases there.
-    assert res.mdot == pytest.approx(mean, rel=1e-4)
+    # For the second planet no phase of boil-off needs the limit, so its flow is constant there.
+    assert res.mdot == pytest.approx(mean, rel=1e-9 if state is BRIGHT else 1e-4)
     assert res.rate_branch == branch and res.flags['power_limited'] is True
     assert l1_part[0] < np.average(loss * l1, weights=w) / mean < l1_part[1]
     for part in (loss * l1, loss * ~l1):
         assert np.average(part, weights=w) < 0.99 * res.mdot
     budget = res.diagnostics['power'][held]
     assert res.mdot <= budget['rate_limit_kg_s'] * (1.0 + 1e-12)
-    for key in ('need_J_kg', 'L_star_W', 'L_int_W'):
+    for key, rel in dict(need_J_kg=3e-5, L_star_W=1e-3, L_int_W=1e-9).items():
         paid = [c.diagnostics['power'][HELD[c.rate_branch]][key] for c in alone]
-        assert budget[key] == pytest.approx(np.average(paid, weights=w), rel=1e-3)
+        assert budget[key] == pytest.approx(np.average(paid, weights=w), rel=rel)
     assert res.flags['nozzle_orbit_averaged'] and res.flags['nozzle_partial_orbit']
     assert dispatch(dataclasses.replace(inp, settings=OFF)).mdot > 1.2 * res.mdot
 
@@ -561,13 +562,14 @@ def test_boiloff_keeps_a_phase_where_both_gas_flows_are_equal(gas_l1, part_l1):
     """Boil-off carries 5 kg/s everywhere, and the gas flow of L1 meets it on 1 phase of 2.
 
     The power allows 2 kg/s of boil-off and 1 kg/s through L1, open on both phases with a time
-    weight of 0.5 and 1.5. A tie leaves the whole orbit to boil-off.
+    weight of 0.5 and 1.5. The transfer carries 0.8 kg/s of this 1 kg/s. A tie leaves the whole
+    orbit to boil-off.
     """
 
     def budget(rate):
         return dict(rate_limit_kg_s=rate, rate_interior_kg_s=0.5 * rate, need_J_kg=1.0)
 
-    half = [(0.5, 1.0, 300.0, 1e3, gas_l1, 1.0), (1.5, 3.0, 300.0, 1e3, 4.0, 1.0)]
+    half = [(0.5, 1.0, 300.0, 1e3, gas_l1, 0.8), (1.5, 3.0, 300.0, 1e3, 4.0, 0.8)]
     arcs = []
     part, mixed = larger_flows(
         half + half[::-1],
@@ -577,11 +579,26 @@ def test_boiloff_keeps_a_phase_where_both_gas_flows_are_equal(gas_l1, part_l1):
     )
     if part_l1:
         assert arcs == [((0.5 * math.pi, math.pi),)]
-        assert part == pytest.approx(dict(boiloff=0.75 * 2.0, nozzle=0.25 * 1.0))
+        assert part == pytest.approx(dict(boiloff=0.75 * 2.0, nozzle=0.25 * 0.8))
         assert mixed['rate_limit_kg_s'] == pytest.approx(1.75)
         assert mixed['rate_interior_kg_s'] == pytest.approx(0.875)
     else:
         assert part['boiloff'] > part['nozzle'] == 0.0 and mixed is None and not arcs
+
+
+@pytest.mark.physics_invariant
+def test_a_transfer_that_needs_no_power_counts_with_its_flow():
+    """Gas whose own heat pays for everything has no limit, and the shared budget stays finite.
+
+    The first of 2 phases, 1/4 of the time, belongs to L1 with 0.8 kg/s and a need below 0.
+    """
+    free = dict(rate_limit_kg_s=math.inf, rate_interior_kg_s=math.inf, need_J_kg=-1.0)
+    held = dict(rate_limit_kg_s=2.0, rate_interior_kg_s=1.0, need_J_kg=1.0)
+    half = [(0.5, 1.0, 300.0, 1e3, 6.0, 0.8), (1.5, 3.0, 300.0, 1e3, 4.0, 0.8)]
+    part, mixed = larger_flows(half + half[::-1], 5.0, lambda _: dict(held), lambda *_: free)
+    assert part == pytest.approx(dict(boiloff=0.75 * 2.0, nozzle=0.25 * 0.8))
+    assert mixed['rate_limit_kg_s'] == pytest.approx(0.75 * 2.0 + 0.25 * 0.8)
+    assert mixed['rate_interior_kg_s'] == pytest.approx(0.75 * 1.0 + 0.25 * 0.8)
 
 
 # Orbits where L1 leaves at periapsis, on the narrow peak of the limit of boil-off. The last 2
@@ -1181,23 +1198,25 @@ def test_a_temperature_or_flux_outside_its_range_is_refused(name, value):
 
 
 @pytest.mark.physics_invariant
-def test_a_flux_in_single_precision_changes_no_rate():
-    """A flux that is exact in single precision gives the same rate as in double precision.
+@pytest.mark.parametrize('e', [0.0, 0.5, 0.85])
+@pytest.mark.parametrize('residual', [False, True], ids=['boil-off', 'residual'])
+def test_numbers_in_single_precision_change_no_rate(e, residual):
+    """Inputs that single precision holds exactly give the same rate as in double precision.
 
-    The last planet has a residual wind with a luminosity cap on a shared eccentric orbit. The
-    cap itself is then rounded to single precision, 6e-8.
+    The product of 2 masses in kg is above the largest number of single precision, 3.4e38. The
+    states take boil-off, L1, or both on parts of the orbit, and a capped residual wind.
     """
-    for _, state in OUTFLOWS:
-        full = dispatch(_state(**state | dict(F_bol=1000.0, F_int=0.5)))
-        short = dispatch(
-            _state(**state | dict(F_bol=np.float32(1000.0), F_int=np.float32(0.5)))
-        )
-        assert short.mdot == full.mdot
-    settings = DispatchSettings(residual_mode='luminosity_capped', lambda_crit=0.05)
-    state = STEAM | dict(e=0.85, F_bol=5e4, settings=settings)
-    full, short = (dispatch(_state(**state | dict(F_int=f(1e5)))) for f in (float, np.float32))
-    assert full.flags['bolometric_residual'] and full.flags['nozzle_partial_orbit']
-    assert short.mdot == pytest.approx(full.mdot, rel=2e-7)
+    settings = DispatchSettings()
+    if residual:
+        settings = DispatchSettings(residual_mode='luminosity_capped', lambda_crit=0.05)
+    names = 'M_p R_p M_star a e T_eq F_xuv F_bol F_int kappa_photo T_surf'.split()
+    for state in (STEAM, BRIGHT, WEAK_LIGHT, LOBE):
+        inp = _state(**state | dict(e=e, F_bol=5e4, T_surf=1500.0, settings=settings))
+        single = {name: np.float32(getattr(inp, name)) for name in names}
+        double = {name: float(value) for name, value in single.items()}
+        short, full = (dispatch(dataclasses.replace(inp, **x)) for x in (single, double))
+        assert short.mdot == full.mdot > 0.0 and type(short.mdot) is float
+        assert short.flags == full.flags
 
 
 @pytest.mark.parametrize('value', [0, 1, 'false', None, math.nan])
