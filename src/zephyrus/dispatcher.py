@@ -9,7 +9,7 @@ from __future__ import annotations
 import functools
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -389,6 +389,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     rates sum to the bulk rate.
     """
     inputs.validate()
+    # np.float32 cannot hold the product of 2 masses in kg.
+    single = {k: float(v) for k, v in vars(inputs).items() if isinstance(v, np.float32)}
+    inputs = replace(inputs, **single)
     st = inputs.settings
     flags: dict = {}
     diag: dict = {
@@ -445,12 +448,12 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         """Power for boil-off at a separation [m]."""
         return _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], separation)
 
-    bolo_gas = bolo['rate_gas_kg_s'] = bolo_rate = float(bolo_rate)
+    bolo_gas = bolo['rate_gas_kg_s'] = bolo_rate
 
-    def boil_mean(*arcs):
-        """Mean budget of boil-off over the orbit, or over arcs of it."""
-        return en.orbit_budget(lambda x: boil_budget(inputs.a * x), bolo_gas, inputs.e, *arcs)
-
+    # Mean budget of boil-off over the orbit, or over arcs of it.
+    boil_mean = functools.partial(
+        en.orbit_budget, lambda x: boil_budget(inputs.a * x), bolo_gas, inputs.e
+    )
     bolo_budget = boil_mean()
     bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
     if st.power_limit and bolo_ceiling < bolo_rate:
@@ -903,7 +906,7 @@ def _power_budget(
         R_p=inputs.R_p,
         r_hill=hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, separation, 0.0),
         r_photo=r_photo,
-        F_bol=float(inputs.F_bol) * flux_factor,
+        F_bol=inputs.F_bol * flux_factor,
         F_int=inputs.F_int,
         profile=inputs.profile,
         T_surf=float(inputs.profile.T[0]) if inputs.T_surf is None else inputs.T_surf,

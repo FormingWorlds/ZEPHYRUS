@@ -150,13 +150,14 @@ def test_the_mean_limit_of_an_orbit_bounds_its_rate(orbit):
     flow=st.floats(1e-3, 1e3),
     margin=st.floats(-2.0, 1.0),
 )
-@example(e=0.5, cuts={8, 20}, flow=1.0, margin=-1.1)
+@example(e=0.5, cuts={8, 20}, flow=10.0, margin=-1.1)
 def test_the_parts_of_an_orbit_add_up_to_the_whole(e, cuts, flow, margin):
     """The orbit is cut into parts, and every second one goes into the first of 2 means.
 
     With the time of each part, (E - e sin E) / pi from Kepler, both means give the one over the
     whole orbit. The need falls towards periapsis and passes 0 on the orbit for
-    some margins, as in the example, where gas at periapsis has no limit.
+    some margins, as in the example, where gas at periapsis has no limit and leaves with its
+    flow. A plain sum over 4096 phases gives the same rate for the whole orbit.
     """
 
     def budget_at(x):
@@ -174,6 +175,10 @@ def test_the_parts_of_an_orbit_add_up_to_the_whole(e, cuts, flow, margin):
         for key in total:
             rate = key.startswith('rate')
             total[key] += time * (min(flow, mean[key]) if rate else mean[key])
+    x = 1.0 - e * np.cos((np.arange(4096) + 0.5) * math.pi / 4096)
+    limit = (0.5 + x**-2) / np.maximum(2.0 + margin - (1.0 - e) / x, 1e-300)
+    plain = np.average(np.minimum(flow, limit), weights=x)
+    assert min(flow, whole['rate_limit_kg_s']) == pytest.approx(plain, rel=1e-4)
     for key in total:
         expected = min(flow, whole[key]) if key.startswith('rate') else whole[key]
         assert total[key] == pytest.approx(expected, rel=1e-6)
