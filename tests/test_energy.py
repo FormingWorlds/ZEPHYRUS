@@ -470,6 +470,8 @@ STEAM = dict(
     ),
 )
 BRIGHT = STEAM | dict(a=0.045 * au2m, F_bol=4.45e7)
+# The limit acts far from the star only, where L1 is closed.
+FAR = STEAM | dict(e=0.863, a=0.0243 * au2m / 0.137, F_bol=3.2e7, kappa_photo=0.00434)
 
 
 @pytest.mark.physics_invariant
@@ -478,14 +480,17 @@ BRIGHT = STEAM | dict(a=0.045 * au2m, F_bol=4.45e7)
     [
         (STEAM, 'boiloff', 'boiloff', (0.0, 0.1)),
         (BRIGHT, 'roche_overflow', 'nozzle', (0.6, 0.7)),
+        (FAR, 'boiloff', 'boiloff', (0.2, 0.4)),
     ],
+    ids=['mostly boil-off', 'mostly L1', 'free L1'],
 )
 def test_the_larger_gas_flow_leaves_at_each_phase(state, branch, held, l1_part):
     """The loss is the mean of 64 circular planets, each with the outflow of its phase.
 
     L1 opens near periapsis and there carries more gas than boil-off, which leaves on the rest
     of the orbit. The branch with more mass names the regime. A choice for the whole orbit
-    loses the other outflow: for the first planet its rate is 17 times too low.
+    loses the other outflow: for the first planet its rate is 17 times too low. The reported
+    budget is the mean of those of the outflows that leave, and the warnings are those of both.
     """
     inp = _state(**state)
     res = dispatch(inp)
@@ -494,14 +499,139 @@ def test_the_larger_gas_flow_leaves_at_each_phase(state, branch, held, l1_part):
     l1 = np.array([c.rate_branch == 'roche_overflow' for c in alone])
     loss = np.array([c.mdot for c in alone])
     mean = np.average(loss, weights=w)
-    assert res.mdot == pytest.approx(mean, rel=1e-9)
+    # The integral of boil-off over the third orbit differs from the sum over 64 phases by 5e-5.
+    assert res.mdot == pytest.approx(mean, rel=1e-4 if state is FAR else 1e-9)
     assert res.rate_branch == branch and res.flags['power_limited'] is True
     assert l1_part[0] < np.average(loss * l1, weights=w) / mean < l1_part[1]
     for part in (loss * l1, loss * ~l1):
         assert np.average(part, weights=w) < 0.99 * res.mdot
-    limit = res.diagnostics['power'][held]['rate_limit_kg_s']
-    assert res.mdot <= limit * (1.0 + 1e-12)
+    budget = res.diagnostics['power'][held]
+    assert res.mdot <= budget['rate_limit_kg_s'] * (1.0 + 1e-12)
+    for key in ('need_J_kg', 'L_star_W', 'L_int_W'):
+        paid = [c.diagnostics['power'][HELD[c.rate_branch]][key] for c in alone]
+        assert budget[key] == pytest.approx(np.average(paid, weights=w), rel=1e-9)
+    assert res.flags['nozzle_orbit_averaged'] and res.flags['nozzle_partial_orbit']
     assert dispatch(dataclasses.replace(inp, settings=OFF)).mdot > 1.2 * res.mdot
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('kappa', [2.814221136269793e-4, 2.8142211362697933e-4, 3.162e-4])
+def test_the_first_phase_of_l1_takes_only_its_own_share(kappa):
+    """L1 takes over 1 phase or a few of a boil-off whose limit has a narrow peak at periapsis.
+
+    Between the first 2 opacities, 1 step of round-off apart, L1 begins to have the larger gas
+    flow at a phase. Reference: the integral of boil-off alone, less boil-off and plus the
+    transfer at the phases of L1 among 64 circular planets. A plain sum over these planets misses
+    the peak and is 3.6 times too low. 16,384 circular planets give 2.694e12 kg/s for the third.
+    """
+    inp = _state(**NARROW | dict(kappa_photo=kappa))
+    res = dispatch(inp)
+    wind = res.diagnostics['bolometric']
+    column = dict(T_out=wind['T_wind'], r_photo=res.diagnostics['nozzle']['r_launch'])
+    whole, _ = _mean_loss(inp, wind['rate_gas_kg_s'], **column)
+    w, circles = _phases(inp)
+    alone = [dispatch(c) for c in circles]
+    boil = np.array([c.diagnostics['bolometric']['rate_kg_s'] for c in alone])
+    loss = np.array([c.mdot for c in alone])
+    assert res.mdot == pytest.approx(whole + np.average(loss - boil, weights=w), rel=1e-4)
+    assert np.average(loss, weights=w) < 0.28 * res.mdot
+    if kappa == 3.162e-4:
+        assert res.mdot == pytest.approx(2.694e12, rel=1e-3)
+
+
+@pytest.mark.physics_invariant
+def test_a_phase_without_power_stays_with_its_outflow():
+    """Boil-off has the larger gas flow far from the star and no power, so nothing leaves there.
+
+    Without starlight and interior heat, only the heat of the gas pays, and only near periapsis,
+    where L1 carries more gas. L1 does not take the other phases, and 1e-10 W/m2 of interior heat
+    changes nothing.
+    """
+    dark = dict(F_xuv=0.0, F_bol=0.0, F_int=0.0, kappa_photo=0.0017, T_surf=3050.0)
+    column = _column(0.8 * Me, Re, 1500.0, 700.0)
+    inp = _state(a=TIDE, e=0.25, T_eq=1200.0, profile=column, **dark)
+    res = dispatch(inp)
+    w, circles = _phases(inp)
+    mean = np.average([dispatch(c).mdot for c in circles], weights=w)
+    assert res.mdot == pytest.approx(mean, rel=1e-9) and mean > 0.0
+    assert dispatch(dataclasses.replace(inp, F_int=1e-10)).mdot == pytest.approx(mean, rel=1e-9)
+    assert res.diagnostics['nozzle']['rate_kg_s'] > 1.5 * res.mdot
+
+
+@pytest.mark.physics_invariant
+def test_a_wind_that_is_not_admitted_takes_no_phase():
+    """Past the boil-off threshold and with the residual off, L1 leaves alone."""
+    settings = DispatchSettings(residual_mode='off', lambda_crit=0.05)
+    inp = _state(
+        **STEAM | dict(e=0.7, a=0.0833 * au2m, F_bol=5.6e4, F_int=2.2e4), settings=settings
+    )
+    res = dispatch(inp)
+    diag = res.diagnostics
+    assert diag['bolometric']['competes'] is False and res.rate_branch == 'roche_overflow'
+    assert res.mdot == diag['nozzle']['rate_kg_s'] < 0.5 * diag['bolometric']['rate_kg_s']
+
+
+@pytest.mark.physics_invariant
+def test_an_xuv_wind_that_beats_a_shared_orbit_keeps_its_own_flags():
+    """The budgets then stay those of each outflow alone, and no limit marks the XUV wind."""
+    settings = DispatchSettings(photon_limit=False, recombination_limit=False)
+    inp = _state(**STEAM | dict(F_xuv=5.623e5), settings=settings)
+    res, dim = dispatch(inp), dispatch(dataclasses.replace(inp, F_xuv=1.0))
+    assert dim.rate_branch == 'boiloff' and res.mdot > dim.mdot
+    assert res.rate_branch.startswith('hydrodynamic') and 'power_limited' not in res.flags
+    assert 'nozzle_orbit_averaged' not in res.flags
+    power, wind = res.diagnostics['power']['boiloff'], res.diagnostics['bolometric']
+    assert power['rate_limit_kg_s'] == wind['rate_kg_s'] > 1.01 * dim.mdot
+
+
+# A cold envelope whose residual wind is far weaker than its XUV wind and its transfer.
+ENVELOPE = dict(M_p=8.0 * Me, R_p=3.0 * Re, M_star=Ms, a=0.07 * au2m, e=0.4, T_eq=1000.0)
+ENVELOPE |= dict(F_int=1e-5, F_bol=1e-3, F_xuv=2e-4)
+
+
+def _envelope(**kw):
+    """``ENVELOPE`` with an isothermal column of hydrogen and helium and the residual admitted."""
+    gas = {'H2': 0.9, 'He': 0.1}
+    column = isothermal_profile(8.0 * Me, 3.0 * Re, 1000.0, gas, 1e7, 1e-4, n_levels=80)
+    given = dict(residual_mode='luminosity_capped', lambda_crit=0.05) | kw.pop('settings', {})
+    return _state(**ENVELOPE | dict(profile=column, settings=DispatchSettings(**given)) | kw)
+
+
+def _xuv_wind(diag):
+    """Rate of the XUV wind [kg/s], the smallest of its 3 caps."""
+    return min(diag['hydrodynamic'][f'mdot_{cap}'] for cap in ('el', 'rr', 'pl'))
+
+
+@pytest.mark.physics_invariant
+def test_the_roche_screen_takes_the_strongest_wind_beside_l1():
+    """A mixed orbit led by L1 keeps the flow radius of the stronger of the 2 other winds.
+
+    The residual wind alone is over 100 times weaker than the XUV wind. With the rate of the
+    whole orbit it would count as the stronger one, and its sonic point lies past the Hill radius.
+    """
+    res = dispatch(_envelope())
+    diag = res.diagnostics
+    assert res.rate_branch == 'roche_overflow' and res.flags['bolometric_residual'] is True
+    assert res.mdot > diag['nozzle']['rate_kg_s']  # both leave
+    assert _xuv_wind(diag) > 100.0 * diag['bolometric']['rate_kg_s'] > 0.0
+    roche = diag['roche']
+    assert roche['flow_radius'] < roche['R_hill_periapsis'] < diag['bolometric']['R_sonic']
+    assert res.flags['roche_subflag'] == 'neither'
+
+
+@pytest.mark.physics_invariant
+def test_the_label_at_a_knudsen_edge_counts_both_outflows():
+    """The XUV wind lies between the transfer alone and the loss with the residual wind.
+
+    The label reported for each edge is the one of a dispatch with that threshold.
+    """
+    inp = _envelope(F_xuv=0.004393896498568861)
+    labels = dispatch(inp).diagnostics['knudsen']['counterfactual_labels']
+    edges = {k: dispatch(_envelope(F_xuv=inp.F_xuv, settings=dict(kn_crit=k))) for k in labels}
+    assert labels == {k: res.regime for k, res in edges.items()}
+    top = edges[max(labels)]
+    alone = top.diagnostics['nozzle']['rate_kg_s']
+    assert alone < _xuv_wind(top.diagnostics) < top.mdot and top.rate_branch == 'roche_overflow'
 
 
 @pytest.mark.physics_invariant
@@ -696,6 +826,7 @@ def test_eccentric_boiloff_keeps_to_the_power_of_each_phase(state, held):
         (0.999, 1755.107281142417, 0.0, 1.0, 17044399.0),
         (0.6, 2500.0, 5e4, 1e-6, None),
         (0.99, 1755.107281142417, 1e-3, 0.0, None),
+        (0.6, 2500.0, 1.0, 1e-10, None),
     ],
 )
 def test_a_need_close_to_zero_gives_a_loss_without_a_warning(e, T_base, F_bol, F_int, loss):
@@ -931,6 +1062,16 @@ def test_a_temperature_or_flux_outside_its_range_is_refused(name, value):
         with pytest.raises(ValueError, match=f'{name} must be (positive and|finite)'):
             check(_state(**{name: value}))
     assert dispatch(_state(T_surf=3000.0)).mdot > 0.0
+
+
+def test_a_flux_in_single_precision_changes_no_rate():
+    """1000 and 0.5 W/m2 are exact in single precision, so each rate stays the same bit for bit."""
+    for _, state in OUTFLOWS:
+        full = dispatch(_state(**state | dict(F_bol=1000.0, F_int=0.5)))
+        short = dispatch(
+            _state(**state | dict(F_bol=np.float32(1000.0), F_int=np.float32(0.5)))
+        )
+        assert short.mdot == full.mdot
 
 
 @pytest.mark.parametrize('value', [0, 1, 'false', None, math.nan])

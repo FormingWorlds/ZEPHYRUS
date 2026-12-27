@@ -2673,6 +2673,7 @@ def test_nozzle_win_keeps_the_losing_branch_flow_radius():
     )
     roche, noz = res.diagnostics['roche'], res.diagnostics['nozzle']
     assert roche['rate_branch'] == 'roche_overflow'
+    assert roche['flow_radius'] == res.diagnostics['bolometric']['R_sonic']
     assert roche['flow_radius'] != pytest.approx(noz['r_lobe'], rel=1e-6)
     assert roche['xi_flow'] == pytest.approx(
         roche['R_hill_periapsis'] / roche['flow_radius'], rel=1e-12
