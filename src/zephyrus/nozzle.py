@@ -381,7 +381,8 @@ def nozzle_candidate(
         over the arc where the overflow description applies and held below
         ``rate_limit``, and ``detail['rate_gas_kg_s']`` is the one without
         ``rate_limit``; ``detail['phases']`` lists time weight, separation, temperature
-        and sound speed at L1, and this rate at each phase, ``None`` off the arc.
+        and sound speed at L1, closed form, and the rate to compete at each phase, ``None``
+        off the arc.
         The detail dict holds the mass ratio and curvature; the
         geometry (lobe radius, both potentials, the applied exponent, the
         nozzle area, ``saturated``) at periapsis; the applicable and saturated
@@ -443,7 +444,8 @@ def nozzle_candidate(
         if gas_open:
             gas_sum += w * st['rate']
             limited_sum += w * (st['flow'] < st['rate'])
-        phases.append((w, sep, st['T'], st['v_th'], st['flow'] if is_open else None))
+        flow = st['flow'] if is_open else None
+        phases.append((w, sep, st['T'], st['v_th'], st['rate'], flow))
         if is_open:
             duty_rate_sum += w * st['flow']
             duty_power_sum += w * (st['flow'] * st['heat'])
