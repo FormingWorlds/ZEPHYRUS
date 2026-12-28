@@ -128,7 +128,7 @@ F_xuv [W m-2]  regime           mdot [kg/s]     Kn_sc  label at Kn_crit 0.1 | 3
        0.0389  hydrostatic       4.992e-123  7.46e+08  hydrostatic | hydrostatic
         0.151  hydrostatic       4.992e-123       117  hydrostatic | hydrostatic
         0.587  hydrostatic       4.992e-123      3.16  hydrostatic | hydrostatic
-         2.28  hydrodynamic:EL    5.356e+05     0.612  hydrostatic | hydrodynamic:EL
+         2.28  hydrodynamic:EL    5.933e+05     0.612  hydrostatic | hydrodynamic:EL
          8.87  hydrodynamic:RR    1.907e+06      0.19  hydrostatic | hydrodynamic:RR
          34.5  hydrodynamic:RR    5.202e+06    0.0687  hydrodynamic:RR | hydrodynamic:RR
           134  hydrodynamic:RR    1.273e+07    0.0278  hydrodynamic:RR | hydrodynamic:RR
@@ -136,7 +136,7 @@ F_xuv [W m-2]  regime           mdot [kg/s]     Kn_sc  label at Kn_crit 0.1 | 3
      2.02e+03  hydrodynamic:RR    5.764e+07    0.0061  hydrodynamic:RR | hydrodynamic:RR
 ```
 
-The label changes twice. At low flux the planet is `hydrostatic`: there is no wind, and particles escape one at a time from the exobase (Jeans escape). Above about $1.4\,\mathrm{W\,m^{-2}}$ it is a wind. Just above that flux the wind's rate is set by the energy-limited formula, and at higher fluxes by the recombination-limited one (`hydrodynamic:RR`).
+The label changes twice. At low flux the planet is `hydrostatic`: there is no wind, and particles escape one at a time from the exobase (Jeans escape). Above about $1.4\,\mathrm{W\,m^{-2}}$ it is a wind. From there to about $2.8\,\mathrm{W\,m^{-2}}$ the energy-limited rate is smaller than the recombination-limited one, by 1 to 2%. At higher fluxes the recombination-limited formula sets the rate (`hydrodynamic:RR`).
 
 The column `Kn_sc` is the Knudsen number at the sonic point: the mean free path of a particle divided by the local scale height. When it is small, particles collide often and the gas behaves as a fluid, so a wind can exist. The dispatcher calls the state a wind when `Kn_sc` is below the threshold `kn_crit`, which defaults to 1. The last column shows the label the state would get at `kn_crit` = 0.1 and 3, the edges of the threshold's physical range.
 
@@ -148,7 +148,7 @@ To find where each label changes, `boundary_flux` repeatedly halves a flux inter
 
 ```text
 CO2
-  regime boundaries       1.41, 5.74 W m-2
+  regime boundaries       1.41, 2.79 W m-2
   wind onset band         0.606 to 20.5 W m-2, a factor 34
   rate at 0.01 W m-2      4.99e-123 kg/s, above the floor: False
 N2-O2
@@ -158,7 +158,7 @@ N2-O2
 rate floor (1 proton/yr)  5.30e-35 kg/s
 ```
 
-On the $\mathrm{CO_2}$ planet the wind sets in at $1.41\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $5.74\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 3.6 times lower, at $0.395\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
+On the $\mathrm{CO_2}$ planet the wind sets in at $1.41\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $2.79\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 3.6 times lower, at $0.395\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
 
 The last block draws both sweeps:
 
@@ -230,14 +230,14 @@ Now dispatch the same state with the default settings:
 
 ```text
 regime            hydrodynamic:PL
-mdot              4.219e+04 kg/s
+mdot              3.407e+06 kg/s
 flow radius       0.817 Hill radii
 flags             ['base_clamp_decades', 'base_clamped', 'near_roche', 'subcritical_sonic']
 bolometric        8.968e+06 kg/s, competes: False
 L1 transfer       6.749e+08 kg/s, competes: False (R_sonic / R_L1 = 0.957)
 ```
 
-The XUV wind now sets the rate, at $4.2 \times 10^{4}\,\mathrm{kg\,s^{-1}}$, two hundred times below the admitted outflow. The suffix PL means the rate is limited by the number of ionising photons arriving (step 6). The wind reaches 0.82 Hill radii. That is past the Roche lobe, at about 0.70 Hill radii, but the Roche-overflow label tests the flow radius against the Hill radius, not against the Roche lobe, so the state keeps its label and carries the `near_roche` warning. The other 3 flags describe the wind base and the sonic point of the XUV wind.
+The XUV wind now sets the rate, at $3.4 \times 10^{6}\,\mathrm{kg\,s^{-1}}$, 2.6 times below the admitted outflow. That is high for so little XUV: the envelope is barely bound, and its physical wind base lies above the top of the profile. The dispatcher then takes the disc that absorbs the XUV at the top level, 21 Earth radii out. The suffix PL means the rate is limited by the number of ionising photons arriving (step 6). The wind reaches 0.82 Hill radii. That is past the Roche lobe, at about 0.70 Hill radii, but the Roche-overflow label tests the flow radius against the Hill radius, not against the Roche lobe, so the state keeps its label and carries the `near_roche` warning. The other 3 flags describe the wind base and the sonic point of the XUV wind.
 
 The last line is a third candidate. L1, the inner Lagrange point, is the point between planet and star where their gravity balances. Gas can flow through it towards the star as through a nozzle. The dispatcher computes that transfer on every call. The printed $6.7 \times 10^{8}\,\mathrm{kg\,s^{-1}}$ is `rate_full_orbit_kg_s`, the closed form without any condition. The transfer competes only when the wind's sonic point reaches L1. Here the sonic point stops just short of it (`R_sonic / R_L1` = 0.957), so a spherical wind forms first and the transfer rate does not count.
 
@@ -257,10 +257,10 @@ Which branch, and how close was the switch?
   Kn_sc 0.173 against threshold 1
   label at the band edges: {0.1: 'hydrostatic', 3.0: 'hydrodynamic:RR'}
 What set the rate?
-  EL 2.348e+06, RR 2.095e+06, PL 6.137e+06 kg/s
+  EL 2.601e+06, RR 2.095e+06, PL 6.798e+06 kg/s
   RR-selected, T_wind 6885 K, barometric factor 0.0026
 Could the heating drive a transonic flow?
-  Q_net / Q_c 9.73
+  Q_net / Q_c 10.8
 How does the verdict read in other classifications?
   lambda_exo 301.1, lambda_rp 330.9, lambda_star 303.6
   log10(-phi) 11.8 (cgs), Salz screen: wind
@@ -276,7 +276,7 @@ What each answer says:
 
 - The switch. A Knudsen number of 0.173 is about 6 times below the threshold, but not below the strict edge of the band, 0.1, where the label would be `hydrostatic`. Edge labels that differ mean the label depends on a choice within the criterion's range.
 - The rate. The hydrodynamic wind rate is the smallest of three limits: energy-limited (EL), recombination-limited (RR), and photon-limited (PL). All three are computed, so you can see the margin. `T_wind` is the wind temperature set by the balance of heating and cooling, $6885\,\mathrm{K}$ here. The barometric factor is the fraction of the gas density at the wind base that survives to the sonic point. When an RR rate wins, as here, it tells you whether recombination at the base or the climb to the sonic point limited the wind. At 0.0026 it is the climb (see the [escape regimes](../Explanations/regimes/wind.md) page).
-- The heating. $Q_\mathrm{net}/Q_\mathrm{c}$ compares the absorbed heating with the power needed to drive a flow through the sonic point (Johnson et al. 2013[^cite-johnson2013]). Below 1, no wind is possible whatever a rate formula returns. At 10 there is an order of magnitude to spare.
+- The heating. $Q_\mathrm{net}/Q_\mathrm{c}$ compares the absorbed heating with the power needed to drive a flow through the sonic point (Johnson et al. 2013[^cite-johnson2013]). Below 1, no wind is possible whatever a rate formula returns. At 11 there is an order of magnitude to spare.
 - Other classifications. Papers classify escape with different quantities, and printing them lets a reader check the verdict in their own terms. Three are Jeans parameters, each the gravitational binding energy of a particle over its thermal energy, taken at a different place. `lambda_exo` is taken at the exobase with the exobase temperature, the form that sets the Jeans escape flux (Volkov et al. 2011b[^cite-volkov2011b]). `lambda_rp` is taken at the planet radius with the equilibrium temperature, the restricted Jeans parameter of Fossati et al. (2017)[^cite-fossati2017], here with the mean molecular mass as in Guo (2024)[^cite-guo2024]. `lambda_star` is that parameter corrected for the star's tides, which Guo (2024)[^cite-guo2024] uses to tell thermally, tidally, and XUV-driven escape apart. The gravitational potential, `log10(-phi)`, is what Salz et al. (2016)[^cite-salz2016] use to separate winds from stable upper atmospheres. The exobase value of 301 is why the hydrostatic rates of step 3 vanish: the Jeans flux falls as $e^{-301}$.
 - Self-consistency. The fluid check reports the largest Knudsen number anywhere below the sonic point, 0.124. The inventory check is the sharp one: at this rate the planet empties one Earth atmosphere in $8 \times 10^{4}\,\mathrm{yr}$, against the age of $100\,\mathrm{Myr}$ supplied with the state. The state is valid input but cannot have lasted. A grid point that fails this check is a problem with the grid, not with the code.
 - Provenance. The wind base was found inside the profile, so it was not clamped. The collision cross sections come from the tabulated collision integrals of Laricchiuta et al. (2009)[^cite-laricchiuta2009] for both elements. Where those tables lack a pair, a weaker fallback is used and named here.
@@ -332,18 +332,18 @@ The energy-limited rate assumes a fraction `efficiency` of the absorbed XUV ener
 
 ```text
 epsilon   F_xuv  regime                  EL         RR         PL  [kg/s]
-    0.1       3  hydrodynamic:EL   7.04e+05   7.75e+05   1.84e+06
-    0.1     300  hydrodynamic:RR   7.04e+07   2.06e+07   1.84e+08
-    0.3       3  hydrodynamic:RR   2.11e+06   7.75e+05   1.84e+06
-    0.3     300  hydrodynamic:RR   2.11e+08   2.06e+07   1.84e+08
-    0.6       3  hydrodynamic:RR   4.23e+06   7.75e+05   1.84e+06
-    0.6     300  hydrodynamic:RR   4.23e+08   2.06e+07   1.84e+08
+    0.1       2  hydrodynamic:EL    5.2e+05   5.31e+05   1.36e+06
+    0.1     200  hydrodynamic:RR    5.2e+07   1.62e+07   1.36e+08
+    0.3       2  hydrodynamic:RR   1.56e+06   5.31e+05   1.36e+06
+    0.3     200  hydrodynamic:RR   1.56e+08   1.62e+07   1.36e+08
+    0.6       2  hydrodynamic:RR   3.12e+06   5.31e+05   1.36e+06
+    0.6     200  hydrodynamic:RR   3.12e+08   1.62e+07   1.36e+08
 photon-limit efficiency 0.261
 ```
 
-The dispatched rate is the smallest of the three columns. At $3\,\mathrm{W\,m^{-2}}$ and the default efficiency of 0.1, the energy limit is lowest. At 0.3 and above the recombination limit is lower, so more efficient heating cannot remove more gas and the rate stays at $7.7 \times 10^{5}\,\mathrm{kg\,s^{-1}}$. The label changes although the wind itself does not. The photon limit would bind above an efficiency of 0.261: each ionising photon removes at most one particle, and lifting one particle out of the well of a $1\,M_\oplus$ planet costs about a quarter of a photon's energy (Owen & Alvarez 2016[^cite-owenalvarez2016]). On this planet the recombination limit is lower still. On a hydrogen envelope, where a particle is far less tightly bound, the photon limit binds already at efficiencies of a few % (see the [wind page](../Explanations/regimes/wind.md)).
+The dispatched rate is the smallest of the three columns. At $2\,\mathrm{W\,m^{-2}}$ and the default efficiency of 0.1, the energy limit is lowest, by 2%. At 0.3 and above the recombination limit is lower, so more efficient heating cannot remove more gas and the rate stays at $5.3 \times 10^{5}\,\mathrm{kg\,s^{-1}}$. The label changes although the wind itself does not. The photon limit would bind above an efficiency of 0.261: each ionising photon removes at most one particle, and lifting one particle out of the well of a $1\,M_\oplus$ planet costs about a quarter of a photon's energy (Owen & Alvarez 2016[^cite-owenalvarez2016]). On this planet the recombination limit is lower still. On a hydrogen envelope, where a particle is far less tightly bound, the photon limit binds already at efficiencies of a few % (see the [wind page](../Explanations/regimes/wind.md)).
 
-Both the energy and photon limits are proportional to the flux. The recombination limit is not: a hundredfold rise in flux raises it only about 27 times. The base ion density follows the square root of the flux, and the wind also warms with flux, which lifts the rise from 10 to about 27. At $300\,\mathrm{W\,m^{-2}}$ it is lowest at every efficiency, and the efficiency no longer matters. The settings `photon_limit = False` and `recombination_limit = False` remove the PL and RR limits, which reproduces codes that carry only the energy-limited formula.
+Both the energy and photon limits are proportional to the flux. The recombination limit is not: a hundredfold rise in flux raises it only about 30 times. The base ion density follows the square root of the flux, and the wind also warms with flux, which lifts the rise from 10 to about 30. At $200\,\mathrm{W\,m^{-2}}$ it is lowest at every efficiency, and the efficiency no longer matters. The settings `photon_limit = False` and `recombination_limit = False` remove the PL and RR limits, which reproduces codes that carry only the energy-limited formula.
 
 ### Fractionation
 
@@ -394,14 +394,15 @@ Load a MORS track for a Sun-like star, convert its luminosities to fluxes at $0.
 === Step 7: follow a stellar XUV history ===
 age [Myr]   F_xuv  regime           mdot [kg/s]     Kn_sc  consistent
       1.0    58.4  hydrodynamic:RR    7.768e+06    0.0451  True
-     45.0    1.62  hydrodynamic:EL    3.546e+05     0.962  True
-    310.1     1.4  hydrodynamic:EL    3.048e+05      1.15  False
+     45.0    1.62  hydrodynamic:EL    3.776e+05     0.962  False
+    310.1     1.4  hydrodynamic:RR    3.202e+05      1.15  False
    1138.9   0.852  hydrostatic        4.902e-02      2.27  True
    3039.5   0.495  hydrostatic        4.902e-02      6.23  True
    6189.6    0.34  hydrostatic        4.902e-02      16.8  True
    9439.6   0.324  hydrostatic        4.902e-02      19.6  True
-label changes between 5 and 10 Myr: 1.776e+06 to 7.413e+05 kg/s
-label changes between 495 and 620 Myr: 2.666e+05 to 4.902e-02 kg/s
+label changes between 5 and 10 Myr: 1.776e+06 to 7.894e+05 kg/s
+label changes between 130 and 178 Myr: 3.814e+05 to 3.489e+05 kg/s
+label changes between 495 and 620 Myr: 2.713e+05 to 4.902e-02 kg/s
 ```
 
 !!! warning "Snapshots, not an evolution"
@@ -417,11 +418,11 @@ The last block draws the track:
 
 What the track shows:
 
-- The label belongs to the state, not to the planet. Nothing about the planet changed. The star became quieter, the wind went from recombination-limited to energy-limited, the Knudsen number rose through the threshold, and between $495$ and $620\,\mathrm{Myr}$ the escape changed from a wind to Jeans escape. At 310 Myr the Knudsen number is already 1.15, and the wind holds because the previous step was a wind: that is the hysteresis window of step 6, which keeps it until the number passes 1.5.
+- The label belongs to the state, not to the planet. Nothing about the planet changed. The star became quieter, the wind went from recombination-limited to energy-limited and back, the Knudsen number rose through the threshold, and between $495$ and $620\,\mathrm{Myr}$ the escape changed from a wind to Jeans escape. At 310 Myr the Knudsen number is already 1.15, and the wind holds because the previous step was a wind: that is the hysteresis window of step 6, which keeps it until the number passes 1.5.
 - The rate drops by more than six orders of magnitude at that crossing, from $2.7 \times 10^{5}$ to $4.9 \times 10^{-2}\,\mathrm{kg\,s^{-1}}$. There is no smoothing between branches, so the size of this jump is a result you can quote. It measures how much the two descriptions disagree at the same state.
 - What escapes changes too (lower panel). The wind carries carbon and oxygen away with the hydrogen. After the crossing hydrogen escapes alone, and the carbon and oxygen rates drop to about $10^{-139}\,\mathrm{kg\,s^{-1}}$, off the bottom of the plot.
 - The hydrostatic rate stays at $4.9 \times 10^{-2}\,\mathrm{kg\,s^{-1}}$ for the remaining ten billion years. That branch contains no XUV physics: a prescribed exobase temperature, a frozen profile, and a diffusion-limited supply that does not see the star. The flat line shows what the branch leaves out. It is also why hydrostatic rates of heavy elements are flagged as lower limits: the non-thermal processes that remove heavy species from real upper atmospheres are not modelled.
-- The consistency check fails between $65$ and $495\,\mathrm{Myr}$ (shaded). At those ages the wind would have emptied the inventory faster than the star aged, so those snapshots cannot describe a planet of that age. After the crossing the check passes again, but only because escape has almost stopped.
+- The consistency check fails between $45$ and $495\,\mathrm{Myr}$ (shaded). At those ages the wind would have emptied the inventory faster than the star aged, so those snapshots cannot describe a planet of that age. After the crossing the check passes again, but only because escape has almost stopped.
 
 Each call receives the previous rate branch, as a time-stepping run would, so the crossing age depends slightly on the sampling. The hysteresis window of step 6 bounds that dependence.
 
