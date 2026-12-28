@@ -621,6 +621,10 @@ COLD_LAYER = FULL_LOBE | dict(
         COLUMN, T=np.where(np.arange(COLUMN.T.size) == 97, 300.0, COLUMN.T)
     )
 )
+# The gas at L1 is hot near periapsis, where the closed transfer has the largest closed form.
+COOLING = dict(
+    M_p=3.0 * Me, a=1.329e10, e=0.6, profile=_column(3.0 * Me, Re, 3000.0, 3000.0, 80.0)
+)
 
 
 @pytest.mark.parametrize(
@@ -1062,9 +1066,8 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
     periapsis, where the closed transfer has by far the largest closed form.
     Reference: circular planets without the limit, close to each other where the gas starts or ends.
     """
-    planets = dict(steam=BRIGHT, small=PARTIAL, full=FULL_LOBE, cold=COLD_LAYER)
-    planets['cooling'] = dict(
-        M_p=3.0 * Me, a=1.329e10, e=0.6, profile=_column(3.0 * Me, Re, 3000.0, 3000.0, 80.0)
+    planets = dict(
+        steam=BRIGHT, small=PARTIAL, full=FULL_LOBE, cold=COLD_LAYER, cooling=COOLING
     )
     settings = DispatchSettings(kn_crit=kn_crit)
     inp = _state(**planets[planet] | state, settings=settings)
@@ -1089,6 +1092,28 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
             low, high = (low, edge) if gas(low) > 0.0 else (edge, high)
         total += gas(0.5 * (low + high)) * (high - low) / math.pi
     assert gas_off == pytest.approx(total, rel=0.02)
+
+
+def test_the_gas_flow_of_l1_needs_no_budget(monkeypatch):
+    """A direct call with a limit and no budget has the gas flow of a call without a limit.
+
+    The transfer is closed near periapsis, where its closed form is largest. An integral that
+    is accurate for the closed form only then misses the gas flow by 0.2 percent.
+    """
+    calls = []
+    monkeypatch.setattr(
+        dispatcher.nz,
+        'nozzle_candidate',
+        lambda *a, **kw: calls.append((a, kw)) or nozzle_candidate(*a, **kw),
+    )
+    dispatch(_state(**COOLING, F_bol=0.0, T_eq=80.0))
+    args, kwargs = calls[0]
+    limited, free = (
+        nozzle_candidate(*args, **kwargs | dict(states={}, budget_at=None, rate_limit=limit))[1]
+        for limit in (kwargs['rate_limit'], None)
+    )
+    assert limited['rate_applicable_kg_s'] < 0.5 * free['rate_applicable_kg_s']
+    assert limited['rate_gas_kg_s'] == pytest.approx(free['rate_gas_kg_s'], rel=1e-4)
 
 
 @pytest.mark.parametrize('near', [0.0, math.pi], ids=['periapsis', 'apoapsis'])
