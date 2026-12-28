@@ -177,16 +177,6 @@ def plot_regime_sweep(panels: Sequence[Mapping], rate_floor: float = 1.0e3) -> F
             )
         for flux_b in panel.get('boundaries', ()):
             ax.axvline(flux_b, color=RULE_COLOR, linestyle='--', linewidth=1.0)
-            ax.annotate(
-                f'{flux_b:.3g} W m$^{{-2}}$',
-                xy=(flux_b, 0.94),
-                xycoords=ax.get_xaxis_transform(),
-                xytext=(3, 0),
-                textcoords='offset points',
-                fontsize=11,
-                color=RULE_COLOR,
-                fontfamily=mono,
-            )
         ax.set_xscale('log')
         ax.set_yscale('log')
         ax.set_xlabel('XUV flux [W m$^{-2}$]')
@@ -315,17 +305,6 @@ def plot_track(
             crossing = math.sqrt(ages[i] * ages[i + 1])
             for ax in (ax_rate, ax_species):
                 ax.axvline(crossing, color=RULE_COLOR, linestyle='--', lw=1.0)
-            ax_rate.annotate(
-                f'{regimes[i]} ends near {crossing:.0f} Myr',
-                xy=(crossing, 0.5),
-                xycoords=ax_rate.get_xaxis_transform(),
-                xytext=(-6, 0),
-                textcoords='offset points',
-                ha='right',
-                fontsize=11,
-                color=RULE_COLOR,
-                fontfamily=mono,
-            )
 
     elements = sorted({el for rates_i in per_species for el in rates_i})
     for element in elements:

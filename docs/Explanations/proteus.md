@@ -46,7 +46,7 @@ The PROTEUS configuration block for ZEPHYRUS lives under `[escape]` and `[escape
 | `escape.hill_clamp` | bool | - | Clip the XUV radius at the Hill radius. Unset, it is off under the dispatcher, whose Roche screen and L1 overflow rate treat that geometry, and on under `"el"`. |
 | `escape.zephyrus.efficiency` | float | - | Heating efficiency $\epsilon$ of the energy-limited rate. Zero is allowed under `"el"` only. |
 | `escape.zephyrus.Pxuv` | float | bar | XUV level of `"el"`, read by the atmosphere module to find $R_\mathrm{XUV}$. Under the dispatcher it is the wind base of `base_method = "fixed_pressure"`. |
-| `escape.zephyrus.P_photo` | float | bar | Photospheric level of the dispatcher: the radius of its energy-limited rate and the boil-off launch level. |
+| `escape.zephyrus.P_photo` | float | bar | Photospheric level of the dispatcher: the launch level of boil-off and of the L1 transfer. |
 | `escape.zephyrus.kappa_photo` | float | m$^2$ kg$^{-1}$ | Grey photospheric opacity of the boil-off rate. PROTEUS passes this constant, not an opacity from its atmosphere model. |
 | `escape.zephyrus.T_exo` | float | K | Exobase temperature of the hydrostatic branch when `T_exo_mode = "prescribed"`. |
 
@@ -142,7 +142,7 @@ The dispatcher flags of each step are written to the PROTEUS log.
 With `scheme = "el"`, PROTEUS calls `EL_escape` with the tidal flag, the orbit, `M_planet`, the stellar mass, `efficiency`, `R_int`, the $R_\mathrm{XUV}$ the atmosphere module found at `Pxuv`, and `F_xuv`. It then distributes the bulk rate over the elements by mass fraction in the reservoir (`calc_unfract_fluxes`), so light and heavy elements are not separated in the outflow.
 
 !!! note "`scaling=3` is hard-coded"
-    The PROTEUS wrapper calls `EL_escape` with `scaling=3`, the $R_\mathrm{XUV}^3$ form. This is not exposed as a config option. The dispatcher uses $R_p R_\mathrm{XUV}^2$ (`scaling=2`, the function default) with $R_\mathrm{XUV}$ at `P_photo`.
+    The PROTEUS wrapper calls `EL_escape` with `scaling=3`, the $R_\mathrm{XUV}^3$ form. This is not exposed as a config option. The dispatcher uses $R_p R_\mathrm{XUV}^2$ (`scaling=2`, the function default) with $R_\mathrm{XUV}$ at the wind base.
 
 !!! info "Oxygen"
     Oxygen is debited like every other element. The outgassing module can reset `O_kg_total` on its next call, because the prescribed mantle redox state (`outgas.fO2_shift_IW`) sets it.
