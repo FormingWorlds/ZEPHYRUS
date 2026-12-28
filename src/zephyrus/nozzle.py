@@ -471,15 +471,19 @@ def orbit_phases(
 
 
 def _averaged(st: dict) -> list[float]:
-    """Rates [kg/s] and powers [W] of a state whose means over the orbit must be accurate."""
+    """Rates [kg/s] and powers [W] of a state whose means over the orbit must be accurate.
+
+    Each has a tolerance relative to its own mean. The unlimited gas flow needs its own one, since
+    the closed form can be far larger where the transfer is closed.
+    """
     flow = st['is_open'] * st['flow']
     budget = st['budget']
     if not budget:
-        return [st['rate'], flow]
+        return [st['rate'], flow, st['gas']]
     passed = [st['is_open'] * min(st['rate'], budget[key]) for key in RATES]
     needed = flow * max(budget['need_J_kg'], 0.0)
     available = budget['L_star_W'] + budget['L_int_W']
-    return [st['rate'], flow, *passed, needed, available]
+    return [st['rate'], flow, st['gas'], *passed, needed, available]
 
 
 def nozzle_candidate(
