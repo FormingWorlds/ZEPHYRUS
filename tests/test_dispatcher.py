@@ -302,6 +302,42 @@ def test_el_and_pl_share_the_base_of_the_configured_method():
     assert extended > 1.05 * top and top > 1.05 * fixed
 
 
+@pytest.mark.physics_invariant
+def test_the_absorbing_disk_stops_where_the_roche_screen_starts():
+    """The disk of EL and PL is the smaller of the base and the Hill radius.
+
+    Closer to the star the Hill radius shrinks past the base of a puffy envelope. From
+    there on the disk follows the Hill radius, and a winning wind carries the
+    ``roche_overflow`` label. The EL rate is continuous at the crossing. At the inner
+    end the uncapped disk would give a rate at least 20% higher.
+    """
+
+    def at(a):
+        gas = {'H2': 0.9, 'He': 0.1}
+        out = dispatch(_inputs(5 * Me, 1.76 * Re, 1500.0, gas, F_xuv=100.0, a=a * AU))
+        diag = out.diagnostics
+        r_base, r_hill = diag['base_level']['r_m'], diag['roche']['R_hill_periapsis']
+        hydro = diag['hydrodynamic']
+        disk = hydro['mdot_el'] * G * 5 * Me * hydro['K_tide'] / (1.76 * Re * 100.0 * math.pi)
+        return out, r_base, r_hill, math.sqrt(disk / hydro['efficiency'])
+
+    lo, hi = 0.028, 0.04
+    out, r_base, r_hill, r_disk = at(lo)
+    assert r_base > r_hill
+    assert r_disk == pytest.approx(r_hill, rel=1e-9, abs=0.0)
+    assert (r_base / r_hill) ** 2 > 1.2
+    assert out.rate_branch.startswith('hydrodynamic') and out.regime == 'roche_overflow'
+    _, r_base, r_hill, r_disk = at(hi)
+    assert r_base < r_hill
+    assert r_disk == pytest.approx(r_base, rel=1e-9, abs=0.0)
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        _, r_base, r_hill, _ = at(mid)
+        lo, hi = (mid, hi) if r_base > r_hill else (lo, mid)
+    inner, outer = (at(a)[0].diagnostics['hydrodynamic']['mdot_el'] for a in (lo, hi))
+    assert inner == pytest.approx(outer, rel=1e-6, abs=0.0)
+
+
 def _base_radius(inp):
     """The radius of the Lopez (2017) wind base on an input's profile."""
     base, _ = wind_base_level(inp.profile, inp.M_p)

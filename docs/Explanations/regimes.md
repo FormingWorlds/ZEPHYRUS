@@ -53,7 +53,7 @@ Units are SI throughout. Mean molecular masses written $\mu$ with a level subscr
 | Symbol | Meaning | Defined in |
 |---|---|---|
 | $P_\mathrm{ph}$, $R_\mathrm{ph}$, $T_\mathrm{ph}$, $\rho_\mathrm{ph}$, $\mu_\mathrm{ph}$ | Photospheric working level: pressure, radius, temperature, density, mean molecular mass | [above](#where-each-rate-is-computed) |
-| $R_\mathrm{XUV}$ | XUV-absorbing radius of the energy-limited and photon-limited rates, equal to the wind base $R_\mathrm{base}$ | [The hydrodynamic wind](regimes/wind.md), Eq. (3) |
+| $R_\mathrm{XUV}$ | XUV-absorbing radius of the energy-limited and photon-limited rates, equal to the wind base $R_\mathrm{base}$, and at most $R_\mathrm{Hill}$ | [The hydrodynamic wind](regimes/wind.md), Eq. (3) |
 | $P_\mathrm{base}$, $R_\mathrm{base}$ | Wind base | [The hydrodynamic wind](regimes/wind.md), Eq. (1) |
 | $P_\mathrm{top}$, $R_0$, $T_\mathrm{top}$ | Profile top | [above](#where-each-rate-is-computed) |
 | $R_\mathrm{exo}$, $T_\mathrm{exo}$, $n_\mathrm{exo}$ | Exobase radius, temperature, number density | [Hydrostatic escape](regimes/hydrostatic.md), Eq. (2) |

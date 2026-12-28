@@ -480,7 +480,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # The wind base sets only the XUV wind (all three of its limits) and a
     # nozzle launched on its column, so its flags travel with those candidates.
     base, base_flags = _resolve_wind_base(inputs, t_exo)
-    r_xuv = base['r']  # where the XUV is absorbed: the disk of the EL and PL rates
+    # The XUV is absorbed at the base. The disk of the EL and PL rates stops at the
+    # Hill radius, where the Roche screen below starts to rename the wind.
+    r_xuv = min(base['r'], r_hill)
     elements = atomize(base['vmr'])
     f_mean = _wind_flux(inputs.F_xuv)
     t_wind, thermo = th.solve_wind_temperature(
@@ -726,7 +728,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     flow_radii = {
         'hydrostatic': hsd['r_exo'],
         'boiloff': bolo['R_sonic'],
-        'hydrodynamic': max(r_xuv, rr['R_s']),
+        'hydrodynamic': max(base['r'], rr['R_s']),
         'residual': bolo['R_sonic'],
     }
     flow_radius = flow_radii[bound]
