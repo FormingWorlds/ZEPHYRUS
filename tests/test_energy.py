@@ -1081,10 +1081,9 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
         return noz['rate_gas_kg_s'] * d
 
     total = 0.0
-    cold = math.acos(
-        (1.0 - 0.98328) / inp.e
-    )  # where the cold layer of the last planet is at L1
-    for low, high in pairwise(sorted([*np.linspace(0.0, math.pi, 161), cold])):
+    # The cold layer is at L1 at this angle, between 2 of the 161 points.
+    cold = [math.acos(0.01672 / inp.e)] if planet == 'cold' else []
+    for low, high in pairwise(sorted([*np.linspace(0.0, math.pi, 161), *cold])):
         if (gas(low) > 0.0) != (gas(high) > 0.0):  # gas on a part of this step
             edge = bisect(lambda E: (gas(E) > 0.0) - 0.5, low, high, xtol=1e-9)
             low, high = (low, edge) if gas(low) > 0.0 else (edge, high)
