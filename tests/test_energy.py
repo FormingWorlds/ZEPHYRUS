@@ -730,6 +730,21 @@ def test_boiloff_that_never_leaves_raises_no_power_warning(state):
 
 
 @pytest.mark.physics_invariant
+def test_a_limit_on_boiloff_alone_raises_the_warning_of_a_shared_orbit():
+    """The limit lowers boil-off on a part of its arc, and the gas through L1 nowhere.
+
+    Reference: circular planets along the orbit. Only those that lose their gas by boil-off are
+    held by the limit, so the warning of the orbit cannot come from the transfer.
+    """
+    weak = dict(T_eq=900.0, e=0.3, a=1.37e9, F_int=0.0, F_bol=8.5e6, kappa_photo=2e-3)
+    inp = dataclasses.replace(_state(**FULL_LOBE), **weak)
+    _, _, alone = _outflows(inp, parts=12)
+    assert {c.rate_branch for c in alone} == {'boiloff', 'roche_overflow'}
+    assert {c.rate_branch for c in alone if 'power_limited' in c.flags} == {'boiloff'}
+    assert dispatch(inp).flags.get('power_limited') is True
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('e', [1e-16, 2e-16, 1e-14, 1e-8])
 def test_a_nearly_circular_orbit_shared_by_both_outflows_has_a_rate(e):
     """The separations of an orbit with e near 1e-16 are equal in double precision.
