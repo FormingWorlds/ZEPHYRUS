@@ -431,7 +431,6 @@ def orbit_phases(
     parts = _split((0.0, math.pi, 0.0, math.pi), switches)
     phases = [(0.0, *at(s)[1:]) for s in (*steps, *(s for pair in switches for s in pair))]
     done = 0.0  # integral over the finished parts
-    first_round = True
     while parts:
         trials = []
         for low, high, *ends in parts:
@@ -449,10 +448,9 @@ def orbit_phases(
             integral, miss, angles, known = trial
             # The parts share the tolerance. The error of an integral is far below its miss.
             poor = np.any(miss > 0.06 * total / len(parts), axis=0) & (high - low > 1e-12)
-            # The nodes of a part can show a switch that its known angles miss.
-            found = ()
-            if first_round or np.any(poor):
-                found = switch_at(sorted({*known, *angles.tolist()}))
+            # The nodes can show a switch that the known angles miss. In shorter parts round-off can
+            # switch a condition too.
+            found = high - low > 1e-9 and switch_at(sorted({*known, *angles.tolist()}))
             if found:
                 again += _split(part, found)
                 phases += [(0.0, *at(s)[1:]) for pair in found for s in pair]
@@ -468,7 +466,7 @@ def orbit_phases(
                 (weight * (high - low) * w, *point)
                 for weight, (w, *point) in zip(WEIGHTS, map(at, angles), strict=True)
             ]
-        parts, first_round = again, False
+        parts = again
     return phases
 
 
@@ -477,11 +475,11 @@ def _averaged(st: dict) -> list[float]:
     flow = st['is_open'] * st['flow']
     budget = st['budget']
     if not budget:
-        return [st['rate'], flow, st['gas']]
+        return [st['rate'], flow]
     passed = [st['is_open'] * min(st['rate'], budget[key]) for key in RATES]
     needed = flow * max(budget['need_J_kg'], 0.0)
     available = budget['L_star_W'] + budget['L_int_W']
-    return [st['rate'], flow, st['gas'], *passed, needed, available]
+    return [st['rate'], flow, *passed, needed, available]
 
 
 def nozzle_candidate(

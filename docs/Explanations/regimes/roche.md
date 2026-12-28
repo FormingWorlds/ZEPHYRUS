@@ -94,7 +94,7 @@ How does the code average a rate that jumps and bends along the orbit? It splits
 - Does the gas need power from outside, is its lift above its heat, and does the Hill radius lie above the surface?
 - Is the limit from star and interior, or from the interior alone, below the closed form?
 
-Where an answer differs between 2 neighbouring points, bisection finds the switch. Where the 33 points alone do not give the integral, the code asks the same questions again at the nodes of each part (see below), and splits the part where an answer changes.
+Where an answer differs between 2 neighbouring points, bisection finds the switch. Where the 33 points alone do not give the integral, the code also asks these questions at the nodes of each part (see below), and splits the part where an answer changes.
 
 **Integrating the parts.** Each part between switches gets 12 Gauss-Legendre nodes. If no answer changes, the code applies the trapezoidal rule to all 33 points and to every second point. It does this for the time, the rates with and without the limit, and the powers of the budget. If all pairs agree to 0.3%, the 33 points give the integral. If not, the half orbit is 1 part.
 
