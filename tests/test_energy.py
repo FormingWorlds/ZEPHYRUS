@@ -609,6 +609,43 @@ def test_a_short_transfer_takes_only_its_own_share(kappa):
     assert res.flags.get('nozzle_orbit_averaged') is True
 
 
+# The launch level is beyond the lobe near periapsis. For the first planet the gas at L1 is thin
+# there, so boil-off has the larger gas flow, and L1 leaves only farther out.
+THIN_LOBE = dict(T_base=1700.0, T_eq=800.0, a=5.79e9, e=0.5, kappa_photo=3.06e-4)
+FULL_LOBE = dict(T_base=2033.0, T_eq=515.0, a=2.74e9, e=0.66, kappa_photo=2.62e-5, F_bol=3.8e5)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state, saturated, open_everywhere',
+    [(THIN_LOBE, False, False), (FULL_LOBE, True, True)],
+    ids=['only boil-off leaves while the lobe is full', 'gas leaves through a full lobe'],
+)
+def test_a_shared_orbit_has_the_warnings_of_the_gas_through_l1(
+    state, saturated, open_everywhere
+):
+    """The saturation flag needs a point where L1 has the larger gas flow and the lobe is full.
+
+    Reference: circular planets along the orbit, each with its own outflow and flags. A look at
+    periapsis alone, or at the whole orbit, raises the flag for both planets. The transfer of the
+    second one is open on the whole orbit but leaves on a part of it, so the partial flag must
+    not rest on ``applicable_orbit_fraction``.
+    """
+    inp = _state(**state)
+    res = dispatch(inp)
+    nozzle = res.diagnostics['nozzle']
+    assert nozzle['saturated_orbit_fraction'] > 0.1
+    assert (nozzle['applicable_orbit_fraction'] == 1.0) is open_everywhere
+    w, _, alone = _outflows(inp)
+    l1 = np.array([c.rate_branch == 'roche_overflow' for c in alone])
+    assert 0.0 < np.average(l1, weights=w) < 1.0
+    full = [c.flags.get('nozzle_saturated', False) for c in alone]
+    assert any(full) is saturated and not any(np.array(full) & ~l1)
+    assert res.flags.get('nozzle_saturated', False) is saturated
+    assert res.flags.get('nozzle_partial_orbit') is True
+    assert res.flags['power_limited'] is any('power_limited' in c.flags for c in alone)
+
+
 @pytest.mark.physics_invariant
 def test_a_shared_orbit_carries_the_warnings_of_the_wind_column():
     """Boil-off has more mass, and L1 leaves near periapsis from a clamped wind column.
