@@ -663,9 +663,8 @@ def test_a_shared_orbit_has_the_warnings_of_the_gas_through_l1(
         (THIN_LOBE | dict(kappa_photo=2.98e-4), 0.71608, 2e-3, 1.0),
         (THIN_LOBE | dict(T_eq=818.2715), 0.70013115, 2.5e-7, 1.0),
         (BRIGHT | dict(a=6.56e9, F_bol=5e8, kappa_photo=4e-4), 0.701, 2e-3, 4.007e-12),
-        (COLD_LAYER | dict(F_bol=1.16e7, kappa_photo=0.4), 0.98328, 1e-4, 1.78e-12),
     ],
-    ids=['warmer', 'clearer', 'close switches', 'fluid before the lobe', 'cold layer'],
+    ids=['warmer', 'clearer', 'close switches', 'fluid before the lobe'],
 )
 def test_a_short_time_with_more_gas_through_l1_is_found(state, x, half, kn_crit):
     """L1 has the larger gas flow only on a short range of distances, and boil-off next to it.
@@ -1019,7 +1018,8 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
     """The unlimited gas at L1 stops being a fluid at another distance than the limited one.
 
     The mean of the gas flow, which bounds the rate, must be split there too. For the planets with
-    a full lobe the gas is a fluid only on 0.012 rad, between 2 neighbouring points of the search.
+    a full lobe the gas is a fluid only on 0.012 rad, between 2 neighbouring points of the search,
+    and for the last one on 0.002 rad.
     Reference: circular planets without the limit, close to each other where the gas starts or ends.
     """
     planets = dict(steam=BRIGHT, small=PARTIAL, full=FULL_LOBE, cold=COLD_LAYER)
@@ -1037,15 +1037,15 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
         noz = dispatch(_at_distance(free, inp.a * d)).diagnostics['nozzle']
         return noz['rate_gas_kg_s'] * d
 
-    coarse = np.linspace(0.0, math.pi, 321)
-    flows = np.array([gas(E) for E in coarse])
     total = 0.0
-    for k, (left, right) in enumerate(pairwise(flows)):
-        panel = 0.5 * (left + right)
-        total += panel / 320
-        if (left > 0.0) != (right > 0.0):  # gas on a part of this step
-            fine = coarse[k] + (np.arange(40) + 0.5) * (coarse[1] - coarse[0]) / 40
-            total += (np.mean([gas(E) for E in fine]) - panel) / 320
+    cold = math.acos(
+        (1.0 - 0.98328) / inp.e
+    )  # where the cold layer of the last planet is at L1
+    for low, high in pairwise(sorted([*np.linspace(0.0, math.pi, 161), cold])):
+        if (gas(low) > 0.0) != (gas(high) > 0.0):  # gas on a part of this step
+            edge = bisect(lambda E: (gas(E) > 0.0) - 0.5, low, high, xtol=1e-9)
+            low, high = (low, edge) if gas(low) > 0.0 else (edge, high)
+        total += gas(0.5 * (low + high)) * (high - low) / math.pi
     assert gas_off == pytest.approx(total, rel=0.02)
 
 

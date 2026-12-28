@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import functools
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import NamedTuple
@@ -335,12 +335,19 @@ def _collisional(st: dict, kn_crit: float) -> bool:
     return _kn_l1(*_l1_density_and_width(st), st['sigma_m2']) <= kn_crit
 
 
-def _parts(switches: set[tuple[float, float]]) -> list[tuple[float, float, float, float]]:
-    """Parts of [0, pi] between switches: both ends, and the known angles next to them inside."""
-    marks = [(0.0, 0.0), *sorted(switches), (math.pi, math.pi)]
+def _split(
+    part: tuple[float, float, float, float], switches: Iterable[tuple[float, float]]
+) -> list[tuple[float, float, float, float]]:
+    """The parts of a part of the orbit between its switches.
+
+    A part is its 2 ends and the known angles [rad] next to them on its side of the switches.
+    """
+    low, high, first, last = part
+    marks = [(low, first), *sorted(switches), (last, high)]
+    ends = [low, *(0.5 * sum(switch) for switch in marks[1:-1]), high]
     return [
-        (0.5 * sum(start), 0.5 * sum(stop), start[1], stop[0])
-        for start, stop in pairwise(marks)
+        (*pair, start[1], stop[0])
+        for pair, (start, stop) in zip(pairwise(ends), pairwise(marks), strict=True)
     ]
 
 
@@ -358,8 +365,9 @@ def orbit_phases(
     between them and the trapezoidal rules on all and on every 2nd angle agree to 0.3 percent,
     they are the nodes. Otherwise the orbit is split at each switch, with 12 Gauss-Legendre nodes
     in each part. The states at the 33 angles and at both sides of each switch then have the
-    weight 0, for a caller that looks for a smallest value. The nodes of the first parts show more
-    switches. A condition that switches twice between 2 neighbouring angles can be missed.
+    weight 0, for a caller that looks for a smallest value. The nodes of a part can show more
+    switches, which split it too. A condition that switches twice between 2 neighbouring points can
+    be missed.
 
     A rate can have a narrow peak at the end of a part, where the energy that the gas needs is
     close to 0. The polynomial through the nodes then misses the known rate at this end, and the
@@ -420,14 +428,10 @@ def orbit_phases(
         fine, coarse = weights @ values, 2.0 * weights[::2] @ values[::2]
         if np.all(np.abs(fine - coarse) <= 0.003 * fine):
             return [(w, *at(s)[1:]) for w, s in zip(weights * values[:, 0], steps)]
-    # The nodes of these parts lie closer than the 33 angles and show more switches.
-    for low, high, first, last in _parts(switches):
-        nodes = 0.5 * (low + high + (high - low) * NODES)
-        inside = [s for s in (*steps, *nodes.tolist()) if first < s < last]
-        switches |= switch_at([first, *sorted(inside), last])
-    parts = _parts(switches)
+    parts = _split((0.0, math.pi, 0.0, math.pi), switches)
     phases = [(0.0, *at(s)[1:]) for s in (*steps, *(s for pair in switches for s in pair))]
     done = 0.0  # integral over the finished parts
+    first_round = True
     while parts:
         trials = []
         for low, high, *ends in parts:
@@ -440,11 +444,20 @@ def orbit_phases(
             trials.append((0.5 * (high - low) * WEIGHTS @ values, miss, angles, known))
         total = done + sum(integral for integral, *_ in trials)
         again = []
-        for (low, high, *ends), trial in zip(parts, trials, strict=True):
+        for part, trial in zip(parts, trials, strict=True):
+            low, high, *ends = part
             integral, miss, angles, known = trial
             # The parts share the tolerance. The error of an integral is far below its miss.
-            poor = np.any(miss > 0.06 * total / len(parts), axis=0)
-            if np.any(poor) and high - low > 1e-12:
+            poor = np.any(miss > 0.06 * total / len(parts), axis=0) & (high - low > 1e-12)
+            # The nodes of a part can show a switch that its known angles miss.
+            found = ()
+            if first_round or np.any(poor):
+                found = switch_at(sorted({*known, *angles.tolist()}))
+            if found:
+                again += _split(part, found)
+                phases += [(0.0, *at(s)[1:]) for pair in found for s in pair]
+                continue
+            if np.any(poor):
                 edge = (high - low) / 16.0
                 cuts = [low + edge, *known[1:-1], high - edge]
                 cut = cuts[np.argmax(miss[:, np.argmax(poor)])]
@@ -455,7 +468,7 @@ def orbit_phases(
                 (weight * (high - low) * w, *point)
                 for weight, (w, *point) in zip(WEIGHTS, map(at, angles), strict=True)
             ]
-        parts = again
+        parts, first_round = again, False
     return phases
 
 
@@ -464,11 +477,11 @@ def _averaged(st: dict) -> list[float]:
     flow = st['is_open'] * st['flow']
     budget = st['budget']
     if not budget:
-        return [st['rate'], flow]
+        return [st['rate'], flow, st['gas']]
     passed = [st['is_open'] * min(st['rate'], budget[key]) for key in RATES]
     needed = flow * max(budget['need_J_kg'], 0.0)
     available = budget['L_star_W'] + budget['L_int_W']
-    return [st['rate'], flow, *passed, needed, available]
+    return [st['rate'], flow, st['gas'], *passed, needed, available]
 
 
 def nozzle_candidate(
@@ -598,15 +611,16 @@ def nozzle_candidate(
         fluid = _collisional(st, kn_crit)
         st['is_open'] = sonic and fluid
         # The limit counts also where it leaves too little gas for a fluid.
-        gas_fluid = _collisional(st | {'flow': st['rate']}, kn_crit)
-        st['is_limited'] = sonic and gas_fluid and st['flow'] < st['rate']
+        limited = st['flow'] < st['rate']
+        gas_fluid = _collisional(st | {'flow': st['rate']}, kn_crit) if limited else fluid
+        st['is_limited'] = sonic and gas_fluid and limited
         st['gas'] = sonic * gas_fluid * st['rate']
         # Each condition by itself: L1 can open by one of them and close soon after by another.
         st['switches'] = (
             sonic,
             fluid,
             gas_fluid,
-            st['flow'] < st['rate'],
+            limited,
             st['saturated'],
             st['rate'] > rival,
             *(budget_switches(st['budget'], st['rate']) if budget_at else ()),
