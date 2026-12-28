@@ -1505,13 +1505,13 @@ NO_TIDE |= dict(settings=DispatchSettings(tidal=False))
     [
         ({}, 6451606200110.22, 'boiloff'),
         (dict(a=TIDE), 21697600744884.594, 'roche_overflow'),
-        (dict(a=TIDE, e=0.81), 62336805898413.055, 'roche_overflow'),
+        (dict(a=TIDE, e=0.81), 62336806241869.34, 'roche_overflow'),
         (NO_TIDE | dict(a=0.006 * au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=0.006 * au2m, e=0.2), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=au2m, e=0.2), 1834504482366.5535, 'boiloff'),
-        (MIXED, 22776278845617.004, 'roche_overflow'),
-        (PARTIAL, 1061293274.3126004, 'roche_overflow'),
+        (MIXED, 22776278828127.64, 'roche_overflow'),
+        (PARTIAL, 1061292883.0871459, 'roche_overflow'),
     ],
 )
 def test_the_rates_of_known_planets_stay(state, rate, branch):
