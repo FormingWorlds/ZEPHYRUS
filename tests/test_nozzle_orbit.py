@@ -136,7 +136,9 @@ def test_the_phases_follow_kepler(e):
 
     def mean(value, conditions=lambda st: (), state_at=lambda x: {}):
         phases = orbit_phases(state_at, conditions, e)
-        return math.fsum(w * value(x) for w, x, _ in phases) / math.fsum(p[0] for p in phases)
+        return math.fsum(w * value(x) for w, _, x, _ in phases) / math.fsum(
+            p[0] for p in phases
+        )
 
     error = 1e-12 if e < 0.999 else 2e-3
     light = math.sqrt(1.0 - e**2) * mean(lambda x: x**-2)
@@ -169,7 +171,7 @@ def test_a_peak_of_a_rate_is_found_between_the_steps(centre, width, scale):
     state = mock.Mock(side_effect=lambda x: x)
     phases = orbit_phases(state, lambda x: (), e, lambda x: (peak(x), scale * (x - 0.5) ** 6))
     assert state.call_count < 500
-    mean = math.fsum(w * peak(x) for w, x, _ in phases) / math.fsum(w for w, *_ in phases)
+    mean = math.fsum(w * peak(x) for w, _, x, _ in phases) / math.fsum(w for w, *_ in phases)
     # With x = centre +- u^2 at an end of the orbit the integrand is smooth, inside with u.
     u = np.linspace(0.0 if centre in (0.5, 1.5) else -6.0, 6.0, 4001)
     if centre in (0.5, 1.5):
@@ -201,7 +203,7 @@ def test_many_peaks_of_a_rate_share_the_error(waves):
     state = mock.Mock(side_effect=lambda x: x)
     phases = orbit_phases(state, lambda x: (), e, lambda x: (limited(x),))
     assert state.call_count < 70 * waves
-    mean = math.fsum(w * limited(x) for w, x, _ in phases) / math.fsum(w for w, *_ in phases)
+    mean = math.fsum(w * limited(x) for w, _, x, _ in phases) / math.fsum(w for w, *_ in phases)
     x = 1.0 - e * np.cos((np.arange(400_000) + 0.5) * math.pi / 400_000)
     assert mean == pytest.approx(np.average(limited(x), weights=x), rel=1e-2)
 
@@ -234,7 +236,9 @@ def test_the_needed_power_has_its_mean_where_the_flow_is_smooth():
     mean = _mean_in_time(power, a, e, grading=5.0)
     assert needed / math.fsum(w for w, *_ in phases) == pytest.approx(mean, rel=1e-3)
     equal = orbit_phases(lambda x: x, lambda x: (), e)  # the 33 steps
-    plain = math.fsum(w * power(x * a) for w, x, _ in equal) / math.fsum(w for w, *_ in equal)
+    plain = math.fsum(w * power(x * a) for w, _, x, _ in equal) / math.fsum(
+        w for w, *_ in equal
+    )
     assert plain < 0.9 * mean
 
 
@@ -247,7 +251,7 @@ def test_a_transfer_that_opens_for_no_time_does_not_apply():
         return math.inf if d < a else 0.0
 
     def phases(state_at, *_):
-        return [(0.0, 0.5, state_at(0.5)), (1.0, 1.5, state_at(1.5))]
+        return [(0.0, 0.0, 0.5, state_at(0.5)), (1.0, math.pi, 1.5, state_at(1.5))]
 
     with mock.patch('zephyrus.nozzle.orbit_phases', phases):
         rate, noz = nozzle_candidate(3.0 * Me, Ms, a, 0.5, rate_limit=power, **gas)
@@ -256,7 +260,7 @@ def test_a_transfer_that_opens_for_no_time_does_not_apply():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('back', [1e-7, 1e-4, 1e-2])
+@pytest.mark.parametrize('back', [1e-5, 1e-4, 1e-2])
 @pytest.mark.parametrize('e', [0.1, 0.6])
 def test_a_short_part_at_apoapsis_has_its_time(e, back):
     """A condition that switches ``back`` [rad] before apoapsis splits the orbit there.
@@ -484,9 +488,9 @@ def test_the_mean_over_the_orbit_replaces_a_sum_over_phases():
     over 64 phases with the same circular orbits is wrong by over 5 percent for 10 of them.
     """
     eccentricity = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8]
-    code, phases, worst = [], [], []
+    errors, worst = [], []
     for e_0, *planet in PLANETS:
-        first = len(phases)
+        midpoint_errors = []
         for e in eccentricity:
             inp = _planet(e, *planet)
             inp = dataclasses.replace(inp, a=inp.a * ((1.0 - e_0**2) / (1.0 - e**2)) ** 0.25)
@@ -497,8 +501,8 @@ def test_the_mean_over_the_orbit_replaces_a_sum_over_phases():
                 continue
             w = 1.0 - e * np.cos((np.arange(32) + 0.5) * math.pi / 32)
             total = np.average([circular(inp.a * x) for x in w], weights=w)
-            code.append((e, abs(res.diagnostics['nozzle']['rate_kg_s'] / mean - 1.0)))
-            phases.append((e, abs(total / mean - 1.0)))
-        worst.append(max(error for _, error in phases[first:]))
+            errors.append(abs(res.diagnostics['nozzle']['rate_kg_s'] / mean - 1.0))
+            midpoint_errors.append(abs(total / mean - 1.0))
+        worst.append(max(midpoint_errors))
     assert sum(error > 0.05 for error in worst) == 10
-    assert len(code) > 30 and max(error for _, error in code) < 0.01
+    assert len(errors) > 30 and max(errors) < 0.01

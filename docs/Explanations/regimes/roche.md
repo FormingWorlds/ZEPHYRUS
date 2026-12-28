@@ -78,7 +78,7 @@ The source treats a circular, synchronously rotating planet and has no eccentric
 
 $$\langle \dot{M}_\mathrm{L1} \rangle \;=\; \frac{1}{\pi} \int_0^\pi (1 - e \cos E)\; \chi(E)\; \min\!\left[\dot{M}_\mathrm{L1}(d),\, \dot{M}_\mathrm{max}(d)\right] \mathrm{d}E \tag{7}$$
 
-Here $\dot{M}_\mathrm{L1}$ is Eq. (4) and $\dot{M}_\mathrm{max}$ the limit of [Energy](#energy). Without a limit the integrand holds Eq. (4) alone. Half an orbit is enough, because both halves have the same separations. The weight $1 - e \cos E$ turns equal steps in eccentric anomaly into equal steps in time, so a point near apoapsis, where the planet moves slowly, counts for more. $\chi$ is 1 where Eqs. (5) and (6) hold and 0 elsewhere. On a circular orbit the average is the instantaneous rate.
+Here $\dot{M}_\mathrm{L1}$ is Eq. (4) and $\dot{M}_\mathrm{max}$ the limit of [Energy](#energy). Without a limit the integrand holds Eq. (4) alone. Half an orbit is enough, because both halves have the same separations. The weight $1 - e \cos E$ is the time that a step in eccentric anomaly takes, so a point near apoapsis, where the planet moves slowly, counts for more. $\chi$ is 1 where Eqs. (5) and (6) hold and 0 elsewhere. On a circular orbit the average is the instantaneous rate.
 
 The applicable arc usually surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result. The diagnostics also keep the average of Eq. (4) alone, without $\chi$ and without the power limit (`rate_full_orbit_kg_s`), so it stays comparable with the source's published values.
 
@@ -95,13 +95,13 @@ How does the code average a rate that jumps and bends along the orbit? It splits
 
 Where an answer differs between 2 neighbouring points, bisection finds the switch.
 
-**Integrating the parts.** Each part between switches gets 12 Gauss-Legendre nodes. If no answer changes, the code applies the trapezoidal rule to all 33 points and to every second point. It does this for the time and for each averaged rate and power. If all pairs agree to 0.3%, the 33 points give the integral. If not, the half orbit is 1 part.
+**Integrating the parts.** Each part between switches gets 12 Gauss-Legendre nodes. If no answer changes, the code applies the trapezoidal rule to all 33 points and to every second point. It does this for the time, the rates with and without the limit, and the powers of the budget. If all pairs agree to 0.3%, the 33 points give the integral. If not, the half orbit is 1 part.
 
 **Narrow peaks.** The power limit goes to infinity where the heat of the gas starts to pay for its lift and speed. The rate can then have a narrow peak at the end of a part. The code compares the polynomial through the 12 nodes with the rate at both ends of the part and at the 33 points inside it. Where they differ too much, it splits the part.
 
 ### Where the orbit mean is less accurate
 
-- A transfer around periapsis is found however short it is. An arc away from periapsis that is shorter than 1 step between the 33 points can be missed.
+- A transfer around periapsis is found however short it is. An arc away from periapsis can be missed if it is shorter than 1 step between the 33 points and the same condition switches at both of its ends.
 - The temperature is linear between 2 levels of the column, so the rate also bends where the gas at L1 passes a level. The code does not look for these points. A steep step in temperature between 2 levels makes the mean less accurate.
 - If the limit acts nowhere, `rate_limit_kg_s` rests on the smallest limit over gas flow of all points that the code has looked at. A temperature that rises and falls with height can have its smallest value between them. The reported limit is then too high, by several percent for a warm layer of 10 K where the heat of the gas pays for almost all of the lift. The rate does not depend on it.
 

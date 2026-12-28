@@ -2870,7 +2870,8 @@ def test_nozzle_warnings_count_only_the_gas_that_leaves(phases, rival, expected)
     whether the limit lowers it and the lobe is full. The limit counts also where it closes L1.
     """
     made = [
-        Phase(w, 1e9, 1e3, 2e3, rate, flow, held, full) for w, rate, flow, held, full in phases
+        Phase(w, 1.0, 1e9, 1e3, 2e3, rate, flow, held, full)
+        for w, rate, flow, held, full in phases
     ]
     assert set(_nozzle_flags(made, 0.5, rival)) == expected | {'nozzle_orbit_averaged'}
     assert set(_nozzle_flags(made, 0.0, rival)) == expected

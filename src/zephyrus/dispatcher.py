@@ -142,7 +142,7 @@ def select_outflow(
 
 def larger_flows(
     phases: list[nz.Phase], boil_gas: float, boil_mean: Callable, nozzle_budget: Callable
-) -> tuple[dict[str, float], dict | None]:
+) -> tuple[dict[str, float], dict | None, bool]:
     """Loss over an orbit whose larger gas flow, boil-off or the L1 transfer, leaves at each point.
 
     Parameters
@@ -154,33 +154,37 @@ def larger_flows(
         Rate of boil-off without the power limit [kg/s].
     boil_mean : callable
         Budget of boil-off from :func:`~zephyrus.energy.orbit_budget` for a list of ranges of the
-        separation [m]. An integral over the ranges of boil-off holds the narrow peak that its
+        eccentric anomaly [rad]. An integral over the ranges of boil-off holds the narrow peak that its
         limit can have at periapsis, and leaves it out where L1 has the larger gas flow there.
     nozzle_budget : callable
         Budget of the transfer at a separation [m], with the gas at L1 there [K, m/s].
 
     Returns
     -------
-    (part, budget)
-        The part of each branch in the mean rate over the orbit [kg/s], and the mean budget,
-        whose ``rate_limit_kg_s`` is the ceiling of the sum. Where 1 branch has the larger gas
-        flow on the whole orbit, its part is 1, the other one 0, and the budget ``None``.
+    (part, budget, boil_limited)
+        The part of each branch in the mean rate over the orbit [kg/s], the mean budget,
+        whose ``rate_limit_kg_s`` is the ceiling of the sum, and whether the limit lowers
+        boil-off where it leaves. Where 1 branch has the larger gas flow on the whole orbit,
+        its part is 1, the other one 0, the budget ``None`` and the last item ``False``.
     """
-    phases = sorted(phases, key=lambda phase: phase.separation)
+    phases = sorted(phases, key=lambda phase: phase.anomaly)
     at_l1 = [phase.flow is not None and phase.rate > boil_gas for phase in phases]
     owners = {owner for phase, owner in zip(phases, at_l1, strict=True) if phase.weight}
     if len(owners) == 1:
-        return dict(boiloff=float(False in owners), nozzle=float(True in owners)), None
-    middles = [0.5 * (one.separation + other.separation) for one, other in pairwise(phases)]
-    edges = [0.0, *middles, math.inf]
-    arcs = []
-    for owner, group in groupby(zip(at_l1, edges[:-1], edges[1:], strict=True), lambda x: x[0]):
+        return dict(boiloff=float(False in owners), nozzle=float(True in owners)), None, False
+    middles = [0.5 * (one.anomaly + other.anomaly) for one, other in pairwise(phases)]
+    edges = [0.0, *middles, math.pi]
+    arcs, stop = [], 0
+    for owner, group in groupby(at_l1):
+        start, stop = stop, stop + len(list(group))
         if not owner:
-            _, starts, stops = zip(*group, strict=True)
-            arcs.append((starts[0], stops[-1]))
+            arcs.append((edges[start], edges[stop]))
     boil = boil_mean(arcs)
+    boil_limited = boil['rate_limit_kg_s'] < boil_gas
     transfer = [phase for phase, owner in zip(phases, at_l1, strict=True) if owner]
-    nozzle = en.orbit_mean([(p.weight, nozzle_budget(*p[1:4]), p.flow) for p in transfer])
+    nozzle = en.orbit_mean(
+        [(p.weight, nozzle_budget(p.separation, p.T, p.v_th), p.flow) for p in transfer]
+    )
     time = math.fsum(phase.weight for phase in transfer)
     flow = math.fsum(phase.weight * phase.flow for phase in transfer) / time
     # A limit above the gas flow lets no more gas leave.
@@ -188,7 +192,8 @@ def larger_flows(
         boil[key], nozzle[key] = min(boil[key], boil_gas), min(nozzle[key], flow)
     share = time / math.fsum(phase.weight for phase in phases)
     part = dict(boiloff=(1.0 - share) * boil['rate_limit_kg_s'], nozzle=share * flow)
-    return part, {key: (1.0 - share) * boil[key] + share * nozzle[key] for key in boil}
+    budget = {key: (1.0 - share) * boil[key] + share * nozzle[key] for key in boil}
+    return part, budget, boil_limited
 
 
 def roche_label(
@@ -455,27 +460,27 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # The rate without the limit is 1 value for the orbit; light and lift belong to each point.
     bolo_gas = bolo['rate_gas_kg_s'] = bolo_rate
 
-    def boil_mean(arcs=((0.0, math.inf),)):
-        """Mean budget of boil-off over the orbit, or over ranges of the separation [m]."""
+    def boil_mean(arcs=((0.0, math.pi),)):
+        """Mean budget of boil-off over ranges of the eccentric anomaly [rad]."""
         return en.orbit_budget(
             lambda x: power_budget(inputs.a * x, bolo['T_wind'], bolo['c_s']),
             bolo_gas,
             inputs.e,
+            arcs,
             limited=st.power_limit,
-            arcs=[(low / inputs.a, high / inputs.a) for low, high in arcs],
         )
 
     bolo_budget = boil_mean()
     bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
-    if st.power_limit and bolo_ceiling < bolo_rate:
-        bolo_rate = bolo_ceiling
-        bolo.update(rate_kg_s=bolo_rate, binding_cap='power')
-        bolo['flags'].pop('luminosity_capped', None)
-        bolo['flags']['power_limited'] = True
     # Candidate warnings are merged only if that candidate wins, so the flags
     # describe the dispatched rate; input-hygiene flags describe the state
     # and merge as they are found.
-    bolo_flags = dict(bolo['flags'])
+    bolo_flags = unlimited_flags = dict(bolo['flags'])
+    if st.power_limit and bolo_ceiling < bolo_rate:
+        bolo_rate = bolo_ceiling
+        bolo.update(rate_kg_s=bolo_rate, binding_cap='power')
+        bolo_flags = dict(bolo_flags, power_limited=True)
+        bolo_flags.pop('luminosity_capped', None)
     diag['lambda_gate'] = lam_gate
     diag['bolometric'] = {k: v for k, v in bolo.items() if k != 'flags'}
 
@@ -710,10 +715,11 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     )
 
     def compete(noz, phases):
-        """Gas flows and rates [kg/s] for ``select_outflow``, and the budget of a mixed orbit.
+        """Gas flows and rates [kg/s] for ``select_outflow``, and the result of a mixed orbit.
 
         If the limit acts on an eccentric orbit, the larger gas flow leaves at each phase, and the
-        branch that carries more mass stands for both. The limit never raises the rate.
+        branch that carries more mass stands for both. The limit never raises the rate. The last
+        item is ``None`` or the budget of both and whether the limit lowers boil-off there.
         """
         gas = dict(boiloff=bolo_gas, residual=bolo_gas, nozzle=noz['rate_gas_kg_s'])
         limited = dict(rates, nozzle=noz['rate_applicable_kg_s'])
@@ -721,14 +727,15 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         shared = inputs.e > 0.0 and bolo['competes'] and bolo_gas > 0.0 and noz['applicable']
         if not (limit_acts and shared):
             return gas, limited, None
-        part, mixed = larger_flows(phases, bolo_gas, boil_mean, power_budget)
+        part, budget, boil_limited = larger_flows(phases, bolo_gas, boil_mean, power_budget)
         part['residual'] = part['boiloff']
-        if mixed is None:
+        if budget is None:
             return part, limited, None
         shared_rate = min(part['boiloff'] + part['nozzle'], max(gas.values()))
         # The other branch keeps its own rate, which the Roche screen compares with the wind.
         lead = max(part.values())
-        return part, limited | {name: shared_rate for name in part if part[name] == lead}, mixed
+        limited |= {name: shared_rate for name in part if part[name] == lead}
+        return part, limited, (budget, boil_limited)
 
     gas_rates, limited, mixed = compete(noz, phases)
     # A nozzle win keeps the bound winner's flow radius: the lobe radius
@@ -752,6 +759,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     }
     branch = branch_of[winner]
     mixed = mixed if winner in gas_rates else None
+    if mixed:
+        budget, boil_limited = mixed
+        bolo_flags = bolo_flags if boil_limited else unlimited_flags
     nozzle_flags = _nozzle_flags(phases, inputs.e, bolo_gas if mixed else -math.inf)
     if st.nozzle_temperature == 'wind':
         # Launched on the wind's column at the thermostat's temperature.
@@ -768,8 +778,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     ceiling = nozzle_ceiling if winner == 'nozzle' else bolo_ceiling
     if mixed:
         flags.update(candidate_flags['boiloff' if gate_open else 'residual'], **nozzle_flags)
-        diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = mixed
-        ceiling = mixed['rate_limit_kg_s']
+        diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = budget
+        ceiling = budget['rate_limit_kg_s']
     # Only the warnings of the outflows that leave reach the result.
     flags.update(candidate_flags[winner])
     label = branch

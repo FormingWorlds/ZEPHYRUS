@@ -266,8 +266,8 @@ def switch_angles(
         Rising angles [rad], at least 0. A condition that switches twice between 2 of them is
         not found.
     rtol : float
-        Largest distance between the 2 angles of a switch, relative to the angle, and at
-        least 1e-15 rad.
+        Largest distance between the 2 angles of a switch, relative to its distance from the
+        nearer end of ``angles``, and at least 1e-15 rad.
 
     Returns
     -------
@@ -276,13 +276,14 @@ def switch_angles(
         that switch together share it.
     """
     known = [(angle, conditions_at(angle)) for angle in angles]
+    first, last = known[0][0], known[-1][0]
     switches = set()
     for (start, before), (stop, after) in pairwise(known):
         for i in range(len(before)):
             if before[i] == after[i]:
                 continue
             low, high = start, stop
-            while high - low > max(rtol * high, 1e-15):
+            while high - low > max(rtol * min(high - first, last - low), 1e-15):
                 middle = 0.5 * (low + high)
                 if conditions_at(middle)[i] == before[i]:
                     low = middle
@@ -310,8 +311,9 @@ def orbit_budget(
     budget_at: Callable,
     flow: float,
     e: float,
+    arcs: Iterable[tuple[float, float]] = ((0.0, math.pi),),
+    *,
     limited: bool = True,
-    arcs: Iterable[tuple[float, float]] = ((0.0, math.inf),),
 ) -> dict:
     """Mean over an orbit of the budget of a gas flow that is the same along the whole orbit.
 
@@ -331,12 +333,12 @@ def orbit_budget(
         Rate without the power limit [kg s^-1].
     e : float
         Eccentricity.
+    arcs : iterable of (float, float)
+        Ranges of the eccentric anomaly [rad] in half an orbit that the mean covers, without
+        overlap.
     limited : bool
         Whether the gas leaves at the smaller of flow and limit at each phase. It changes
         ``power_needed_W`` only.
-    arcs : iterable of (float, float)
-        Ranges of the separation, in units of the semi-major axis, that the mean covers,
-        without overlap.
 
     Returns
     -------
@@ -367,11 +369,7 @@ def orbit_budget(
         x = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
         return x, budget_at(x)
 
-    def anomaly(x):
-        """Eccentric anomaly at the separation x, 0 inside and pi outside the orbit."""
-        return 2.0 * math.asin(math.sqrt(min(max((x - 1.0 + e) / (2.0 * e), 0.0), 1.0)))
-
-    arcs = [(anomaly(low), anomaly(high)) for low, high in arcs]
+    arcs = list(arcs)
     ends = (0.0, math.pi)
     switches = switch_angles(lambda E: budget_switches(at(E)[1], flow), ends, rtol=1e-14)
     breaks = {high for _, high in switches}.union(ends, *arcs)

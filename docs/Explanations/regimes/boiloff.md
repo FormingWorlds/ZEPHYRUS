@@ -106,7 +106,7 @@ On an eccentric orbit both the light and the climb change with the distance to t
 
 $$P_\mathrm{need} \;=\; \left\langle \dot{M}\, \max(q, 0) \right\rangle, \qquad P_\mathrm{have} \;=\; \left\langle \pi R_\mathrm{disc}^2 F_\mathrm{bol} + 4 \pi R_\mathrm{p}^2 F_\mathrm{int} \right\rangle \tag{8}$$
 
-$\dot{M}$ is the rate at which the gas leaves at a point of the orbit. On a circular orbit $P_\mathrm{need} / P_\mathrm{have}$ is the rate over its limit. A ratio above 1 means that the loss needs more power than there is. With `power_limit` on, the ratio is at most 1. The mean of the limits themselves would not work: where the heat of the gas starts to pay for everything, $q$ goes through 0 and the limit goes to infinity.
+$\dot{M}$ is the rate at which the gas leaves at a point of the orbit. Divide them only if $P_\mathrm{have}$ is above 0. On a circular orbit the ratio $P_\mathrm{need} / P_\mathrm{have}$ is then the rate over its limit. A ratio above 1 means that the loss needs more power than there is. With `power_limit` on, the ratio is at most 1. Without light and interior heat $P_\mathrm{have}$ is 0. Gas whose own heat pays for everything can still leave then, with $P_\mathrm{need} = 0$. The mean of the limits themselves would not work: where the heat of the gas starts to pay for everything, $q$ goes through 0 and the limit goes to infinity.
 
 **A ratio below 1 can hide a loss that is too fast on a part of the orbit.** The power at one point of the orbit cannot pay for the loss at another one, but Eq. (8) adds both. With `power_limit = False` no flag shows this. Compare the rate with the limit instead: where the loss is too fast, the `rate_kg_s` of the candidate is above its `rate_limit_kg_s` in `diagnostics['power']`.
 

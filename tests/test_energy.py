@@ -471,7 +471,7 @@ def _phases(inp):
     with mock.patch.object(dispatcher.nz, 'nozzle_candidate', wraps=nozzle_candidate) as spy:
         dispatch(inp)
     args, options = spy.call_args_list[0]
-    w, distances, *_ = zip(*nozzle_candidate(*args, **options)[1]['phases'], strict=True)
+    w, _, distances, *_ = zip(*nozzle_candidate(*args, **options)[1]['phases'], strict=True)
     return np.array(w), [_at_distance(inp, d) for d in distances]
 
 
@@ -736,18 +736,19 @@ def test_boiloff_keeps_a_phase_where_both_gas_flows_are_equal(gas_l1, part_l1):
         return UNIT_NEED | dict(rate_limit_kg_s=rate, rate_interior_kg_s=0.5 * rate)
 
     phases = [
-        Phase(1.5, 3.0, 300.0, 1e3, 4.0, 0.8, True, False),
-        Phase(0.5, 1.0, 300.0, 1e3, gas_l1, 0.8, True, False),
+        Phase(1.5, 3.0, 3e9, 300.0, 1e3, 4.0, 0.8, True, False),
+        Phase(0.5, 1.0, 1e9, 300.0, 1e3, gas_l1, 0.8, True, False),
     ]
     arcs = []
-    part, mixed = larger_flows(
+    part, mixed, boil_limited = larger_flows(
         phases,
         5.0,
         lambda ranges: arcs.append(ranges) or budget(2.0),
         lambda *_: budget(1.0),
     )
     if part_l1:
-        assert arcs == [[(2.0, math.inf)]]  # m, from the middle between the 2 phases
+        assert arcs == [[(2.0, math.pi)]]  # rad, from the middle between the 2 phases
+        assert boil_limited is True
         assert part == pytest.approx(dict(boiloff=0.75 * 2.0, nozzle=0.25 * 0.8))
         assert mixed['rate_limit_kg_s'] == pytest.approx(1.7)  # the loss itself
         assert mixed['rate_interior_kg_s'] == pytest.approx(0.875)
@@ -766,10 +767,10 @@ def test_a_transfer_that_needs_no_power_counts_with_its_flow():
     )
     held = UNIT_NEED | dict(rate_limit_kg_s=2.0, rate_interior_kg_s=1.0)
     phases = [
-        Phase(0.5, 1.0, 300.0, 1e3, 6.0, 0.8, True, False),
-        Phase(1.5, 3.0, 300.0, 1e3, 4.0, 0.8, True, False),
+        Phase(0.5, 1.0, 1e9, 300.0, 1e3, 6.0, 0.8, True, False),
+        Phase(1.5, 3.0, 3e9, 300.0, 1e3, 4.0, 0.8, True, False),
     ]
-    part, mixed = larger_flows(phases, 5.0, lambda _: dict(held), lambda *_: free)
+    part, mixed, _ = larger_flows(phases, 5.0, lambda _: dict(held), lambda *_: free)
     assert part == pytest.approx(dict(boiloff=0.75 * 2.0, nozzle=0.25 * 0.8))
     assert mixed['rate_limit_kg_s'] == pytest.approx(0.75 * 2.0 + 0.25 * 0.8)
     assert mixed['rate_interior_kg_s'] == pytest.approx(0.75 * 1.0 + 0.25 * 0.8)
@@ -1333,7 +1334,6 @@ def test_the_reported_nozzle_budget_covers_the_phases_that_lose_gas(state, held,
     ]
     gas = np.array([x['rate_full_orbit_kg_s'] for x in free])
     is_open = np.array([x['applicable'] for x in free])
-    laws = {}
     for name, light in (('rate_limit_kg_s', 1.0), ('rate_interior_kg_s', 0.0)):
         law, need = np.array(
             [
@@ -1341,17 +1341,17 @@ def test_the_reported_nozzle_budget_covers_the_phases_that_lose_gas(state, held,
                 for c in circles
             ]
         ).T
-        laws[name] = np.where(need > 0.0, law, np.inf)
-        acts = np.any(is_open & (laws[name] < gas))
-        lost = np.average(is_open * np.minimum(gas, laws[name]), weights=w)
-        expected = lost if acts else np.inf if is_open.any() else laws[name].min()
+        limit = np.where(need > 0.0, law, np.inf)
+        acts = np.any(is_open & (limit < gas))
+        phase_loss = is_open * np.minimum(gas, limit)
+        lost = np.average(phase_loss, weights=w)
+        expected = lost if acts else np.inf if is_open.any() else limit.min()
         assert budget[name] == pytest.approx(expected, rel=1e-6)
         if name == 'rate_limit_kg_s':
             assert acts == held
             if held:
                 assert noz['rate_kg_s'] == pytest.approx(lost, rel=1e-6)
-            power = law * need
-    flow = np.where(is_open, np.minimum(gas, laws['rate_limit_kg_s']), 0.0)
+            power, flow = law * need, phase_loss
     counted = w * is_open if is_open.any() else w
     needed = np.average(flow * np.maximum(need, 0.0), weights=counted)
     assert budget['power_needed_W'] == pytest.approx(needed, rel=1e-6)
@@ -1449,13 +1449,13 @@ NO_TIDE |= dict(settings=DispatchSettings(tidal=False))
     [
         ({}, 6451606200110.22, 'boiloff'),
         (dict(a=TIDE), 21697600744884.594, 'roche_overflow'),
-        (dict(a=TIDE, e=0.81), 62336799045360.81, 'roche_overflow'),
+        (dict(a=TIDE, e=0.81), 62336805898413.055, 'roche_overflow'),
         (NO_TIDE | dict(a=0.006 * au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=au2m), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=0.006 * au2m, e=0.2), 1834504482366.5535, 'boiloff'),
         (NO_TIDE | dict(a=au2m, e=0.2), 1834504482366.5535, 'boiloff'),
         (MIXED, 22776278845617.004, 'roche_overflow'),
-        (PARTIAL, 1061292151.0506912, 'roche_overflow'),
+        (PARTIAL, 1061293274.3126004, 'roche_overflow'),
     ],
 )
 def test_the_rates_of_known_planets_stay(state, rate, branch):

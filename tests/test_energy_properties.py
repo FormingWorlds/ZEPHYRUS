@@ -181,8 +181,7 @@ def test_the_parts_of_an_orbit_add_up_to_the_whole(e, cuts, flow, margin):
     whole, total = en.orbit_budget(budget_at, flow, e), dict.fromkeys(budget_at(1.0), 0.0)
     for part in (arcs[::2], arcs[1::2]):
         time = sum(b - a - e * (math.sin(b) - math.sin(a)) for a, b in part) / math.pi
-        ranges = [tuple(1.0 - e * math.cos(E) for E in ends) for ends in part]
-        mean = en.orbit_budget(budget_at, flow, e, arcs=ranges)
+        mean = en.orbit_budget(budget_at, flow, e, part)
         for key in total:
             rate = key.startswith('rate')
             total[key] += time * (min(flow, mean[key]) if rate else mean[key])

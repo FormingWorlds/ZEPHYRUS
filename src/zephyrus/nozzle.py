@@ -246,6 +246,7 @@ class Phase(NamedTuple):
     """The transfer at a point of the orbit."""
 
     weight: float  # time, up to a common factor; 0 for a point that no mean counts
+    anomaly: float  # rad, eccentric anomaly
     separation: float  # m
     T: float  # K, of the gas at L1
     v_th: float  # m/s, sound speed of the gas at L1
@@ -344,14 +345,12 @@ def orbit_phases(
     s with ``tan(s / 2) = ((1 + e) / (1 - e))^(1/4) tan(E / 2)``, halfway between E and the true
     anomaly: its equal steps are short near periapsis, and still short in time near apoapsis.
 
-    The state is known at 33 angles from s = 0 to pi, 32 equal steps apart. If no condition
-    switches between them and the rule on every 2nd angle agrees to 0.3 percent, they are the
-    nodes of the trapezoidal rule, which converges exponentially for a smooth periodic
-    function. Otherwise the orbit is split at each switch, with 12 Gauss-Legendre nodes in
-    each part. The states at the 33 angles and at both sides of each switch then have the
-    weight 0, for a caller that looks for a smallest value. Periapsis is one of the angles, so a
-    part that contains it is found at any length. Another part that is shorter than 1 step can
-    be missed.
+    The state is known at 33 equally spaced angles from s = 0 to pi. If no condition switches
+    between them and the trapezoidal rules on all and on every 2nd angle agree to 0.3 percent,
+    they are the nodes. Otherwise the orbit is split at each switch, with 12 Gauss-Legendre nodes
+    in each part. The states at the 33 angles and at both sides of each switch then have the
+    weight 0, for a caller that looks for a smallest value. A condition that switches twice
+    between 2 of the angles can be missed.
 
     A rate can have a narrow peak at the end of a part, where the energy that the gas needs is
     close to 0. The polynomial through the nodes then misses the known rate at this end, and the
@@ -374,8 +373,8 @@ def orbit_phases(
     Returns
     -------
     list of tuple
-        Weight, separation in units of the semi-major axis, and state of each phase. The weights
-        are proportional to the time.
+        Weight, eccentric anomaly [rad], separation in units of the semi-major axis, and state of
+        each phase. The weights are proportional to the time.
 
     Raises
     ------
@@ -385,24 +384,25 @@ def orbit_phases(
     if not 0.0 <= e < 1.0:
         raise ValueError(f'e must satisfy 0 <= e < 1, got {e!r}')
     if e == 0.0:
-        return [(1.0, 1.0, state_at(1.0))]
+        return [(1.0, 0.0, 1.0, state_at(1.0))]
     stretch = math.sqrt((1.0 + e) / (1.0 - e))
 
     @functools.cache
     def at(s):
-        """Time per angle up to a constant factor, separation, and state at the angle s."""
+        """Time per angle up to a constant factor, E, separation, and state at the angle s."""
         near, far = stretch * math.cos(0.5 * s) ** 2, math.sin(0.5 * s) ** 2
         x = 1.0 - e + 2.0 * e * far / (near + far)
-        return x / (near + far), x, state_at(x)
+        E = 2.0 * math.atan2(math.sqrt(far), math.sqrt(near))
+        return x / (near + far), E, x, state_at(x)
 
     def integrands(angles):
         """The time per angle, and the rates times this time, 1 row for each angle."""
         return np.array(
-            [[w, *(w * rate for rate in rates(st))] for w, _, st in map(at, angles)]
+            [[w, *(w * rate for rate in rates(st))] for w, *_, st in map(at, angles)]
         )
 
     steps = np.linspace(0.0, math.pi, 33).tolist()
-    switches = switch_angles(lambda s: conditions(at(s)[2]), steps, rtol=1e-5)
+    switches = switch_angles(lambda s: conditions(at(s)[-1]), steps, rtol=1e-5)
     if not switches:
         weights = np.array([0.5, *[1.0] * 31, 0.5])
         values = integrands(steps)
@@ -442,8 +442,8 @@ def orbit_phases(
                 continue
             done = done + integral
             phases += [
-                (weight * (high - low) * w, x, st)
-                for weight, (w, x, st) in zip(WEIGHTS, map(at, angles), strict=True)
+                (weight * (high - low) * w, *point)
+                for weight, (w, *point) in zip(WEIGHTS, map(at, angles), strict=True)
             ]
         parts = again
     return phases
@@ -451,13 +451,14 @@ def orbit_phases(
 
 def _averaged(st: dict) -> list[float]:
     """Rates [kg/s] and powers [W] of a state whose means over the orbit must be accurate."""
+    flow = st['is_open'] * st['flow']
     budget = st['budget']
     if not budget:
-        return [st['rate'], st['is_open'] * st['flow']]
+        return [st['rate'], flow, st['gas']]
     passed = [st['is_open'] * min(st['rate'], budget[key]) for key in RATES]
-    needed = st['is_open'] * st['flow'] * max(budget['need_J_kg'], 0.0)
+    needed = flow * max(budget['need_J_kg'], 0.0)
     available = budget['L_star_W'] + budget['L_int_W']
-    return [st['rate'], st['is_open'] * st['flow'], *passed, needed, available]
+    return [st['rate'], flow, st['gas'], *passed, needed, available]
 
 
 def nozzle_candidate(
@@ -591,7 +592,8 @@ def nozzle_candidate(
         st['gas'] = would_flow * st['rate']
         st['switches'] = (
             *(st[key] for key in ('is_open', 'is_limited', 'saturated')),
-            st['is_open'] and st['rate'] > rival,
+            would_flow,
+            st['rate'] > rival,
             *(budget_switches(st['budget'], st['rate']) if budget_at else ()),
         )
         return st
@@ -599,11 +601,11 @@ def nozzle_candidate(
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
     phases = orbit_phases(state_at, lambda st: st['switches'], e, _averaged)
-    total = math.fsum(w for w, _, _ in phases)
+    total = math.fsum(w for w, *_ in phases)
 
     def mean(value):
         """Mean over the orbit in time of a function of the state."""
-        return math.fsum(w * value(st) for w, _, st in phases) / total
+        return math.fsum(w * value(st) for w, *_, st in phases) / total
 
     peri, apo = state_at(1.0 - e), state_at(1.0 + e)
     n_l1, h_l1 = _l1_density_and_width(peri)
@@ -632,6 +634,7 @@ def nozzle_candidate(
         phases=[
             Phase(
                 weight=w,
+                anomaly=E,
                 separation=a * x,
                 T=st['T'],
                 v_th=st['v_th'],
@@ -640,12 +643,12 @@ def nozzle_candidate(
                 limited=st['is_limited'],
                 saturated=st['saturated'],
             )
-            for w, x, st in phases
+            for w, E, x, st in phases
         ],
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
         kn_L1=_kn_l1(n_l1, h_l1, peri['sigma_m2']),
-        applicable=any(w and st['is_open'] for w, _, st in phases),
+        applicable=any(w and st['is_open'] for w, *_, st in phases),
         applicable_orbit_fraction=mean(lambda st: st['is_open']),
         saturated_orbit_fraction=mean(lambda st: st['saturated']),
         power_limited_orbit_fraction=mean(lambda st: st['is_limited']),
