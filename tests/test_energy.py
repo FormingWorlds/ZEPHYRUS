@@ -623,6 +623,24 @@ COLD_LAYER = FULL_LOBE | dict(
 )
 
 
+@pytest.mark.parametrize(
+    'rate, weight, expected', [(3.0, 1.0, True), (1.0, 1.0, False), (3.0, 0.0, False)]
+)
+def test_a_limit_that_ends_the_transfer_on_a_part_of_the_orbit_is_reported(
+    rate, weight, expected
+):
+    """A phase that the limit closes counts if L1 has more gas than boil-off there, and time.
+
+    The other phase, which leaves, is not limited. The rate of boil-off is 2 kg/s.
+    """
+    common = dict(anomaly=0.0, separation=1e9, T=1000.0, v_th=2000.0, saturated=False)
+    leaves = Phase(weight=1.0, rate=5.0, flow=5.0, limited=False, **common)
+    closed = Phase(weight=weight, rate=rate, flow=None, limited=True, **common)
+    flags = dispatcher._nozzle_flags([leaves, closed], 0.3, 2.0)
+    assert flags.get('power_limited', False) is expected
+    assert flags.get('nozzle_partial_orbit', False) is (weight > 0.0)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     'state, saturated, open_everywhere',
