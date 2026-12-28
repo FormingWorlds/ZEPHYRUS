@@ -11,6 +11,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import NamedTuple
 
 import numpy as np
 
@@ -241,6 +242,17 @@ class GasColumn:
         return ln_p, T, mu, sigma
 
 
+class Phase(NamedTuple):
+    """The transfer at a point of the orbit."""
+
+    weight: float  # time, up to a common factor; 0 for a point that no mean counts
+    separation: float  # m
+    T: float  # K, of the gas at L1
+    v_th: float  # m/s, sound speed of the gas at L1
+    rate: float  # kg/s, closed form
+    flow: float | None  # kg/s, the rate to compete; None where the transfer does not apply
+
+
 def _phase_state(
     M_p: float,
     M_star: float,
@@ -462,6 +474,7 @@ def nozzle_candidate(
     rate_limit: Callable[[float, float, float], float] | None = None,
     budget_at: Callable[[float, float, float], dict] | None = None,
     states: dict | None = None,
+    rival: float = math.inf,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -508,6 +521,9 @@ def nozzle_candidate(
     states : dict or None
         States of the gas by separation, filled here. A next call that differs only in ``e``
         and ``kn_crit`` can take the same dict and saves their evaluation.
+    rival : float
+        Gas flow [kg s^-1] of another outflow, the same on the whole orbit. Each part of the
+        orbit between 2 switches then has 1 larger gas flow.
 
     Returns
     -------
@@ -517,8 +533,8 @@ def nozzle_candidate(
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
         over the arc where the overflow description applies and held below
-        ``rate_limit``; ``detail['phases']`` lists time weight, separation, temperature
-        and sound speed at L1, and this rate at each phase, ``None`` off the arc.
+        ``rate_limit``, and ``detail['rate_gas_kg_s']`` is the one without
+        ``rate_limit``; ``detail['phases']`` lists a :class:`Phase` for each point.
         The detail dict holds the mass ratio and curvature; the
         geometry (lobe radius, both potentials, the applied exponent, the
         nozzle area, ``saturated``) at periapsis; the applicable and saturated
@@ -570,8 +586,10 @@ def nozzle_candidate(
         # The limit counts also where it leaves too little gas for a fluid.
         would_flow = sonic and _collisional(st | {'flow': st['rate']}, kn_crit)
         st['is_limited'] = would_flow and st['flow'] < st['rate']
+        st['gas'] = would_flow * st['rate']
         st['switches'] = (
             *(st[key] for key in ('is_open', 'is_limited', 'saturated')),
+            st['is_open'] and st['rate'] > rival,
             *(budget_switches(st['budget'], st['rate']) if budget_at else ()),
         )
         return st
@@ -608,8 +626,16 @@ def nozzle_candidate(
         rate_periapsis_kg_s=peri['rate'],
         rate_apoapsis_kg_s=apo['rate'],
         rate_applicable_kg_s=mean(lambda st: st['is_open'] * st['flow']),
+        rate_gas_kg_s=mean(lambda st: st['gas']),
         phases=[
-            (w, a * x, st['T'], st['v_th'], st['flow'] if st['is_open'] else None)
+            Phase(
+                weight=w,
+                separation=a * x,
+                T=st['T'],
+                v_th=st['v_th'],
+                rate=st['rate'],
+                flow=st['flow'] if st['is_open'] else None,
+            )
             for w, x, st in phases
         ],
         n_L1_m3=n_l1,
@@ -618,7 +644,7 @@ def nozzle_candidate(
         applicable=any(w and st['is_open'] for w, _, st in phases),
         applicable_orbit_fraction=mean(lambda st: st['is_open']),
         saturated_orbit_fraction=mean(lambda st: st['saturated']),
-        energy_limited_orbit_fraction=mean(lambda st: st['is_limited']),
+        power_limited_orbit_fraction=mean(lambda st: st['is_limited']),
         power_lift_W=mean(lambda st: st['is_open'] * st['flow'] * st['heat']),
         power_lift_full_orbit_W=mean(lambda st: st['rate'] * st['heat']),
     )

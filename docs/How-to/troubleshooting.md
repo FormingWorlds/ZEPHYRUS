@@ -58,7 +58,7 @@ The flux scaling will not separate them either: the base ion density follows $\s
 
 ## `base_clamped` fired
 
-**Symptom.** The wind base sits at the profile top, or on a thin atmosphere at the profile bottom, with a clamp distance of several decades. The flag reaches `flags` only when the XUV wind won the rate or the L1 transfer launched on the wind's column, and `diagnostics['base_level']['flags']` reports it on every call.
+**Symptom.** The wind base sits at the profile top, or on a thin atmosphere at the profile bottom, with a clamp distance of several decades. The flag reaches `flags` only when the XUV wind won the rate, or when a transfer through L1 launched on the wind's column leaves on at least a part of the orbit, and `diagnostics['base_level']['flags']` reports it on every call.
 
 **Cause.** At the top, the profile does not extend to the pressure where XUV photons are absorbed, near a nanobar. An isothermal hydrogen envelope, in particular, becomes unbound and truncates well below that. At the bottom, the atmosphere is too thin to absorb the XUV before the surface, so the base sits on the bottom level.
 

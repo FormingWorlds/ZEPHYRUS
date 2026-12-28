@@ -1,6 +1,6 @@
 """
 !!! info "`energy.py`"
-    Energy limit of the bolometrically driven outflows, boil-off and the L1 nozzle.<br>
+    Power limit of the bolometrically driven outflows, boil-off and the L1 nozzle.<br>
     Author: Tim Lichtenberg
 """
 
@@ -117,7 +117,7 @@ def outflow_limit(
 ) -> dict:
     """Largest mass-loss rate that star and interior can pay for.
 
-    First law for 1 kg of gas in a steady stream, from rest at the surface to the
+    Energy balance of 1 kg of gas in a steady stream, from rest at the surface to the
     sound speed at the Hill radius (Erkaev et al. 2007, Eq. 14, p. 331), or at infinity
     without the tide of the star::
 
@@ -173,11 +173,12 @@ def outflow_limit(
     """
     positive = dict(M_p=M_p, R_p=R_p, r_hill=r_hill, r_photo=r_photo)
     positive |= dict(T_surf=T_surf, T_out=T_out, c_s=c_s)
-    for name, value in (positive | dict(F_bol=F_bol, F_int=F_int)).items():
+    given = positive | dict(F_bol=F_bol, F_int=F_int)
+    for name, value in given.items():
         if not (0.0 <= value < math.inf) or (name in positive and value == 0.0):
             bound = 'positive and finite' if name in positive else 'finite and >= 0'
             raise ValueError(f'{name} must be {bound}, got {value!r}')
-    M_p, R_p, r_hill, r_photo, T_surf, T_out, c_s = map(float, positive.values())
+    M_p, R_p, r_hill, r_photo, T_surf, T_out, c_s, F_bol, F_int = map(float, given.values())
     r_hill = r_hill if tidal else math.inf
     heat = gas_heat(profile, T_surf, T_out) if heat is None else heat
     climb = lift(M_p, R_p, max(r_hill, R_p), r_hill) if tidal else G * M_p / R_p
@@ -305,7 +306,13 @@ def budget_switches(budget: dict, flow: float) -> tuple[bool, ...]:
     )
 
 
-def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = True) -> dict:
+def orbit_budget(
+    budget_at: Callable,
+    flow: float,
+    e: float,
+    limited: bool = True,
+    arcs: Iterable[tuple[float, float]] = ((0.0, math.inf),),
+) -> dict:
     """Mean over an orbit of the budget of a gas flow that is the same along the whole orbit.
 
     Stronger light and a shorter climb raise the limit towards periapsis, so the limit lowers
@@ -321,19 +328,23 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
         Budget of :func:`outflow_limit` at a separation in units of the semi-major axis. Its
         limits must not rise with the separation, and its lift must not fall.
     flow : float
-        Rate without the energy limit [kg s^-1].
+        Rate without the power limit [kg s^-1].
     e : float
         Eccentricity.
     limited : bool
         Whether the gas leaves at the smaller of flow and limit at each phase. It changes
         ``power_needed_W`` only.
+    arcs : iterable of (float, float)
+        Ranges of the separation, in units of the semi-major axis, that the mean covers,
+        without overlap.
 
     Returns
     -------
     dict
-        The mean of each entry. The 2 rates are the mean of the smaller of flow and limit if
-        the limit lowers the flow anywhere, and else the limit at apoapsis, the smallest one.
-        ``power_needed_W`` and ``power_available_W`` are the mean powers of the loss.
+        The mean of each entry over the arcs. The 2 rates are the mean of the smaller of flow and
+        limit if the limit lowers the flow anywhere on the orbit, and else the limit at apoapsis,
+        the smallest one. ``power_needed_W`` and ``power_available_W`` are the mean powers of
+        the loss.
 
     Raises
     ------
@@ -356,15 +367,22 @@ def orbit_budget(budget_at: Callable, flow: float, e: float, limited: bool = Tru
         x = 1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2
         return x, budget_at(x)
 
+    def anomaly(x):
+        """Eccentric anomaly at the separation x, 0 inside and pi outside the orbit."""
+        return 2.0 * math.asin(math.sqrt(min(max((x - 1.0 + e) / (2.0 * e), 0.0), 1.0)))
+
+    arcs = [(anomaly(low), anomaly(high)) for low, high in arcs]
     ends = (0.0, math.pi)
     switches = switch_angles(lambda E: budget_switches(at(E)[1], flow), ends, rtol=1e-14)
-    breaks = {high for _, high in switches}.union(ends)
+    breaks = {high for _, high in switches}.union(ends, *arcs)
     _, far = at(math.pi)
     nodes, weights = np.polynomial.legendre.leggauss(12)
     phases = []
     for start, stop in pairwise(sorted(breaks)):
+        if not any(low <= start < high for low, high in arcs):
+            continue
         edges = start + (stop - start) * np.append(0.0, 4.0 ** np.arange(-17, 1))
-        for low, high in pairwise(edges):
+        for low, high in pairwise(np.unique(edges)):
             for node, weight in zip(nodes, weights, strict=True):
                 x, budget = at(0.5 * (low + high + (high - low) * node))
                 phases.append((weight * (high - low) * x, budget))

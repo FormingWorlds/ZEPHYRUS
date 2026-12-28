@@ -60,7 +60,15 @@ where $\sigma_\mathrm{C}$ is the mixture cross section of the [collisionality sw
 
 ### Energy
 
-The closed form follows from the gas alone. Like the source, it assumes that the outflow does not change the temperature of the gas, and it does not model the heating that this needs. The [energy limit](energy_limit.md) $\dot{M}_\mathrm{max}(d)$ is the largest rate that star and interior can pay for at the separation $d$. At each point of the orbit the dispatcher takes the smaller of this limit and Eq. (4). With `bolometric_limit = False` it does not apply the limit. The density at L1 in Eq. (6) belongs to the smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `energy_limited` if the limit lowers the rate on some part of the orbit.
+The closed form follows from the gas alone. Like the source, it assumes that the outflow does not change the temperature of the gas, and it does not model the heating that this needs. The [power limit](boiloff.md#the-power-limit) $\dot{M}_\mathrm{max}(d)$ is the largest rate that star and interior can pay for at the separation $d$. At each point of the orbit the dispatcher takes the smaller of this limit and Eq. (4). With `power_limit = False` it does not apply the limit. The density at L1 in Eq. (6) belongs to the smaller rate, so a transfer with little power can end as thin, collisionless gas. A nozzle win carries the flag `power_limited` if the limit lowers the rate on some part of the orbit.
+
+### Boil-off or transfer
+
+Both outflows draw on the same power, so the dispatcher first compares their gas flows, without the limit, and only the larger one competes, at its limited rate. If the limited rates were compared instead, the gas that is cheaper to lift would win, however little of it flows. The 2 limits differ, because the gas at L1 has its own temperature and speed and its own limit at each point of the orbit. The rate can therefore jump where the winner changes: for random hot planets, the limited rate of the transfer there is between 0.1 and 1.4 times the one of boil-off, and mostly the smaller one where the lower atmosphere is adiabatic.
+
+On an eccentric orbit the transfer can be the larger flow near periapsis and boil-off the larger one on the rest of the orbit. If the limit lowers either of them somewhere, the dispatcher therefore makes this choice at each point of the orbit, and the rate is the mean in time of the flows that leave. It finds the points where the larger gas flow changes. Each outflow then has its own integral over its part of the orbit, [the one of boil-off](boiloff.md#the-power) and [the one of the transfer](#how-the-orbit-integral-is-calculated). The branch that carries more mass over the orbit gives the label, and the result carries the warnings of both.
+
+This rate is never larger than the one without the limit, for which the 2 gas flows are compared as means over the orbit and only one of them leaves. The 2 rates can therefore be equal although `power_limited` is raised, for example where the limit acts far from the star only.
 
 The [results reference](../../Reference/results.md) documents `power_lift_W` and `power_lift_full_orbit_W`, the lift power of the competed flow and of the closed form. The [limitations page](../limitations.md) lists the other conventions and omissions of this rate.
 
@@ -72,15 +80,16 @@ $$\langle \dot{M}_\mathrm{L1} \rangle \;=\; \frac{1}{\pi} \int_0^\pi (1 - e \cos
 
 Here $\dot{M}_\mathrm{L1}$ is Eq. (4) and $\dot{M}_\mathrm{max}$ the limit of [Energy](#energy). Without a limit the integrand holds Eq. (4) alone. Half an orbit is enough, because both halves have the same separations. The weight $1 - e \cos E$ turns equal steps in eccentric anomaly into equal steps in time, so a point near apoapsis, where the planet moves slowly, counts for more. $\chi$ is 1 where Eqs. (5) and (6) hold and 0 elsewhere. On a circular orbit the average is the instantaneous rate.
 
-The applicable arc usually surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result. The diagnostics also keep the average of Eq. (4) alone, without $\chi$ and without the energy limit (`rate_full_orbit_kg_s`), so it stays comparable with the source's published values.
+The applicable arc usually surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result. The diagnostics also keep the average of Eq. (4) alone, without $\chi$ and without the power limit (`rate_full_orbit_kg_s`), so it stays comparable with the source's published values.
 
 ### How the orbit integral is calculated
 
 How does the code average a rate that jumps and bends along the orbit? It splits half an orbit at these places and integrates each part on its own.
 
-**Finding the switches.** The rate jumps to 0 where the transfer closes. It bends where the energy limit starts to act or where the planet fills its lobe. The code looks at 33 points of half an orbit, periapsis and apoapsis included, closer together near periapsis ([API reference](../../Reference/api/nozzle.md)). At each point it asks:
+**Finding the switches.** The rate jumps to 0 where the transfer closes. It bends where the power limit starts to act or where the planet fills its lobe. The code looks at 33 points of half an orbit, periapsis and apoapsis included, closer together near periapsis ([API reference](../../Reference/api/nozzle.md)). At each point it asks:
 
 - Does the transfer apply, does the limit lower the rate, and does the planet fill its lobe?
+- Is the gas flow through L1 larger than the one of boil-off?
 - Does the gas need power from outside, is its lift above its heat, and does the Hill radius lie above the surface?
 - Is the limit from star and interior, or from the interior alone, below the closed form?
 
@@ -88,7 +97,7 @@ Where an answer differs between 2 neighbouring points, bisection finds the switc
 
 **Integrating the parts.** Each part between switches gets 12 Gauss-Legendre nodes. If no answer changes, the code applies the trapezoidal rule to all 33 points and to every second point. It does this for the time and for each averaged rate and power. If all pairs agree to 0.3%, the 33 points give the integral. If not, the half orbit is 1 part.
 
-**Narrow peaks.** The energy limit goes to infinity where the heat of the gas starts to pay for its lift and speed. The rate can then have a narrow peak at the end of a part. The code compares the polynomial through the 12 nodes with the rate at both ends of the part and at the 33 points inside it. Where they differ too much, it splits the part.
+**Narrow peaks.** The power limit goes to infinity where the heat of the gas starts to pay for its lift and speed. The rate can then have a narrow peak at the end of a part. The code compares the polynomial through the 12 nodes with the rate at both ends of the part and at the 33 points inside it. Where they differ too much, it splits the part.
 
 ### Where the orbit mean is less accurate
 
@@ -104,7 +113,7 @@ Every candidate except the transfer through L1 assumes the flow is bound to the 
 
 $$\xi_\mathrm{flow} \;=\; \frac{R_\mathrm{Hill}}{R_\mathrm{flow}}, \qquad R_\mathrm{flow} = \begin{cases} R_\mathrm{B}, & \text{boil-off rate or residual} \\ \max\left(R_\mathrm{XUV},\ R_\mathrm{s}\right), & \text{hydrodynamic rate} \\ R_\mathrm{exo}, & \text{hydrostatic rate} \end{cases} \tag{8}$$
 
-with $R_\mathrm{B}$ from [boil-off](boiloff.md), Eq. (2), $R_\mathrm{s}$ from [the hydrodynamic wind](wind.md), Eq. (4), and $R_\mathrm{exo}$ from [hydrostatic escape](hydrostatic.md), Eq. (2). When the transfer through L1 wins, $R_\mathrm{flow}$ keeps the value of the branch it beat.
+with $R_\mathrm{B}$ from [boil-off](boiloff.md), Eq. (2), $R_\mathrm{s}$ from [the hydrodynamic wind](wind.md), Eq. (4), and $R_\mathrm{exo}$ from [hydrostatic escape](hydrostatic.md), Eq. (2). When the transfer through L1 wins, $R_\mathrm{flow}$ keeps the value of the admitted branch with the largest rate among the others. This can be boil-off with a limited rate above the one of the transfer, if boil-off has the smaller gas flow.
 
 A state with $\xi_\mathrm{flow} \le 1$, or with $\xi \le 1$ for the planet itself, is spilling over the gravitational boundary rather than escaping through a bound outflow, and it is renamed `roche_overflow`. `zephyrus.dispatcher.roche_label` implements the screen. The second test decides alone only when the flow radius lies inside the planet. No profile that `isothermal_profile` builds gets there, but the test keeps a planet larger than its own Hill sphere from being reported as bound.
 

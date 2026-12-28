@@ -49,6 +49,7 @@ from zephyrus.dispatcher import (
     dispatch,
     roche_label,
     select,
+    select_outflow,
 )
 from zephyrus.escape import EL_escape
 from zephyrus.hydrodynamic import caldiroli_efficiency
@@ -603,7 +604,7 @@ def test_nozzle_saturation_flag_marks_lobe_contact():
     """A launch level at or beyond the lobe wins at the boundary value, flagged.
 
     A loose hydrogen envelope whose photospheric level sits far outside its
-    shrunken lobe dispatches the saturated nozzle rate, here without the energy
+    shrunken lobe dispatches the saturated nozzle rate, here without the power
     limit, with ``nozzle_saturated`` raised; the unsaturated nozzle win of the puffy
     sub-Neptune family must not raise it.
     """
@@ -616,7 +617,7 @@ def test_nozzle_saturation_flag_marks_lobe_contact():
             F_xuv=13.4,
             a=0.015 * AU,
             p_top=1e3,
-            settings=DispatchSettings(bolometric_limit=False),
+            settings=DispatchSettings(power_limit=False),
         )
     )
     assert saturated.regime == 'roche_overflow'
@@ -641,7 +642,7 @@ def test_nozzle_orbit_average_on_eccentric_wins_only():
     conventions, and the flags make them visible on the result they
     produced. A circular win must raise neither, and its average must be
     the instantaneous rate exactly, so the convention costs nothing where
-    it does not apply. The energy limit is off, so the rates are the orbit
+    it does not apply. The power limit is off, so the rates are the orbit
     averages themselves.
     """
     state = dict(
@@ -651,7 +652,7 @@ def test_nozzle_orbit_average_on_eccentric_wins_only():
         comp={'H2': 0.9, 'He': 0.1},
         F_xuv=13.4,
         a=0.07 * AU,
-        settings=DispatchSettings(bolometric_limit=False),
+        settings=DispatchSettings(power_limit=False),
     )
     ecc = dispatch(_inputs(e=0.3, **state))
     noz = ecc.diagnostics['nozzle']
@@ -1135,6 +1136,32 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     assert photo.rate_branch == 'hydrostatic'
     assert photo.diagnostics['thermostat']['clamped'] == 'high'
     assert 'thermostat_clamped' not in photo.flags
+
+
+def test_a_wind_launched_transfer_carries_the_clamp_of_the_wind_base():
+    """The clamped base reaches the flags of an L1 transfer that starts on the wind column.
+
+    The column of a 6.4 Earth-mass carbon dioxide planet ends below the wind base, and the
+    thermostat finds a root, so it adds no warning.
+    """
+    out = dispatch(
+        _inputs(
+            6.4 * Me,
+            3.6 * Re,
+            394.0,
+            {'CO2': 0.9, 'N2': 0.1},
+            F_xuv=35.0,
+            a=0.03 * AU,
+            M_star=0.32 * Ms,
+            p_surf=1.8e6,
+            p_top=1e-3,
+            settings=DispatchSettings(nozzle_temperature='wind'),
+        )
+    )
+    assert out.rate_branch == 'roche_overflow'
+    assert out.flags.get('base_clamped') is True and out.flags['base_clamp_decades'] > 0.5
+    assert out.diagnostics['thermostat']['clamped'] is None
+    assert 'thermostat_clamped' not in out.flags
 
 
 @pytest.mark.physics_invariant
@@ -2455,7 +2482,7 @@ FLAG_CASES = (
         dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'CO2': 1.0}, F_xuv=10.0, a=0.0775),
     ),
     (
-        'energy_limited',
+        'power_limited',
         dict(M_p=Me, R_p=2 * Re, T_eq=1000.0, comp={'H2': 0.9, 'He': 0.1}, F_xuv=1.0, a=0.05),
         dict(M_p=Me, R_p=Re, T_eq=1000.0, comp={'CO2': 1.0}, F_xuv=10.0, a=0.0775),
     ),
@@ -2660,6 +2687,20 @@ def test_transfer_takes_the_composition_found_at_l1():
     assert lift == pytest.approx(noz['delta_phi'] + 0.5 * noz['v_th'] ** 2, rel=1e-9, abs=0.0)
 
 
+def test_an_outflow_that_lost_on_gas_never_counts_as_the_bound_winner():
+    """L1 has more gas than boil-off, and the XUV wind beats its limited rate, so the wind is bound.
+
+    The limited boil-off rate is the largest of all, but it left the comparison before.
+    """
+    names = ('boiloff', 'hydrodynamic', 'nozzle')
+    gas, limited = (
+        dict(boiloff=6.0, nozzle=9.0),
+        dict(boiloff=5.0, hydrodynamic=4.0, nozzle=3.0),
+    )
+    assert select_outflow(names, gas, limited) == ('hydrodynamic', 'hydrodynamic')
+    assert select_outflow(names, gas, limited | {'nozzle': 4.5}) == ('nozzle', 'boiloff')
+
+
 def test_nozzle_win_keeps_the_losing_branch_flow_radius():
     """A nozzle win reports the wind's flow radius, not the lobe radius.
 
@@ -2673,6 +2714,7 @@ def test_nozzle_win_keeps_the_losing_branch_flow_radius():
     )
     roche, noz = res.diagnostics['roche'], res.diagnostics['nozzle']
     assert roche['rate_branch'] == 'roche_overflow'
+    assert roche['flow_radius'] == res.diagnostics['bolometric']['R_sonic']
     assert roche['flow_radius'] != pytest.approx(noz['r_lobe'], rel=1e-6)
     assert roche['xi_flow'] == pytest.approx(
         roche['R_hill_periapsis'] / roche['flow_radius'], rel=1e-12
