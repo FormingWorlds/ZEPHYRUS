@@ -614,6 +614,13 @@ def test_a_short_transfer_takes_only_its_own_share(kappa):
 # there, so boil-off has the larger gas flow, and L1 leaves only farther out.
 THIN_LOBE = dict(T_base=1700.0, T_eq=800.0, a=5.79e9, e=0.5, kappa_photo=3.06e-4)
 FULL_LOBE = dict(T_base=2033.0, T_eq=515.0, a=2.74e9, e=0.66, kappa_photo=2.62e-5, F_bol=3.8e5)
+COLUMN = _state(**FULL_LOBE).profile
+# A thin layer of 300 K high in the column makes the gas at L1 dense on 1e-4 of the distance.
+COLD_LAYER = FULL_LOBE | dict(
+    profile=dataclasses.replace(
+        COLUMN, T=np.where(np.arange(COLUMN.T.size) == 97, 300.0, COLUMN.T)
+    )
+)
 
 
 @pytest.mark.physics_invariant
@@ -636,7 +643,8 @@ def test_a_shared_orbit_has_the_warnings_of_the_gas_through_l1(
     res = dispatch(inp)
     nozzle = res.diagnostics['nozzle']
     assert nozzle['saturated_orbit_fraction'] > 0.1
-    assert (nozzle['applicable_orbit_fraction'] >= 1.0) is open_everywhere
+    assert 0.0 < nozzle['applicable_orbit_fraction'] <= 1.0 + 1e-12
+    assert (nozzle['applicable_orbit_fraction'] > 1.0 - 1e-12) is open_everywhere
     w, _, alone = _outflows(inp)
     l1 = np.array([c.rate_branch == 'roche_overflow' for c in alone])
     assert 0.0 < np.average(l1, weights=w) < 1.0
@@ -649,25 +657,24 @@ def test_a_shared_orbit_has_the_warnings_of_the_gas_through_l1(
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    'state, x, half',
+    'state, x, half, kn_crit',
     [
-        (THIN_LOBE | dict(T_eq=818.0), 0.70001, 2e-3),
-        (THIN_LOBE | dict(kappa_photo=2.98e-4), 0.71608, 2e-3),
-        (THIN_LOBE | dict(T_eq=818.2715), 0.70013115, 2.5e-7),
-        (BRIGHT | dict(a=6.56e9, F_bol=5e8, kappa_photo=4e-4, kn_crit=4.007e-12), 0.701, 2e-3),
+        (THIN_LOBE | dict(T_eq=818.0), 0.70001, 2e-3, 1.0),
+        (THIN_LOBE | dict(kappa_photo=2.98e-4), 0.71608, 2e-3, 1.0),
+        (THIN_LOBE | dict(T_eq=818.2715), 0.70013115, 2.5e-7, 1.0),
+        (BRIGHT | dict(a=6.56e9, F_bol=5e8, kappa_photo=4e-4), 0.701, 2e-3, 4.007e-12),
+        (COLD_LAYER | dict(F_bol=1.16e7, kappa_photo=0.4), 0.98328, 1e-4, 1.78e-12),
     ],
-    ids=['warmer', 'clearer', 'close switches', 'fluid before the lobe'],
+    ids=['warmer', 'clearer', 'close switches', 'fluid before the lobe', 'cold layer'],
 )
-def test_a_short_time_with_more_gas_through_l1_is_found(state, x, half):
+def test_a_short_time_with_more_gas_through_l1_is_found(state, x, half, kn_crit):
     """L1 has the larger gas flow only on a short range of distances, and boil-off next to it.
 
     One condition opens the transfer there and another one ends it, between 2 neighbouring points
     of the search. Reference: the integral of boil-off alone, and between the 2 ends of the range,
     found with circular planets, the transfer less boil-off.
     """
-    settings = DispatchSettings(kn_crit=state.get('kn_crit', 1.0))
-    options = {key: value for key, value in state.items() if key != 'kn_crit'}
-    inp = _state(**options, settings=settings)
+    inp = _state(**state, settings=DispatchSettings(kn_crit=kn_crit))
 
     def circle(E):
         return dispatch(_at_distance(inp, inp.a * (1.0 - inp.e * math.cos(E))))
@@ -1005,6 +1012,7 @@ def test_the_residual_wind_and_l1_share_an_eccentric_orbit():
         ('full', dict(F_bol=2.675e7, kappa_photo=0.04), 1.921012e-12),
         ('full', dict(F_bol=2.6675371e7, kappa_photo=0.04), 1.921012e-12),
         ('full', dict(F_bol=1e7, kappa_photo=0.04), 1.921012e-12),
+        ('cold', dict(F_bol=1e7, kappa_photo=0.04), 1.78e-12),
     ],
 )
 def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit):
@@ -1014,7 +1022,7 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
     a full lobe the gas is a fluid only on 0.012 rad, between 2 neighbouring points of the search.
     Reference: circular planets without the limit, close to each other where the gas starts or ends.
     """
-    planets = dict(steam=BRIGHT, small=PARTIAL, full=FULL_LOBE)
+    planets = dict(steam=BRIGHT, small=PARTIAL, full=FULL_LOBE, cold=COLD_LAYER)
     settings = DispatchSettings(kn_crit=kn_crit)
     inp = _state(**planets[planet] | state, settings=settings)
     free = dataclasses.replace(inp, settings=dataclasses.replace(settings, power_limit=False))
@@ -1032,12 +1040,31 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
     coarse = np.linspace(0.0, math.pi, 321)
     flows = np.array([gas(E) for E in coarse])
     total = 0.0
-    for k in range(320):
-        total += 0.5 * (flows[k] + flows[k + 1]) / 320
-        if (flows[k] > 0.0) != (flows[k + 1] > 0.0):  # gas on a part of this step
+    for k, (left, right) in enumerate(pairwise(flows)):
+        panel = 0.5 * (left + right)
+        total += panel / 320
+        if (left > 0.0) != (right > 0.0):  # gas on a part of this step
             fine = coarse[k] + (np.arange(40) + 0.5) * (coarse[1] - coarse[0]) / 40
-            total += (np.mean([gas(E) for E in fine]) - 0.5 * (flows[k] + flows[k + 1])) / 320
+            total += (np.mean([gas(E) for E in fine]) - panel) / 320
     assert gas_off == pytest.approx(total, rel=0.02)
+
+
+@pytest.mark.parametrize('arcs', [[(0.0, 0.5 * math.pi)], [(1.0, 0.5 * math.pi), (0.0, 0.4)]])
+def test_a_limit_above_the_flow_on_all_arcs_is_the_smallest_one_there(arcs):
+    """A limit that acts only outside of the arcs does not count for them.
+
+    The limits are ``1 + 1 / x^2`` and ``0.5 + 1 / x^2`` at the separation x, and the arcs end at
+    x = 1. A mean of the constant flow can be below it by round-off, so the limit there counts.
+    """
+
+    def budget_at(x):
+        return UNIT_NEED | dict(rate_limit_kg_s=1.0 + x**-2, rate_interior_kg_s=0.5 + x**-2)
+
+    budget = en.orbit_budget(budget_at, 1.49, 0.5, arcs)
+    assert budget['rate_limit_kg_s'] == pytest.approx(2.0, rel=1e-12)
+    assert budget['rate_interior_kg_s'] == pytest.approx(1.5, rel=1e-12)
+    whole = en.orbit_budget(budget_at, 1.49, 0.5)
+    assert whole['rate_limit_kg_s'] < 1.485 and whole['rate_interior_kg_s'] < 1.4
 
 
 @pytest.mark.physics_invariant

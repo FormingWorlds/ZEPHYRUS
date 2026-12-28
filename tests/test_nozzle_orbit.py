@@ -283,6 +283,47 @@ def test_a_short_part_at_apoapsis_has_its_time(e, back):
     assert _phase_mean(phases, lambda x: x) == pytest.approx(1.0 + 0.5 * e**2, rel=1e-8)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('acts, fluid', [(True, True), (False, True), (True, False)])
+def test_the_limit_and_the_end_of_the_fluid_start_at_their_distance(acts, fluid):
+    """The parts of the time with a limited flow, and with a fluid at L1, follow Kepler's equation.
+
+    A limit of half the closed form starts at 1.1 a, or acts on the whole orbit. In the last case
+    it falls with the distance, and the gas at L1 stops being a fluid where a circular planet finds
+    the Knudsen number at its critical value.
+    """
+    a, e = 0.02 * au2m, 0.4
+    planet = 3.0 * Me, Ms
+    gas = 1e-6, 2.0 * Re, 1500.0, 2.3 * amu
+
+    def closed_form(d):
+        return nozzle_candidate(*planet, d, 0.0, *gas)[0]
+
+    def power(d, T, c_s):
+        if not fluid:
+            return 0.5 * closed_form(a) * (a / d) ** 8
+        return 0.5 * closed_form(d) if acts and d > 1.1 * a else math.inf
+
+    def kn_l1(d):
+        return nozzle_candidate(*planet, d, 0.0, *gas, sigma_m2=2e-19, rate_limit=power)[1][
+            'kn_L1'
+        ]
+
+    kn_crit = 1.0 if fluid else kn_l1(1.1 * a)
+    _, noz = nozzle_candidate(
+        *planet, a, e, *gas, sigma_m2=2e-19, kn_crit=kn_crit, rate_limit=power
+    )
+    E = math.acos(-0.1 / e)  # 1 - e cos E = 1.1
+    inside = (E - e * math.sin(E)) / math.pi
+    limited = noz['power_limited_orbit_fraction']
+    if fluid:
+        assert limited == pytest.approx((1.0 - inside) * acts, rel=1e-9, abs=1e-15)
+        assert noz['applicable_orbit_fraction'] == pytest.approx(1.0, rel=1e-12)
+    else:
+        assert kn_l1(1.05 * a) < kn_crit < kn_l1(1.15 * a)
+        assert noz['applicable_orbit_fraction'] == pytest.approx(inside, rel=1e-9)
+
+
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
 def test_an_open_orbit_has_no_phases(e):
     """A time over the orbit needs a closed orbit. A NaN is refused too."""
