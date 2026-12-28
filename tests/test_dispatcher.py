@@ -302,39 +302,54 @@ def test_el_and_pl_share_the_base_of_the_configured_method():
 
 
 @pytest.mark.physics_invariant
-def test_the_absorbing_disk_stops_where_the_roche_screen_starts():
-    """The disk of EL and PL is the smaller of the base and the Hill radius.
+@pytest.mark.parametrize(
+    'gas', [{'H2': 0.9, 'He': 0.1}, {'N2': 0.9, 'H2': 0.1}], ids=['H2', 'N2']
+)
+@pytest.mark.parametrize(
+    'policy, p_top, nozzle',
+    [('clamp', 1e-5, 'wind'), ('extend', 1e-3, 'photospheric')],
+    ids=['on the profile', 'on the extension'],
+)
+def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle):
+    """The base follows the shrinking Hill radius, and the wind has no step where they meet.
 
-    Closer to the star the Hill radius shrinks past the base of a puffy envelope. From
-    there on the disk follows the Hill radius, and a winning wind carries the
-    ``roche_overflow`` label. The EL rate is continuous at the crossing. At the inner
-    end the uncapped disk would give a rate at least 20% higher.
+    A puffy envelope moves toward its star, to the orbit where its surface meets the Hill
+    radius. The base is never outside, and one that was moved there raises ``base_clamped``
+    with the distance to the physical base in decades. The three limits of the wind are
+    compared on neighboring orbits all the way in: the Hill radius changes by 4% from one to
+    the next, and no limit by more than 25%. The other outflows keep their own levels: the
+    Jeans rate and the launch of the L1 transfer stay the same.
     """
-
-    def at(a):
-        gas = {'H2': 0.9, 'He': 0.1}
-        out = dispatch(_inputs(5 * Me, 1.76 * Re, 1500.0, gas, F_xuv=100.0, a=a * AU))
-        diag = out.diagnostics
-        r_base, r_hill = diag['base_level']['r_m'], diag['roche']['R_hill_periapsis']
-        hydro = diag['hydrodynamic']
-        disk = hydro['mdot_el'] * G * 5 * Me * hydro['K_tide'] / (1.76 * Re * 100.0 * math.pi)
-        return out, r_base, r_hill, math.sqrt(disk / hydro['efficiency'])
-
-    lo, hi = 0.028, 0.04
-    out, r_base, r_hill, r_disk = at(lo)
-    assert r_base > r_hill
-    assert r_disk == pytest.approx(r_hill, rel=1e-9, abs=0.0)
-    assert (r_base / r_hill) ** 2 > 1.2
-    assert out.rate_branch.startswith('hydrodynamic') and out.regime == 'roche_overflow'
-    _, r_base, r_hill, r_disk = at(hi)
-    assert r_base < r_hill
-    assert r_disk == pytest.approx(r_base, rel=1e-9, abs=0.0)
-    for _ in range(50):
-        mid = 0.5 * (lo + hi)
-        _, r_base, r_hill, _ = at(mid)
-        lo, hi = (mid, hi) if r_base > r_hill else (lo, mid)
-    inner, outer = (at(a)[0].diagnostics['hydrodynamic']['mdot_el'] for a in (lo, hi))
-    assert inner == pytest.approx(outer, rel=1e-6, abs=0.0)
+    M_p, R_p = (5 * Me, 1.76 * Re) if 'He' in gas else (1.2 * Me, 3.2 * Re)
+    st = DispatchSettings(base_out_of_range=policy, nozzle_temperature=nozzle, tidal=False)
+    a_surface = R_p * (3.0 * Ms / M_p) ** (1.0 / 3.0)  # Hill radius at the surface
+    last, moved = None, 0
+    for x in 1.04 ** np.arange(65, 0, -1):
+        inp = _inputs(
+            M_p, R_p, 1500.0, gas, F_xuv=100.0, a=x * a_surface, p_top=p_top, settings=st
+        )
+        diag = dispatch(inp).diagnostics
+        base, hydro = diag['base_level'], diag['hydrodynamic']
+        ratio = base['r_m'] / diag['roche']['R_hill_periapsis']
+        assert ratio <= 1.0 + 1e-12
+        if ratio > 1.0 - 1e-12:
+            moved += 1
+            decades = math.log10(base['p_Pa'] / base['p_physical_Pa'])
+            assert base['flags']['base_clamped'] is True and decades > 0.0
+            assert base['clamp_decades'] == pytest.approx(decades, rel=1e-12, abs=0.0)
+            if nozzle == 'wind':
+                assert diag['nozzle']['r_launch'] > diag['roche']['R_hill_periapsis']
+        limits = np.log([hydro['mdot_el'], hydro['mdot_rr'], hydro['mdot_pl']])
+        own = (
+            diag['hydrostatic']['rate_kg_s'],
+            diag['nozzle']['T_K'],
+            diag['nozzle']['r_launch'],
+        )
+        if last is not None:
+            assert np.abs(limits - last[0]).max() < 0.25
+            assert own == pytest.approx(last[1], rel=1e-12, abs=0.0)
+        last = limits, own
+    assert 5 < moved < 64
 
 
 def _base_radius(inp):
@@ -1816,6 +1831,9 @@ def test_roche_label_over_its_inputs():
         (False, None, True),
         (False, None, False),
     }
+    # Round-off at the Hill radius does not drop the label, and a real gap does.
+    assert roche_label(1.0 + 1e-12, 5.0, False, True) == (True, 'dynamical', False)
+    assert roche_label(1.0 + 1e-6, 5.0, False, True) == (False, None, True)
 
 
 def test_regimes_page_table_matches_the_admission_rule():
@@ -1888,15 +1906,15 @@ ROUTING_WITNESSES = [
     ),
     (
         (False, False, False, 'nozzle', False),
-        0.3108,
-        1.736,
-        683.2,
-        {'CO2': 0.99, 'H2': 0.01},
-        0.001839,
-        0.008098,
-        0.4597,
-        1413.0,
-        'luminosity_capped',
+        2.875,
+        1.966,
+        354.6,
+        {'CO2': 1.0},
+        0.0145,
+        0.0084,
+        0.0,
+        1000.0,
+        'off',
         'neutral',
     ),
     (
@@ -1953,16 +1971,16 @@ ROUTING_WITNESSES = [
     ),
     (
         (False, False, True, 'nozzle', False),
-        0.3198,
-        2.578,
-        450.7,
-        {'CO2': 0.99, 'H2': 0.01},
-        0.001046,
-        0.01657,
-        0.2208,
-        3079.0,
+        1.493,
+        2.078,
+        399.2,
+        {'H2O': 0.7, 'H2': 0.3},
+        2.11e-7,
+        0.0126,
+        0.0,
+        17648.0,
         'off',
-        'plasma',
+        'neutral',
     ),
     (
         (False, True, None, 'hydrodynamic', False),
