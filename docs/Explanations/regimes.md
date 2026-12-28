@@ -20,7 +20,7 @@ Equations are numbered per page, and a reference to another page names the page.
 ![Animated schematic of the levels at which each escape rate is computed](../assets/dispatcher_levels_light.gif#only-light){ loading=lazy }
 ![Animated schematic of the levels at which each escape rate is computed](../assets/dispatcher_levels_dark.gif#only-dark){ loading=lazy }
 
-**Figure 1.** The levels at which each regime computes its rate, one sector per regime, built up one sector at a time (26 s, looping). Radii are not to scale, and the default settings are drawn. The interior heat flux $F_\mathrm{int}$ heats the envelope in a coupled run, where it shapes the profile and with it the photospheric level the boil-off rate reads. The default boil-off rate does not read $F_\mathrm{int}$ itself. The Roche sector draws the transfer through L1. The other reading of the `roche_overflow` label, a renamed bound flow, is not drawn. Schematic by Emma Postolec.
+**Figure 1.** The levels at which each regime computes its rate, one sector per regime, built up one sector at a time (26 s, looping). Radii are not to scale, and the default settings are drawn. The interior heat flux $F_\mathrm{int}$ heats the envelope in a coupled run, where it shapes the profile and with it the photospheric level the boil-off rate reads. The boil-off rate reads $F_\mathrm{int}$ through its [power limit](regimes/boiloff.md#the-power-limit): the interior and the starlight together pay for the lift of the gas. The Roche sector draws the transfer through L1. The other reading of the `roche_overflow` label, a renamed bound flow, is not drawn. Schematic by Emma Postolec.
 
 Four levels of the atmosphere recur on every page:
 
@@ -44,7 +44,7 @@ Units are SI throughout. Mean molecular masses written $\mu$ with a level subscr
 | $a$, $e$ | Semi-major axis and eccentricity | `a`, `e` |
 | $T_\mathrm{eq}$ | Equilibrium temperature | `T_eq` |
 | $F_\mathrm{XUV}$ | XUV flux at the planet | `F_xuv` |
-| $F_\mathrm{bol}$ | Bolometric flux at the planet | `F_bol` |
+| $F_\mathrm{bol}$ | Bolometric flux of the star at the planet, the mean over the orbit in time | `F_bol` |
 | $F_\mathrm{int}$ | Interior heat flux, with $L_\mathrm{int} = 4\pi R_\mathrm{p}^2 F_\mathrm{int}$ | `F_int` |
 | $\kappa$ | Grey photospheric opacity | `kappa_photo` |
 
@@ -120,7 +120,7 @@ The barrier is reduced by the factor of Erkaev et al. (2007)[^cite-erkaev2007], 
 
 $$K(\xi) \;=\; 1 - \frac{3}{2\xi} + \frac{1}{2\xi^3} \;=\; \frac{(\xi - 1)^2\,(2\xi + 1)}{2\xi^3}, \qquad \xi = \frac{R_\mathrm{Hill}}{R_\mathrm{p}} \tag{2}$$
 
-with $\xi$ measured from the interior radius $R_\mathrm{p}$. That is the radius appearing linearly in the energy-limited rate, so it is the one the barrier refers to, as in Erkaev et al., whose $\xi$ is the Roche-lobe distance over the planetary radius. $K$ lies in $(0, 1)$ for $\xi > 1$ and rises toward 1 far inside the Hill sphere. The rates divide by it, so tides enhance escape. At $\xi \le 1$ the barrier is gone: the rates are then computed with $K = 1$, the flag `k_tide_undefined` is raised, and the Roche screen renames the state. Setting `tidal = False` gives $K = 1$ everywhere.
+with $\xi$ measured from the interior radius $R_\mathrm{p}$. That is the radius appearing linearly in the energy-limited rate, so it is the one the barrier refers to, as in Erkaev et al., whose $\xi$ is the Roche-lobe distance over the planetary radius. $K$ lies in $(0, 1)$ for $\xi > 1$ and rises toward 1 far inside the Hill sphere. The rates divide by it, so tides enhance escape. At $\xi \le 1$ the barrier is gone: the rates are then computed with $K = 1$, the flag `k_tide_undefined` is raised, and the Roche screen renames the state. Setting `tidal = False` gives $K = 1$ everywhere. The [power limit](regimes/boiloff.md#the-power-limit) multiplies the lift of the gas by $K$. On an eccentric orbit it takes $R_\mathrm{Hill}$, and so $\xi$ and $K$, at each point of the orbit, and the lift is zero where the Hill radius is at or below $R_\mathrm{p}$.
 
 ## How the rate is chosen
 
@@ -137,13 +137,13 @@ Every candidate is computed at every call. Three conditions on the state then de
 | no | no | yes | `hydrostatic`, `hydrodynamic` |
 | no | no | no | `hydrostatic` |
 
-Two more candidates can join on any row: `residual` when the boil-off criterion fails and the setting `residual_mode = 'luminosity_capped'` admits it, and `nozzle` where the transfer through L1 applies on some part of the orbit ([Roche overflow](regimes/roche.md), Eqs. (5) and (6)). The dispatched rate is the largest admitted one,
+Two more candidates can join on any row: `residual` when the boil-off criterion fails and the setting `residual_mode = 'luminosity_capped'` admits it, and `nozzle` where the transfer through L1 applies on some part of the orbit ([Roche overflow](regimes/roche.md), Eqs. (5) and (6)). Boil-off (or the residual) and the transfer draw on the same power of star and interior. If both are admitted, only the one with the larger gas flow, the rate before the [power limit](regimes/boiloff.md#the-power-limit), stays. On an eccentric orbit where this limit acts, the choice is made at each phase, and the flows that leave form 1 candidate, at most as large as the rate without the limit ([Boil-off or transfer](regimes/roche.md#boil-off-or-transfer)). The dispatched rate is the largest one left,
 
 $$\dot{M} \;=\; \max_{c \,\in\, \mathcal{A}} \dot{M}_c \tag{3}$$
 
-over the admitted set $\mathcal{A}$. Ties go to the earliest of `hydrostatic`, `boiloff`, `hydrodynamic`, `residual`, and `nozzle`. The third row of the table is the exosphere stability test, and it raises the flag `gate_rerouted` whichever candidate wins.
+over this set $\mathcal{A}$, with boil-off, the residual, and the transfer at their limited rates. Ties go to the earliest of `hydrostatic`, `boiloff`, `hydrodynamic`, `residual`, and `nozzle`. The third row of the table is the exosphere stability test, and it raises the flag `gate_rerouted` whichever candidate wins.
 
-The table is the reference for the routing. `zephyrus.dispatcher.admitted` implements it, `zephyrus.dispatcher.select` takes the maximum, and the test suite checks this table against the code. The flowchart below is drawn from the table: each diamond admits candidates, and only the box after the last diamond compares rates.
+The table is the reference for the routing. `zephyrus.dispatcher.admitted` implements it, `zephyrus.dispatcher.select_outflow` takes the maximum, and the test suite checks this table against the code. The flowchart below is drawn from the table: each diamond admits candidates, and only the box after the last diamond compares rates.
 
 ```mermaid
 flowchart TD
@@ -162,7 +162,7 @@ flowchart TD
     Q4 -- no --> QN
     A1 --> QN{"L1 transfer applies:<br/>sonic radius reaches L1<br/>and a fluid at L1?"}
     A5 --> QN
-    QN -- yes --> A6["+ nozzle"]
+    QN -- yes --> A6["+ nozzle: of boil-off or<br/>residual and nozzle, keep<br/>the larger gas flow"]
     QN -- no --> MAX["Dispatch the largest<br/>admitted rate, ties go to<br/>Jeans, boil-off, wind,<br/>residual, nozzle"]
     A6 --> MAX
     MAX --> Q5{"Hill radius inside the<br/>flow or the planet,<br/>or a nozzle win?"}
@@ -179,9 +179,9 @@ The [model overview](model.md) keeps a simpler chart that leaves out the exosphe
 
 **The label.** The label follows the candidate that carries the rate. A `hydrodynamic` win takes the wind's sub-label (`hydrodynamic:EL`, `:RR`, or `:PL`). A residual win takes the label `boiloff` with the flag `bolometric_residual`. A nozzle win takes `roche_overflow` with the transfer rate itself. Last, the Roche screen tests the flow radius of the winning branch against the Hill radius and renames an overflowing state `roche_overflow`, keeping its rate ([Roche overflow](regimes/roche.md#the-roche-screen)).
 
-**Continuity.** Taking the maximum makes each comparison a rate crossing: the dispatched rate is continuous where one candidate overtakes another. It jumps only where a condition admits or excludes a candidate, at the boil-off criterion, the collisionality switch, the exosphere stability test, and the two conditions on the L1 transfer. Each jump is a result to measure, not an artefact to hide.
+**Continuity.** Taking the maximum makes each comparison a rate crossing: the dispatched rate is continuous where one candidate overtakes another. It jumps where a condition admits or excludes a candidate, at the boil-off criterion, the collisionality switch, the exosphere stability test, and the two conditions on the L1 transfer. It can also jump where the larger gas flow changes between boil-off and the transfer while the power limit holds them. Each jump is a result to measure, not an artefact to hide.
 
-**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. `tidal = False` sets $K = 1$ in every rate.
+**Settings that change a candidate.** `photon_limit` and `recombination_limit` remove a term from the minimum that forms the hydrodynamic candidate and change nothing else. `power_limit = False` removes the [power limit](regimes/boiloff.md#the-power-limit) from the bolometric candidate and from the L1 transfer. `residual_mode` admits the residual to Eq. (3) and never changes the bolometric candidate itself. `nozzle_temperature` chooses the launch level of the L1 transfer. `tidal = False` sets $K = 1$ in every rate and removes the Hill radius as a bound of the starlight disc in the power limit.
 
 ### The rate floor
 

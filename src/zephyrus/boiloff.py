@@ -242,7 +242,7 @@ def tang_timescale_check(
         return {'evaluated': False}
     L = 4.0 * math.pi * R_p**2 * F_int
     t_mdot = M_env / mdot
-    t_cool = G * M_p * M_env / (R_p * L)
+    t_cool = G * M_p * M_env / (R_p * L) if L > 0.0 else math.inf
     return {
         'evaluated': True,
         't_mdot_s': t_mdot,

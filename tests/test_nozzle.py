@@ -24,7 +24,7 @@ import math
 
 import pytest
 
-from zephyrus.constants import G, amu, kb
+from zephyrus.constants import G, amu, au2m, kb
 from zephyrus.nozzle import (
     GasColumn,
     curvature_a,
@@ -383,11 +383,58 @@ def test_collisionality_at_l1_gates_each_phase():
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, sigma_m2=sigma, kn_crit=3.0 * ecc_kn_peri
     )[1]
     assert 0.0 < ecc_mid['applicable_orbit_fraction'] < 1.0
+    # The flow of each phase gives the applicable rate and its arc, also below a rate limit.
+    w = [1.0 - 0.3 * math.cos((i + 0.5) * math.pi / 32) for i in range(64)]
+    limit = 0.5 * ecc_mid['rate_applicable_kg_s']
+    held = nozzle_candidate(
+        m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, rate_limit=lambda *phase: limit
+    )[1]
+    assert 0.0 < held['power_limited_orbit_fraction']
+    assert max(flow for *_, flow in held['phases']) == limit
+    for detail in (ecc_mid, held):
+        flows = [flow for *_, flow in detail['phases']]
+        mean = sum(x * (flow or 0.0) for x, flow in zip(w, flows, strict=True)) / sum(w)
+        assert detail['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0)
+        arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
+        assert detail['applicable_orbit_fraction'] == pytest.approx(arc, rel=1e-12)
+    # A limit that leaves no fluid at L1 closes the arc, and counts on all of it and no more.
+    shut = nozzle_candidate(
+        m_p,
+        m_s,
+        a,
+        0.3,
+        rho,
+        r_ph,
+        t,
+        mu_kg,
+        sigma_m2=sigma,
+        kn_crit=3.0 * ecc_kn_peri,
+        rate_limit=lambda *phase: 0.0,
+    )[1]
+    assert not shut['applicable'] and ecc_mid['power_limited_orbit_fraction'] == 0.0
+    assert [flow for *_, flow in shut['phases']] == [None] * 64
+    assert shut['power_limited_orbit_fraction'] == ecc_mid['applicable_orbit_fraction']
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=bad)
         with pytest.raises(ValueError, match='kn_crit'):
             nozzle_candidate(m_p, m_s, a, 0.0, rho, r_ph, t, mu_kg, sigma_m2=sigma, kn_crit=bad)
+
+
+@pytest.mark.physics_invariant
+def test_a_limit_counts_only_where_the_gas_would_cross_l1():
+    """Beyond the arc where the sonic surface reaches L1 no gas flows, so no limit acts there.
+
+    The sonic surface of this planet lies outside L1 near periapsis and inside it at apoapsis.
+    """
+    a = 0.02 * au2m
+    r_ph = 0.8 * eggleton_lobe_radius(Me / Ms, a)
+    state = (Me, Ms, a, 0.4, 1e-6, r_ph, 1500.0, 2.0 * amu)
+    free = nozzle_candidate(*state)[1]
+    shut = nozzle_candidate(*state, rate_limit=lambda *phase: 0.0)[1]
+    assert free['R_sonic_over_R_L1'] > 1.0 > free['R_sonic_over_R_L1_apoapsis']
+    assert 0.0 < free['applicable_orbit_fraction'] < 1.0
+    assert shut['power_limited_orbit_fraction'] == free['applicable_orbit_fraction']
 
 
 def test_curvature_rejects_unphysical_mass_ratio():

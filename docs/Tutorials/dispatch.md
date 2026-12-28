@@ -70,9 +70,9 @@ reservoirs  C 1.406e+18 kg, O 3.744e+18 kg
 In a coupled run the atmosphere module supplies the profile. Here `isothermal_profile` builds an isothermal atmosphere in hydrostatic balance, at the equilibrium temperature, from $100\,\mathrm{bar}$ up to $0.1\,\mathrm{nbar}$. That is crude, but it is enough to reach every branch of the dispatcher. Four choices in `build_state` change results, not only labels:
 
 - The top pressure, $0.1\,\mathrm{nbar}$. The XUV wind base sits near $1\,\mathrm{nbar}$ ($2\,\mathrm{nbar}$ on this carbon dioxide planet, step 5). If the profile stops below the wind base, the code clamps the base: a clamp, in the code's terms, replaces a value outside the range the code can evaluate with the nearest value inside it. Here the base would be placed at the profile top, and the flags `base_clamped` and `base_clamp_decades` would report it and how many decades of pressure it moved.
-- The photospheric opacity, $0.01\,\mathrm{m^2\,kg^{-1}}$. It sets the level the boil-off outflow of step 4 starts from, and the boil-off rate scales as its inverse. The value is a typical grey opacity, not a computed one. A coupled run should pass the mean opacity that the atmosphere model (AGNI, in PROTEUS) finds at the photospheric level.
+- The photospheric opacity, $0.01\,\mathrm{m^2\,kg^{-1}}$. It sets the density of the boil-off outflow of step 4: without the power limit the boil-off rate scales as its inverse, up to the Bondi rate of the profile. The value is a typical grey opacity, not a computed one. A coupled run should pass the mean opacity that the atmosphere model (AGNI, in PROTEUS) finds at the photospheric level.
 - The orbit. At $0.0775\,\mathrm{au}$ from a star of one solar luminosity, the equilibrium temperature is $1000\,\mathrm{K}$. Deriving the temperature and the bolometric flux from the orbit keeps the three consistent.
-- The interior heat flux, $1\,\mathrm{W\,m^{-2}}$. With the default settings it reaches only the diagnostics (step 4 explains when it can set the rate).
+- The interior heat flux, $1\,\mathrm{W\,m^{-2}}$. Together with the starlight it pays for the lift of the gas, so it is a part of the power limit in step 4. The starlight gives far more on this planet, so the interior changes that limit by less than 0.01%.
 
 The age and the element inventories (`reservoirs`, here one Earth atmosphere of $\mathrm{CO_2}$ by mass) are optional. Supply them anyway: the diagnostics use them to check whether the rate could have been sustained for that long (step 5).
 
@@ -97,12 +97,13 @@ mdot         2.0946e+06 kg/s
   O          1.5017e+06 kg/s
 closure      True
 flags        {}
-diagnostics  19 groups
+diagnostics  20 groups
 ```
 
-The result has five fields:
+The result has six fields:
 
 - `regime` is one of six labels, listed in the [results reference](../Reference/results.md#the-six-labels). Here it is `hydrodynamic:RR`: a fluid wind whose rate is set by the recombination-limited formula.
+- `rate_branch` names the branch that set the rate. It differs from `regime` when the planet is close to its Roche lobe (step 4).
 - `mdot` is the bulk mass-loss rate in $\mathrm{kg\,s^{-1}}$, never negative.
 - `per_species` splits that rate over elements. The element rates add up to `mdot` to machine precision, which a coupled run relies on when it removes mass from each element's inventory. The `closure` line checks it.
 - `flags` records every clamp (defined in step 1), fallback, or warning that fired. Empty means nothing needed reporting.
@@ -193,15 +194,17 @@ Two labels did not appear in the sweep, because neither depends on the XUV flux.
 ```text
 === Step 4: boil-off and Roche overflow ===
 regime     boiloff
-mdot       1.348e+14 kg/s
+mdot       2.006e+12 kg/s
 Lambda     2.89
 threshold  20, band (15.0, 35.0)
-flags      []
+flags      ['power_limited']
 ```
 
-At $1\,M_\oplus$ and $1.5\,R_\oplus$, this hydrogen and helium envelope has $\Lambda = 2.89$, far below 20, and loses $1.3 \times 10^{14}\,\mathrm{kg\,s^{-1}}$. Boil-off is the regime of the first few million years, while young planets are still hot and inflated. The threshold itself has a literature range of 15 to 35, printed beside it.
+At $1\,M_\oplus$ and $1.5\,R_\oplus$, this hydrogen and helium envelope has $\Lambda = 2.89$, far below 20, and loses $2.0 \times 10^{12}\,\mathrm{kg\,s^{-1}}$. Boil-off is the regime of the first few million years, while young planets are still hot and inflated. The threshold itself has a literature range of 15 to 35, printed beside it.
 
-No flag fires, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
+The flag `power_limited` says what sets this rate. The gas alone would flow out faster, but it needs energy to climb out of the planet's gravity, and star and interior give only so much power. The dispatcher returns the largest rate that they can pay for, the [power limit](../Explanations/regimes/boiloff.md#the-power-limit). Without the limit (`power_limit = False`) the loss would be 67 times faster. The limited rate rests on the starlight, which does not reach the deepest layers of a thick envelope, so the true rate can be much lower ([where the limit is too high or too low](../Explanations/regimes/boiloff.md#where-the-limit-is-too-high-or-too-low)).
+
+No other flag fires here, although the XUV wind base was clamped: the isothermal envelope becomes unbound before it reaches $1\,\mathrm{nbar}$, so the profile stops early and the base sits at the profile top. The boil-off outflow starts from the photosphere, not the wind base, so the clamp does not affect the rate, and the flags describe only what the dispatched rate depends on. `diagnostics['base_level']['flags']` records the clamp on every call.
 
 **Roche overflow.** A planet's gravity dominates the star's only out to the Hill radius. Gas that reaches beyond the Roche lobe, a smaller surface at about 0.70 Hill radii, is no longer bound to the planet. Take a puffier envelope, with $3\,M_\oplus$ and $1.7\,R_\oplus$, at $0.1\,\mathrm{W\,m^{-2}}$. It has contracted just past the boil-off threshold. A boil-off outflow is still computed for it, with an upper limit set by the heat escaping from the planet's interior (the interior heat flux of step 1). An outflow sustained by that heat is core-powered mass loss (CPML). Whether CPML continues once the envelope has contracted, with $\Lambda$ above 20, is disputed. Gupta & Schlichting (2019)[^cite-gupta2019] find that it persists for billions of years, while Tang et al. (2024)[^cite-tang2024] find that it removes at most 0.1% of the envelope once boil-off is modelled self-consistently. By default the dispatcher therefore reports this outflow but does not let it compete for the rate. The `residual_mode` setting lets it compete:
 
@@ -234,15 +237,15 @@ bolometric        8.968e+06 kg/s, competes: False
 L1 transfer       6.749e+08 kg/s, competes: False (R_sonic / R_L1 = 0.957)
 ```
 
-The XUV wind now sets the rate, at $4.2 \times 10^{4}\,\mathrm{kg\,s^{-1}}$, two hundred times below the admitted outflow. The suffix PL means the rate is limited by the number of ionising photons arriving (step 6). The wind reaches 0.82 Hill radii. That is past the Roche lobe, at about 0.70 Hill radii, but the Roche-overflow label tests the flow radius against the Hill radius, not against the Roche lobe, so the state keeps its label and only the `near_roche` warning fires.
+The XUV wind now sets the rate, at $4.2 \times 10^{4}\,\mathrm{kg\,s^{-1}}$, two hundred times below the admitted outflow. The suffix PL means the rate is limited by the number of ionising photons arriving (step 6). The wind reaches 0.82 Hill radii. That is past the Roche lobe, at about 0.70 Hill radii, but the Roche-overflow label tests the flow radius against the Hill radius, not against the Roche lobe, so the state keeps its label and carries the `near_roche` warning. The other 3 flags describe the wind base and the sonic point of the XUV wind.
 
-The last line is a third candidate. L1, the inner Lagrange point, is the point between planet and star where their gravity balances. Gas can flow through it towards the star as through a nozzle. The dispatcher computes that transfer rate on every call, here $6.7 \times 10^{8}\,\mathrm{kg\,s^{-1}}$, but lets it compete only when the wind's sonic point reaches L1. Here the sonic point stops just short of it (`R_sonic / R_L1` = 0.957), so a spherical wind forms first and the transfer rate does not count.
+The last line is a third candidate. L1, the inner Lagrange point, is the point between planet and star where their gravity balances. Gas can flow through it towards the star as through a nozzle. The dispatcher computes that transfer on every call. The printed $6.7 \times 10^{8}\,\mathrm{kg\,s^{-1}}$ is `rate_full_orbit_kg_s`, the closed form without any condition. The transfer competes only when the wind's sonic point reaches L1. Here the sonic point stops just short of it (`R_sonic / R_L1` = 0.957), so a spherical wind forms first and the transfer rate does not count.
 
 ---
 
 ## Step 5: read the diagnostics
 
-The result of step 2 carries 19 groups of diagnostics. The dispatcher never reads them back when it decides, so they cannot change a verdict. They are there so you can judge how firm the verdict is. The [results reference](../Reference/results.md#diagnostics) documents every key. This block reads the most useful ones for the $\mathrm{CO_2}$ planet of step 2, in the order the questions usually come up:
+The result of step 2 carries 20 groups of diagnostics. The dispatcher never reads them back when it decides, so they cannot change a verdict. They are there so you can judge how firm the verdict is. The [results reference](../Reference/results.md#diagnostics) documents every key. This block reads the most useful ones for the $\mathrm{CO_2}$ planet of step 2, in the order the questions usually come up:
 
 ```python
 --8<-- "examples/demo_dispatcher/demo_dispatcher.py:step5"

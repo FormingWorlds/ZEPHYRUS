@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -242,8 +243,13 @@ def _phase_state(
     column: GasColumn,
     q: float,
     a_curv: float,
+    rate_limit: Callable[[float, float, float], float] | None = None,
 ) -> dict:
-    """Rate, geometry, gas state at L1, and heat demand at one orbital separation."""
+    """Rate, geometry, gas state at L1, and heat demand at one orbital separation.
+
+    ``rate`` is the closed form and ``flow`` the part of it up to the ``rate_limit`` of the
+    gas at L1, all in kg/s.
+    """
     omega2 = G * (M_p + M_star) / sep**3
     r_lobe = eggleton_lobe_radius(q, sep)
     phi_l1 = volume_averaged_potential(r_lobe, M_p, M_star, sep)
@@ -274,7 +280,8 @@ def _phase_state(
         area_m2=area,
         saturated=saturated,
         rate=rate,
-        power=rate * heat,
+        flow=min(rate, rate_limit(sep, T, v_th)) if rate_limit else rate,
+        heat=heat,
         R_L1=l1_distance(q, sep),
         T=T,
         mu_kg=mu_kg,
@@ -285,8 +292,8 @@ def _phase_state(
 
 
 def _l1_density_and_width(st: dict) -> tuple[float, float]:
-    """Number density at L1 [m^-3] implied by the rate, and the nozzle's width [m]."""
-    return st['rate'] / (st['v_th'] * st['area_m2'] * st['mu_kg']), math.sqrt(
+    """Number density at L1 [m^-3] implied by the flow, and the nozzle's width [m]."""
+    return st['flow'] / (st['v_th'] * st['area_m2'] * st['mu_kg']), math.sqrt(
         st['area_m2'] / (2.0 * math.pi)
     )
 
@@ -295,9 +302,8 @@ def _kn_l1(n_l1: float, h_l1: float, sigma_m2: float | None) -> float:
     """Maxwell mean free path at L1 over the nozzle width; NaN without a cross section."""
     if sigma_m2 is None:
         return math.nan
-    if n_l1 <= 0.0:
-        return math.inf
-    return 1.0 / (math.sqrt(2.0) * sigma_m2 * n_l1 * h_l1)
+    inverse = math.sqrt(2.0) * sigma_m2 * n_l1 * h_l1
+    return math.inf if inverse <= 0.0 else 1.0 / inverse
 
 
 def _collisional(st: dict, kn_crit: float) -> bool:
@@ -320,6 +326,7 @@ def nozzle_candidate(
     sigma_m2: float | None = None,
     kn_crit: float = 1.0,
     column: GasColumn | None = None,
+    rate_limit: Callable[[float, float, float], float] | None = None,
 ) -> tuple[float, dict]:
     """Orbit-averaged Roche-lobe overflow rate through the L1 nozzle.
 
@@ -358,6 +365,11 @@ def nozzle_candidate(
         The profile from the launch level up. When given, the density,
         temperature, mean particle mass, and cross section at L1 follow it,
         and ``T``, ``mu_kg``, and ``sigma_m2`` are not used.
+    rate_limit : callable or None
+        Largest rate [kg s^-1] that star and interior pay for, from the orbital
+        separation [m] and the temperature [K] and sound speed [m s^-1] of the gas
+        at L1 there. It caps the flow at each phase, before the L1 density
+        and the fluid condition are taken from it. ``None`` sets no limit.
 
     Returns
     -------
@@ -366,16 +378,21 @@ def nozzle_candidate(
         comparable with the primary's published rates, and a detail dict.
         The rate a caller should compete is
         ``detail['rate_applicable_kg_s']``, the same average duty-cycled
-        over the arc where the overflow description applies. The detail
-        dict holds the mass ratio and curvature; the geometry (lobe radius,
-        both potentials, the applied exponent, the nozzle area,
-        ``saturated``) at periapsis; the applicable and saturated orbit
-        fractions; the periapsis and apoapsis rates; the temperature, mean
-        particle mass, sound speed, sonic radius, density, Gaussian width,
-        and Knudsen number of the gas at L1 at periapsis (``T_K``,
-        ``mu_kg``, ``v_th``, ``R_sonic``, ``n_L1_m3``, ``H_L1_m``,
-        ``kn_L1``); and the lift power, duty-cycled
-        (``power_lift_W``) and over the full orbit
+        over the arc where the overflow description applies and held below
+        ``rate_limit``, and ``detail['rate_gas_kg_s']`` is the one without
+        ``rate_limit``; ``detail['phases']`` lists time weight, separation, temperature
+        and sound speed at L1, closed form, and the rate to compete at each phase, ``None``
+        off the arc.
+        The detail dict holds the mass ratio and curvature; the
+        geometry (lobe radius, both potentials, the applied exponent, the
+        nozzle area, ``saturated``) at periapsis; the applicable and saturated
+        orbit fractions, and the fraction on which ``rate_limit`` lowers the
+        applicable flow or ends it; the periapsis and apoapsis rates of the closed form;
+        the temperature, mean particle mass, sound speed, sonic radius,
+        density, Gaussian width, and Knudsen number of the flow at L1 at
+        periapsis (``T_K``, ``mu_kg``, ``v_th``, ``R_sonic``, ``n_L1_m3``,
+        ``H_L1_m``, ``kn_L1``); and the lift power, of the applicable flow
+        (``power_lift_W``) and of the closed form over the full orbit
         (``power_lift_full_orbit_W``).
     """
     if n_phase < 1:
@@ -408,25 +425,36 @@ def nozzle_candidate(
     # circular formula at its separation a (1 - e cos E), time-weighted by
     # Kepler's dt proportional to (1 - e cos E) dE.
     w_sum = rate_sum = power_sum = duty_rate_sum = duty_power_sum = 0.0
-    applicable_sum = saturated_sum = 0.0
+    applicable_sum = saturated_sum = limited_sum = gas_sum = 0.0
+    phases = []
     for i in range(n_phase):
         ecc_anomaly = (i + 0.5) * 2.0 * math.pi / n_phase
         w = 1.0 - e * math.cos(ecc_anomaly)
-        st = _phase_state(M_p, M_star, a * w, rho_ph, r_ph, column, q, a_curv)
+        sep = a * w
+        st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
         w_sum += w
         rate_sum += w * st['rate']
-        power_sum += w * st['power']
-        # Off the applicable arc, which surrounds periapsis because the L1
-        # distance grows with separation, the gas chokes at its own sonic
-        # surface first and the nozzle carries nothing.
-        if st['R_sonic'] >= st['R_L1'] and _collisional(st, kn_crit):
-            duty_rate_sum += w * st['rate']
-            duty_power_sum += w * st['power']
+        power_sum += w * (st['rate'] * st['heat'])
+        # Where the sonic surface lies inside L1, or the gas at L1 is no fluid,
+        # the nozzle carries nothing.
+        sonic = st['R_sonic'] >= st['R_L1']
+        is_open = sonic and _collisional(st, kn_crit)
+        # The limit counts also where it leaves too little gas for a fluid.
+        gas_open = sonic and _collisional(st | {'flow': st['rate']}, kn_crit)
+        if gas_open:
+            gas_sum += w * st['rate']
+            limited_sum += w * (st['flow'] < st['rate'])
+        flow = st['flow'] if is_open else None
+        phases.append((w, sep, st['T'], st['v_th'], st['rate'], flow))
+        if is_open:
+            duty_rate_sum += w * st['flow']
+            duty_power_sum += w * (st['flow'] * st['heat'])
             applicable_sum += w
         if st['saturated']:
             saturated_sum += w
 
-    peri = _phase_state(M_p, M_star, a * (1.0 - e), rho_ph, r_ph, column, q, a_curv)
+    near = a * (1.0 - e)
+    peri = _phase_state(M_p, M_star, near, rho_ph, r_ph, column, q, a_curv, rate_limit)
     apo = _phase_state(M_p, M_star, a * (1.0 + e), rho_ph, r_ph, column, q, a_curv)
     n_l1, h_l1 = _l1_density_and_width(peri)
     return rate_sum / w_sum, dict(
@@ -437,7 +465,7 @@ def nozzle_candidate(
         q=q,
         A=a_curv,
         n_phase=n_phase,
-        a_periapsis=a * (1.0 - e),
+        a_periapsis=near,
         r_lobe=peri['r_lobe'],
         phi_L1=peri['phi_L1'],
         phi_ph=peri['phi_ph'],
@@ -451,12 +479,15 @@ def nozzle_candidate(
         rate_periapsis_kg_s=peri['rate'],
         rate_apoapsis_kg_s=apo['rate'],
         rate_applicable_kg_s=duty_rate_sum / w_sum,
+        rate_gas_kg_s=gas_sum / w_sum,
+        phases=phases,
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
         kn_L1=_kn_l1(n_l1, h_l1, peri['sigma_m2']),
         applicable=applicable_sum > 0.0,
         applicable_orbit_fraction=applicable_sum / w_sum,
         saturated_orbit_fraction=saturated_sum / w_sum,
+        power_limited_orbit_fraction=limited_sum / w_sum,
         power_lift_W=duty_power_sum / w_sum,
         power_lift_full_orbit_W=power_sum / w_sum,
     )

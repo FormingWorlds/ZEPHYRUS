@@ -6,13 +6,16 @@
 
 from __future__ import annotations
 
+import functools
 import math
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from zephyrus import boiloff as bl
 from zephyrus import diagnostics as dg
+from zephyrus import energy as en
 from zephyrus import hydrodynamic as hy
 from zephyrus import hydrostatic as hs
 from zephyrus import knudsen as kn
@@ -36,7 +39,8 @@ from zephyrus.profiles import Profile, photospheric_level, wind_base_level
 #    2024); past it the same machinery is a luminosity-capped residual
 #    (Gupta & Schlichting 2019), competing only when ``residual_mode``
 #    admits it, off by default since its persistence is disputed (Tang et
-#    al. 2024).
+#    al. 2024). The power of star and interior caps the candidate, and the
+#    nozzle rate of step 5 too, unless ``power_limit`` is off.
 # 2. The hydrodynamic candidate: wind base by the configured method, wind
 #    temperature from the thermostat, rate min(EL, RR, PL) with the
 #    winner naming the sub-label.
@@ -48,7 +52,9 @@ from zephyrus.profiles import Profile, photospheric_level, wind_base_level
 #    competes and the larger one wins; contested conventions are flagged.
 # 5. The final rate is the largest of the surviving branch rate, the
 #    admitted bolometric residual, and the L1 nozzle rate (Jackson et al.
-#    2017), labeled by the winner.
+#    2017), labeled by the winner. Of the bolometric candidate and the
+#    nozzle only the one with the larger gas flow competes; where the power
+#    limit acts on an eccentric orbit, each phase makes this choice.
 # 6. The Roche screen tests the winning branch's flow radius against the
 #    periapsis Hill radius and renames an overflowing state
 #    ``roche_overflow`` without changing its rate.
@@ -68,8 +74,8 @@ REGIME_LABELS = (
 # for the erosion scaling law; the dispatcher does not yet route to it).
 
 # The final comparison. Each candidate is admitted by a condition on the
-# state and the largest admitted rate is dispatched; ties go to the earlier
-# entry. The table is the reference the regimes page reproduces.
+# state and the largest rate that ``select_outflow`` leaves is dispatched;
+# ties go to the earlier entry. The table is the reference the regimes page reproduces.
 CANDIDATES = ('hydrostatic', 'boiloff', 'hydrodynamic', 'residual', 'nozzle')
 
 _TINY = 1e-300
@@ -113,6 +119,76 @@ def select(candidates: tuple[str, ...], rates: dict[str, float]) -> str:
         if rates[name] > rates[best]:
             best = name
     return best
+
+
+def select_outflow(
+    candidates: tuple[str, ...], gas_rates: dict[str, float], rates: dict[str, float]
+) -> tuple[str, str]:
+    """The winning candidate, and the winner among those bound to the planet.
+
+    Boil-off (or its residual) and the L1 transfer draw on the same power, so ``gas_rates``,
+    the rates [kg/s] without the power of star and interior, pick the one that competes. Its
+    limited rate in ``rates`` [kg/s] then meets the other candidates. A nozzle win leaves the
+    largest of the other rates as the bound winner; any other winner is bound itself.
+    """
+    pair = tuple(name for name in candidates if name in gas_rates)
+    chosen = select(pair, gas_rates) if pair else None
+    winner = select(tuple(c for c in candidates if c == chosen or c not in pair), rates)
+    if winner != 'nozzle':
+        return winner, winner
+    return winner, select(tuple(c for c in candidates if c != 'nozzle'), rates)
+
+
+def larger_flows(
+    phases: list[tuple], boil_gas: float, boil_mean: Callable, nozzle_budget: Callable
+) -> tuple[dict[str, float], dict | None]:
+    """Loss over an orbit whose larger gas flow, boil-off or the L1 transfer, leaves at each phase.
+
+    Parameters
+    ----------
+    phases : list of tuple
+        Those of :func:`~zephyrus.nozzle.nozzle_candidate` on an eccentric orbit. The second
+        half of the orbit mirrors the first one, which alone is read.
+    boil_gas : float
+        Rate of boil-off without the power limit [kg/s].
+    boil_mean : callable
+        Budget of boil-off from :func:`~zephyrus.energy.orbit_budget` for a tuple of arcs. An
+        integral over the arcs of boil-off holds the narrow peak that its limit can have at
+        periapsis, and leaves it out where L1 has the larger gas flow there.
+    nozzle_budget : callable
+        Budget of the transfer at a separation [m], with the gas at L1 there [K, m/s].
+
+    Returns
+    -------
+    (part, budget)
+        The part of each branch in the mean rate over the orbit [kg/s], and the mean budget,
+        whose ``rate_limit_kg_s`` is the ceiling of the sum. Where 1 branch has the larger gas
+        flow at every phase, its part is 1, the other one 0, and the budget ``None``.
+    """
+    half = phases[: len(phases) // 2]
+    edges = [i * math.pi / len(half) for i in range(len(half) + 1)]
+    arcs, transfer = [], []
+    for (w, sep, *gas_l1, gas, flow), start, stop in zip(half, edges, edges[1:]):
+        if flow is not None and gas > boil_gas:
+            transfer.append((w, nozzle_budget(sep, *gas_l1), flow))
+        elif arcs and arcs[-1][1] == start:
+            arcs[-1] = (arcs[-1][0], stop)
+        else:
+            arcs.append((start, stop))
+    if not (arcs and transfer):
+        return dict(boiloff=float(not transfer), nozzle=float(not arcs)), None
+    total = math.fsum(w for w, *_ in half)
+    time_l1 = math.fsum(w for w, *_ in transfer) / total
+    boil = boil_mean(tuple(arcs))
+    nozzle, ceiling = en.orbit_mean(transfer)
+    # Gas whose own heat pays for everything has no limit; it then counts with its flow.
+    for key in ('rate_limit_kg_s', 'rate_interior_kg_s'):
+        boil[key], nozzle[key] = min(boil[key], boil_gas), min(nozzle[key], ceiling)
+    part = dict(
+        boiloff=(1.0 - time_l1) * boil['rate_limit_kg_s'],
+        nozzle=math.fsum(w * flow for w, _, flow in transfer) / total,
+    )
+    return part, {key: (1.0 - time_l1) * boil[key] + time_l1 * nozzle[key] for key in boil}
 
 
 def roche_label(
@@ -171,6 +247,7 @@ class DispatchSettings:
     hydrostatic_levels_min: int = 200  # first quadrature grid of the supply integrals
     hydrostatic_levels_max: int = 3200  # refinement ceiling
     hydrostatic_rtol: float = 1.0e-2  # target relative change in the bulk rate
+    power_limit: bool = True  # cap boil-off and nozzle at the power of star and interior
 
     def validate(self) -> None:
         """Raise ``ValueError`` on an unsupported option combination."""
@@ -195,6 +272,8 @@ class DispatchSettings:
             or self.cool_recombination
         ):
             raise ValueError('all cooling channels disabled; at least one must stay on')
+        if not isinstance(self.power_limit, bool):
+            raise ValueError(f'power_limit must be True or False, got {self.power_limit!r}')
         # Numeric bounds. Outside them the closed forms leave their domains
         # and fail with a bare math error or a silently different label.
         for name, value in (
@@ -254,9 +333,8 @@ class EscapeInputs:
     e: float  # eccentricity
     T_eq: float  # K, equilibrium temperature
     F_xuv: float  # W m^-2
-    F_bol: float  # W m^-2, bolometric instellation (consumed only by the
-    #               nozzle power diagnostic; no branch rate reads it)
-    F_int: float  # W m^-2, interior heat flux (luminosity cap)
+    F_bol: float  # W m^-2, bolometric instellation, mean over the orbit (power limit)
+    F_int: float  # W m^-2, interior heat flux (luminosity cap and power limit)
     kappa_photo: float  # m^2 kg^-1, photospheric opacity
     profile: Profile
     settings: DispatchSettings = field(default_factory=DispatchSettings)
@@ -265,17 +343,22 @@ class EscapeInputs:
     age: float | None = None  # s; consumed only by the snapshot screen
     reservoirs: dict | None = None  # element -> kg; screens and the split
     dt: float | None = None  # s; carried for the caller's supply cap only
+    T_surf: float | None = None  # K, surface temperature; None takes the lowest level
 
     def validate(self) -> None:
         """Raise ``ValueError`` on a malformed physical state."""
-        for name in ('M_p', 'R_p', 'M_star', 'a', 'T_eq', 'F_bol', 'F_int', 'kappa_photo'):
+        for name in ('M_p', 'R_p', 'M_star', 'a', 'T_eq', 'kappa_photo'):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite, got {value!r}')
-        if not math.isfinite(self.F_xuv) or self.F_xuv < 0:
-            raise ValueError(f'F_xuv must be finite and >= 0, got {self.F_xuv!r}')
+        for name in ('F_xuv', 'F_bol', 'F_int'):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f'{name} must be finite and >= 0, got {value!r}')
         if not (0.0 <= self.e < 1.0):
             raise ValueError('e must be in [0, 1)')
+        if self.T_surf is not None and not (math.isfinite(self.T_surf) and self.T_surf > 0.0):
+            raise ValueError(f'T_surf must be positive and finite, got {self.T_surf!r}')
         if self.prev_regime is not None and self.prev_regime not in REGIME_LABELS:
             raise ValueError(f'prev_regime must be a regime label, got {self.prev_regime!r}')
         self.settings.validate()
@@ -300,10 +383,15 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     Runs the fixed evaluation order documented in the module notes and
     returns an :class:`EscapeResult`. Raises ``ValueError`` on malformed
     input, and on a non-finite candidate rate, which is a defect rather
-    than a physical state. Every physically posed state returns a labeled,
-    finite, non-negative result whose per-species rates sum to the bulk rate.
+    than a physical state, and ``RuntimeError`` on a boil-off or nozzle rate
+    that needs more power than star and interior give. Every physically posed
+    state returns a labeled, finite, non-negative result whose per-species
+    rates sum to the bulk rate.
     """
     inputs.validate()
+    # np.float32 cannot hold the product of 2 masses in kg.
+    single = {k: float(v) for k, v in vars(inputs).items() if isinstance(v, np.float32)}
+    inputs = replace(inputs, **single)
     st = inputs.settings
     flags: dict = {}
     diag: dict = {
@@ -353,6 +441,26 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         k_tide=k_factor,
         residual_mode=st.residual_mode,
     )
+
+    # The rate without the limit is 1 value for the orbit; light and lift belong to each point.
+    @functools.cache
+    def boil_budget(separation):
+        """Power for boil-off at a separation [m]."""
+        return _power_budget(inputs, photo['r'], bolo['T_wind'], bolo['c_s'], separation)
+
+    bolo_gas = bolo['rate_gas_kg_s'] = bolo_rate
+
+    # Mean budget of boil-off over the orbit, or over arcs of it.
+    boil_mean = functools.partial(
+        en.orbit_budget, lambda x: boil_budget(inputs.a * x), bolo_gas, inputs.e
+    )
+    bolo_budget = boil_mean()
+    bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
+    if st.power_limit and bolo_ceiling < bolo_rate:
+        bolo_rate = bolo_ceiling
+        bolo.update(rate_kg_s=bolo_rate, binding_cap='power')
+        bolo['flags'].pop('luminosity_capped', None)
+        bolo['flags']['power_limited'] = True
     # Candidate warnings are merged only if that candidate wins, so the flags
     # describe the dispatched rate; input-hygiene flags describe the state
     # and merge as they are found.
@@ -461,6 +569,16 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         vmr_nozzle = photo['vmr']
         column = _column_above(inputs.profile, photo)
     sigma_nozzle, _ = kn.sigma_mixture(vmr_nozzle, t_nozzle)
+
+    @functools.cache
+    def phase_budget(separation, T_l1, c_l1):
+        """Power for the nozzle at a separation [m], with the gas at L1 there [K, m/s]."""
+        return _power_budget(inputs, photo['r'], T_l1, c_l1, separation)
+
+    def nozzle_limit(*phase):
+        """Rate [kg/s] that star and interior pay for, from the input of ``phase_budget``."""
+        return phase_budget(*phase)['rate_limit_kg_s']
+
     nozzle_args = dict(
         rho_ph=rho_nozzle,
         r_ph=r_nozzle,
@@ -468,13 +586,18 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         mu_kg=mu_nozzle,
         sigma_m2=sigma_nozzle,
         column=column,
+        rate_limit=nozzle_limit if st.power_limit else None,
     )
     nozzle_full, noz = nz.nozzle_candidate(
         inputs.M_p, inputs.M_star, inputs.a, inputs.e, kn_crit=st.kn_crit, **nozzle_args
     )
     # The competed rate is duty-cycled over the arc where overflow applies;
-    # the unguarded average is kept so the closed form stays comparable
-    # with the primary's published rates.
+    # the unguarded average is kept so the closed form stays comparable with
+    # the primary's published rates.
+    phases = noz.pop('phases')
+    nozzle_budget, nozzle_ceiling = en.orbit_mean(
+        [(w, phase_budget(*gas_l1), flow) for w, *gas_l1, _, flow in phases]
+    )
     nozzle_rate = noz['rate_applicable_kg_s']
     nozzle_applicable = noz['applicable']
     noz['rate_kg_s'] = nozzle_rate
@@ -482,11 +605,12 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     noz['temperature_mode'] = st.nozzle_temperature
     noz['r_launch'] = r_nozzle
     noz['rho_launch'] = rho_nozzle
-    # The uncapped flow's lift power is reported against what the planet
-    # has, to show where the isothermal assumption is strained.
+    # The lift power is reported against what the planet has, to show where the
+    # isothermal assumption is strained.
     noz['L_int_W'] = 4.0 * math.pi * inputs.R_p**2 * inputs.F_int
     noz['L_bol_intercepted_W'] = math.pi * inputs.R_p**2 * inputs.F_bol
     diag['nozzle'] = dict(noz)
+    diag['power'] = dict(boiloff=bolo_budget, nozzle=nozzle_budget)
 
     # Step 3: the sonic-point Knudsen switch.
     n_sc = rr['rho_s'] / (rr['mu_plus_wind'] * m_p)  # heavy-particle density
@@ -573,10 +697,32 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         residual=bolo_rate,
         nozzle=nozzle_rate,
     )
-    winner = select(admit, rates)
+
+    def compete(noz, phases):
+        """Gas flows and rates [kg/s] for ``select_outflow``, and the budget of a mixed orbit.
+
+        If the limit acts on an eccentric orbit, the larger gas flow leaves at each phase, and the
+        branch that carries more mass stands for both. The limit never raises the rate.
+        """
+        gas = dict(boiloff=bolo_gas, residual=bolo_gas, nozzle=noz['rate_gas_kg_s'])
+        limited = dict(rates, nozzle=noz['rate_applicable_kg_s'])
+        limit_acts = bolo_rate < bolo_gas or noz['power_limited_orbit_fraction'] > 0.0
+        shared = inputs.e > 0.0 and bolo['competes'] and bolo_gas > 0.0 and noz['applicable']
+        if not (limit_acts and shared):
+            return gas, limited, None
+        part, mixed = larger_flows(phases, bolo_gas, boil_mean, phase_budget)
+        part['residual'] = part['boiloff']
+        if mixed is None:
+            return part, limited, None
+        shared_rate = min(part['boiloff'] + part['nozzle'], max(gas.values()))
+        # The other branch keeps its own rate, which the Roche screen compares with the wind.
+        lead = max(part.values())
+        return part, limited | {name: shared_rate for name in part if part[name] == lead}, mixed
+
+    gas_rates, limited, mixed = compete(noz, phases)
     # A nozzle win keeps the bound winner's flow radius: the lobe radius
     # would pin xi_flow at the fixed lobe-to-Hill ratio.
-    bound = select(tuple(c for c in admit if c != 'nozzle'), rates)
+    winner, bound = select_outflow(admit, gas_rates, limited)
     flow_radii = {
         'hydrostatic': hsd['r_exo'],
         'boiloff': bolo['R_sonic'],
@@ -584,7 +730,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         'residual': bolo['R_sonic'],
     }
     flow_radius = flow_radii[bound]
-    rate = rates[winner]
+    rate = limited[winner]
     per_species = dict(hs_per_element) if winner == 'hydrostatic' else None
     branch_of = {
         'hydrostatic': 'hydrostatic',
@@ -594,22 +740,26 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         'nozzle': 'roche_overflow',
     }
     branch = branch_of[winner]
-    if winner == 'nozzle':
-        winner_flags = _nozzle_flags(noz, inputs.e)
-        if st.nozzle_temperature == 'wind':
-            # Launched on the wind's column at the thermostat's temperature.
-            winner_flags.update(base_flags)
-            if thermo.get('clamped'):
-                winner_flags['thermostat_clamped'] = thermo['clamped']
-    else:
-        winner_flags = {
-            'hydrostatic': hs_flags,
-            'boiloff': bolo_flags,
-            'hydrodynamic': hydro_flags,
-            'residual': dict(bolo_flags, bolometric_residual=True),
-        }[winner]
-    # Only the winner's warnings reach the result.
-    flags.update(winner_flags)
+    nozzle_flags = _nozzle_flags(noz, inputs.e)
+    if st.nozzle_temperature == 'wind':
+        # Launched on the wind's column at the thermostat's temperature.
+        nozzle_flags.update(base_flags)
+        if thermo.get('clamped'):
+            nozzle_flags['thermostat_clamped'] = thermo['clamped']
+    candidate_flags = {
+        'hydrostatic': hs_flags,
+        'boiloff': bolo_flags,
+        'hydrodynamic': hydro_flags,
+        'residual': dict(bolo_flags, bolometric_residual=True),
+        'nozzle': nozzle_flags,
+    }
+    ceiling = nozzle_ceiling if winner == 'nozzle' else bolo_ceiling
+    if mixed and winner in gas_rates:
+        flags.update(candidate_flags['boiloff' if gate_open else 'residual'], **nozzle_flags)
+        diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = mixed
+        ceiling = mixed['rate_limit_kg_s']
+    # Only the warnings of the outflows that leave reach the result.
+    flags.update(candidate_flags[winner])
     label = branch
 
     # Step 6: the Roche screen renames the state and never touches the rate,
@@ -650,14 +800,12 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         _, noz_e = nz.nozzle_candidate(
             inputs.M_p, inputs.M_star, inputs.a, inputs.e, kn_crit=edge, **nozzle_args
         )
-        rates_e = dict(rates, nozzle=noz_e['rate_applicable_kg_s'])
         adm = admitted(
             gate_open, kn_sc <= edge, unstable, bolo['competes'], noz_e['applicable']
         )
-        bound_e = select(tuple(c for c in adm if c != 'nozzle'), rates_e)
+        won, bound_e = select_outflow(adm, *compete(noz_e, noz_e['phases'])[:2])
         radius = flow_radii[bound_e]
         xi_e = r_hill / radius if radius > 0 else math.inf
-        won = select(adm, rates_e)
         renamed_e = roche_label(xi_e, xi_ktide, won == 'nozzle', reaches_lobe)[0]
         counterfactual[edge] = 'roche_overflow' if renamed_e else branch_of[won]
     diag['knudsen']['counterfactual_labels'] = counterfactual
@@ -727,6 +875,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     tot = sum(per_species.values())
     if tot > 0.0 and rate > 0.0 and abs(tot - rate) / rate > 1e-9:
         per_species = {el: v * rate / tot for el, v in per_species.items()}
+    if st.power_limit and winner in ('boiloff', 'residual', 'nozzle'):
+        en.check_rate(rate, ceiling)
     return EscapeResult(
         regime=label,
         rate_branch=branch,
@@ -734,6 +884,34 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         per_species=per_species,
         flags=flags,
         diagnostics=diag,
+    )
+
+
+def _power_budget(
+    inputs: EscapeInputs,
+    r_photo: float,
+    T_out: float,
+    c_s: float,
+    separation: float,
+) -> dict:
+    """Power that star and interior give to an outflow, from :func:`~zephyrus.energy.outflow_limit`.
+
+    The starlight and the Hill radius are those at the orbital ``separation`` [m].
+    """
+    # The mean of (a / d)^2 over the orbit in time is 1 / sqrt(1 - e^2).
+    flux_factor = (inputs.a / separation) ** 2 * math.sqrt(1.0 - inputs.e**2)
+    return en.outflow_limit(
+        M_p=inputs.M_p,
+        R_p=inputs.R_p,
+        r_hill=hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, separation, 0.0),
+        r_photo=r_photo,
+        F_bol=inputs.F_bol * flux_factor,
+        F_int=inputs.F_int,
+        profile=inputs.profile,
+        T_surf=float(inputs.profile.T[0]) if inputs.T_surf is None else inputs.T_surf,
+        T_out=T_out,
+        c_s=c_s,
+        tidal=inputs.settings.tidal,
     )
 
 
@@ -767,6 +945,8 @@ def _nozzle_flags(noz: dict, e: float) -> dict:
         # The description holds only on an arc around periapsis, so the
         # duty-cycled rate omits the wind driven on the rest of the orbit.
         out['nozzle_partial_orbit'] = True
+    if noz['power_limited_orbit_fraction'] > 0.0:
+        out['power_limited'] = True
     return out
 
 
