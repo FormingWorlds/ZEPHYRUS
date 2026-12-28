@@ -124,6 +124,12 @@ def _mean_in_time(circular, a, e, parts=400, grading=1.5):
     return float(np.sum(dt * np.vectorize(rate)(E)) / math.pi)
 
 
+def _phase_mean(phases, value):
+    """Mean in time of a function of the separation in units of the semi-major axis."""
+    weighted = math.fsum(w * value(x) for w, _, x, _ in phases)
+    return weighted / math.fsum(w for w, _, _, _ in phases)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('e', [0.0, 1e-9, 0.3, 0.81, 0.99, 0.999, 0.9999])
 def test_the_phases_follow_kepler(e):
@@ -131,14 +137,18 @@ def test_the_phases_follow_kepler(e):
 
     The mean of the separation x in units of the semi-major axis is 1 + e^2 / 2, and the one of
     the light 1 / x^2 is 1 / sqrt(1 - e^2). A state that ends at a separation lasts for the time
-    E - e sin E of Kepler's equation, on both sides of periapsis or of apoapsis.
+    E - e sin E of Kepler's equation, on both sides of periapsis or of apoapsis. The eccentric
+    anomaly E of each phase gives its separation, and both ends of the half orbit are there.
     """
 
     def mean(value, conditions=lambda st: (), state_at=lambda x: {}):
         phases = orbit_phases(state_at, conditions, e)
-        return math.fsum(w * value(x) for w, _, x, _ in phases) / math.fsum(
-            p[0] for p in phases
-        )
+        for _, E, x, _ in phases:
+            assert x == pytest.approx(1.0 - e + 2.0 * e * math.sin(0.5 * E) ** 2, rel=1e-12)
+        if e:
+            anomalies = [E for _, E, _, _ in phases]
+            assert [min(anomalies), max(anomalies)] == pytest.approx([0.0, math.pi], abs=1e-12)
+        return _phase_mean(phases, value)
 
     error = 1e-12 if e < 0.999 else 2e-3
     light = math.sqrt(1.0 - e**2) * mean(lambda x: x**-2)
@@ -171,7 +181,7 @@ def test_a_peak_of_a_rate_is_found_between_the_steps(centre, width, scale):
     state = mock.Mock(side_effect=lambda x: x)
     phases = orbit_phases(state, lambda x: (), e, lambda x: (peak(x), scale * (x - 0.5) ** 6))
     assert state.call_count < 500
-    mean = math.fsum(w * peak(x) for w, _, x, _ in phases) / math.fsum(w for w, *_ in phases)
+    mean = _phase_mean(phases, peak)
     # With x = centre +- u^2 at an end of the orbit the integrand is smooth, inside with u.
     u = np.linspace(0.0 if centre in (0.5, 1.5) else -6.0, 6.0, 4001)
     if centre in (0.5, 1.5):
@@ -203,7 +213,7 @@ def test_many_peaks_of_a_rate_share_the_error(waves):
     state = mock.Mock(side_effect=lambda x: x)
     phases = orbit_phases(state, lambda x: (), e, lambda x: (limited(x),))
     assert state.call_count < 70 * waves
-    mean = math.fsum(w * limited(x) for w, _, x, _ in phases) / math.fsum(w for w, *_ in phases)
+    mean = _phase_mean(phases, limited)
     x = 1.0 - e * np.cos((np.arange(400_000) + 0.5) * math.pi / 400_000)
     assert mean == pytest.approx(np.average(limited(x), weights=x), rel=1e-2)
 
@@ -236,9 +246,7 @@ def test_the_needed_power_has_its_mean_where_the_flow_is_smooth():
     mean = _mean_in_time(power, a, e, grading=5.0)
     assert needed / math.fsum(w for w, *_ in phases) == pytest.approx(mean, rel=1e-3)
     equal = orbit_phases(lambda x: x, lambda x: (), e)  # the 33 steps
-    plain = math.fsum(w * power(x * a) for w, _, x, _ in equal) / math.fsum(
-        w for w, *_ in equal
-    )
+    plain = _phase_mean(equal, lambda x: power(x * a))
     assert plain < 0.9 * mean
 
 
@@ -270,9 +278,9 @@ def test_a_short_part_at_apoapsis_has_its_time(e, back):
     """
     edge = 2.0 * e * math.sin(0.5 * back) ** 2  # distance of the switch from apoapsis
     phases = orbit_phases(lambda x: x, lambda x: (1.0 + e - x < edge,), e)
-    after = math.fsum(w for w, *_, x in phases if 1.0 + e - x < edge)
-    share = after / math.fsum(w for w, *_ in phases)
-    assert 0.0 < share == pytest.approx((back + e * math.sin(back)) / math.pi, rel=0.01)
+    share = _phase_mean(phases, lambda x: 1.0 + e - x < edge)
+    assert 0.0 < share == pytest.approx((back + e * math.sin(back)) / math.pi, rel=1e-3)
+    assert _phase_mean(phases, lambda x: x) == pytest.approx(1.0 + 0.5 * e**2, rel=1e-8)
 
 
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
