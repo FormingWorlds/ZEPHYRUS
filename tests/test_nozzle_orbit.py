@@ -357,6 +357,28 @@ def test_the_limit_and_the_end_of_the_fluid_start_at_their_distance(acts, fluid)
         assert 1.2 * inside < limited  # also where too little gas is left for a fluid
 
 
+@pytest.mark.physics_invariant
+def test_the_time_with_more_gas_at_l1_is_known_where_the_limit_closes_the_transfer():
+    """The closed form is above the rate of the rival inside 1.1 a, for a time by Kepler's equation.
+
+    The limit leaves too little gas for a fluid at L1 on the whole orbit, so that no phase is
+    open. The warning about the power counts this time.
+    """
+    a, e = 0.02 * au2m, 0.4
+    planet = 3.0 * Me, Ms
+    gas = 1e-6, 2.0 * Re, 1500.0, 2.3 * amu
+    rival = nozzle_candidate(*planet, 1.1 * a, 0.0, *gas)[0]
+    _, noz = nozzle_candidate(
+        *planet, a, e, *gas, sigma_m2=2e-19, rate_limit=lambda *_: 1e-20 * rival, rival=rival
+    )
+    phases = noz['phases']
+    assert all(phase.flow is None and phase.limited for phase in phases)
+    E = math.acos(-0.1 / e)  # 1 - e cos E = 1.1
+    more = math.fsum(phase.weight for phase in phases if phase.rate > rival)
+    total = math.fsum(phase.weight for phase in phases)
+    assert more / total == pytest.approx((E - e * math.sin(E)) / math.pi, rel=1e-9)
+
+
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
 def test_an_open_orbit_has_no_phases(e):
     """A time over the orbit needs a closed orbit. A NaN is refused too."""
