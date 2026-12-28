@@ -675,7 +675,10 @@ def test_boiloff_keeps_a_phase_where_both_gas_flows_are_equal(gas_l1, part_l1):
     def budget(rate):
         return UNIT_NEED | dict(rate_limit_kg_s=rate, rate_interior_kg_s=0.5 * rate)
 
-    phases = [Phase(1.5, 3.0, 300.0, 1e3, 4.0, 0.8), Phase(0.5, 1.0, 300.0, 1e3, gas_l1, 0.8)]
+    phases = [
+        Phase(1.5, 3.0, 300.0, 1e3, 4.0, 0.8, True, False),
+        Phase(0.5, 1.0, 300.0, 1e3, gas_l1, 0.8, True, False),
+    ]
     arcs = []
     part, mixed = larger_flows(
         phases,
@@ -702,7 +705,10 @@ def test_a_transfer_that_needs_no_power_counts_with_its_flow():
         rate_limit_kg_s=math.inf, rate_interior_kg_s=math.inf, need_J_kg=-1.0
     )
     held = UNIT_NEED | dict(rate_limit_kg_s=2.0, rate_interior_kg_s=1.0)
-    phases = [Phase(0.5, 1.0, 300.0, 1e3, 6.0, 0.8), Phase(1.5, 3.0, 300.0, 1e3, 4.0, 0.8)]
+    phases = [
+        Phase(0.5, 1.0, 300.0, 1e3, 6.0, 0.8, True, False),
+        Phase(1.5, 3.0, 300.0, 1e3, 4.0, 0.8, True, False),
+    ]
     part, mixed = larger_flows(phases, 5.0, lambda _: dict(held), lambda *_: free)
     assert part == pytest.approx(dict(boiloff=0.75 * 2.0, nozzle=0.25 * 0.8))
     assert mixed['rate_limit_kg_s'] == pytest.approx(0.75 * 2.0 + 0.25 * 0.8)

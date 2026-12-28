@@ -230,7 +230,7 @@ def test_the_needed_power_has_its_mean_where_the_flow_is_smooth():
         return need(d) * nozzle_candidate(*planet, d, 0.0, **gas)[1]['rate_applicable_kg_s']
 
     phases = nozzle_candidate(*planet, a, e, budget_at=budget, **gas)[1]['phases']
-    needed = math.fsum(w * flow * need(d) for w, d, *_, flow in phases)
+    needed = math.fsum(p.weight * p.flow * need(p.separation) for p in phases)
     mean = _mean_in_time(power, a, e, grading=5.0)
     assert needed / math.fsum(w for w, *_ in phases) == pytest.approx(mean, rel=1e-3)
     equal = orbit_phases(lambda x: x, lambda x: (), e)  # the 33 steps
@@ -251,7 +251,7 @@ def test_a_transfer_that_opens_for_no_time_does_not_apply():
 
     with mock.patch('zephyrus.nozzle.orbit_phases', phases):
         rate, noz = nozzle_candidate(3.0 * Me, Ms, a, 0.5, rate_limit=power, **gas)
-    assert rate > 0.0 and noz['phases'][0][-1] > 0.0  # gas leaves in the state without time
+    assert rate > 0.0 and noz['phases'][0].flow > 0.0  # gas leaves in the state without time
     assert noz['rate_applicable_kg_s'] == 0.0 and noz['applicable'] is False
 
 
@@ -432,9 +432,9 @@ def test_an_idle_limit_is_the_loss_at_which_it_starts_to_act(state):
     smallest = math.inf
     for E in np.linspace(0.0, math.pi, 4001):
         d = inp.a * (1.0 - inp.e * math.cos(E))
-        ((_, *phase, _, flow),) = nozzle_candidate(M_p, M_star, d, 0.0, **gas)[1]['phases']
-        if flow:
-            smallest = min(smallest, gas['rate_limit'](*phase) / flow)
+        (phase,) = nozzle_candidate(M_p, M_star, d, 0.0, **gas)[1]['phases']
+        if phase.flow:
+            smallest = min(smallest, gas['rate_limit'](d, phase.T, phase.v_th) / phase.flow)
     assert res.rate_branch == 'roche_overflow' and smallest > 1.0
     limit = res.diagnostics['power']['nozzle']['rate_limit_kg_s']
     assert limit == pytest.approx(res.mdot * smallest, rel=1e-2)

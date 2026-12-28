@@ -751,7 +751,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         'nozzle': 'roche_overflow',
     }
     branch = branch_of[winner]
-    nozzle_flags = _nozzle_flags(noz, inputs.e)
+    mixed = mixed if winner in gas_rates else None
+    nozzle_flags = _nozzle_flags(phases, inputs.e, bolo_gas if mixed else -math.inf)
     if st.nozzle_temperature == 'wind':
         # Launched on the wind's column at the thermostat's temperature.
         nozzle_flags.update(base_flags)
@@ -765,7 +766,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         'nozzle': nozzle_flags,
     }
     ceiling = nozzle_ceiling if winner == 'nozzle' else bolo_ceiling
-    if mixed and winner in gas_rates:
+    if mixed:
         flags.update(candidate_flags['boiloff' if gate_open else 'residual'], **nozzle_flags)
         diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = mixed
         ceiling = mixed['rate_limit_kg_s']
@@ -948,10 +949,16 @@ def _column_above(profile: Profile, level: dict) -> nz.GasColumn:
     return nz.GasColumn(p=p, T=T, mu_kg=mmw, sigma_m2=sigma)
 
 
-def _nozzle_flags(noz: dict, e: float) -> dict:
-    """Warnings carried by a nozzle win."""
+def _nozzle_flags(phases: list[nz.Phase], e: float, rival: float) -> dict:
+    """Warnings of the gas that leaves through L1 on an orbit of eccentricity ``e``.
+
+    Only the ``phases`` count where L1 has more gas than the ``rival`` flow [kg/s] of boil-off.
+    """
+    timed = [phase for phase in phases if phase.weight]
+    larger = [phase for phase in timed if phase.rate > rival]
+    leaving = [phase for phase in larger if phase.flow is not None]
     out = {}
-    if noz['saturated']:
+    if any(phase.saturated for phase in leaving):
         # The photospheric potential reached the L1 value, so the rate is the
         # lobe-filling boundary value of the model rather than an interior point.
         out['nozzle_saturated'] = True
@@ -959,11 +966,11 @@ def _nozzle_flags(noz: dict, e: float) -> dict:
         # A time average of the circular formula over the orbit, since periapsis
         # bounds the rate from opposite sides with and without saturation.
         out['nozzle_orbit_averaged'] = True
-    if noz['applicable_orbit_fraction'] < 1.0:
-        # The description holds only on an arc around periapsis, so the
-        # duty-cycled rate omits the wind driven on the rest of the orbit.
+    if len(leaving) < len(timed):
+        # Gas leaves through L1 only on a part of the orbit, so its duty-cycled
+        # rate omits the wind driven on the rest of the orbit.
         out['nozzle_partial_orbit'] = True
-    if noz['power_limited_orbit_fraction'] > 0.0:
+    if any(phase.limited for phase in larger):
         out['power_limited'] = True
     return out
 

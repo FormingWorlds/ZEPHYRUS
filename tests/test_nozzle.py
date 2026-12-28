@@ -389,9 +389,9 @@ def test_collisionality_at_l1_gates_each_phase():
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, rate_limit=lambda *phase: limit
     )[1]
     assert 0.0 < held['power_limited_orbit_fraction']
-    assert max(flow for *_, flow in held['phases']) == limit
+    assert max(phase.flow for phase in held['phases']) == limit
     for detail in (ecc_mid, held):
-        w, *_, flows = zip(*detail['phases'])
+        w, *_, flows, _, _ = zip(*detail['phases'])
         mean = sum(x * (flow or 0.0) for x, flow in zip(w, flows, strict=True)) / sum(w)
         assert detail['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0)
         arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
@@ -411,7 +411,7 @@ def test_collisionality_at_l1_gates_each_phase():
         rate_limit=lambda *phase: 0.0,
     )[1]
     assert not shut['applicable'] and ecc_mid['power_limited_orbit_fraction'] == 0.0
-    assert {flow for *_, flow in shut['phases']} == {None}
+    assert {phase.flow for phase in shut['phases']} == {None}
     assert shut['power_limited_orbit_fraction'] == ecc_mid['applicable_orbit_fraction']
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):

@@ -251,6 +251,8 @@ class Phase(NamedTuple):
     v_th: float  # m/s, sound speed of the gas at L1
     rate: float  # kg/s, closed form
     flow: float | None  # kg/s, the rate to compete; None where the transfer does not apply
+    limited: bool  # the rate limit lowers the flow or ends it
+    saturated: bool  # the launch level is at or beyond the lobe
 
 
 def _phase_state(
@@ -635,6 +637,8 @@ def nozzle_candidate(
                 v_th=st['v_th'],
                 rate=st['rate'],
                 flow=st['flow'] if st['is_open'] else None,
+                limited=st['is_limited'],
+                saturated=st['saturated'],
             )
             for w, x, st in phases
         ],

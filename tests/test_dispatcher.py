@@ -45,6 +45,7 @@ from zephyrus.dispatcher import (
     REGIME_LABELS,
     DispatchSettings,
     EscapeInputs,
+    _nozzle_flags,
     admitted,
     dispatch,
     roche_label,
@@ -54,7 +55,7 @@ from zephyrus.dispatcher import (
 from zephyrus.escape import EL_escape
 from zephyrus.hydrodynamic import caldiroli_efficiency
 from zephyrus.knudsen import sigma_mixture
-from zephyrus.nozzle import isothermal_column_density, nozzle_candidate
+from zephyrus.nozzle import Phase, isothermal_column_density, nozzle_candidate
 from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile, isothermal_profile, photospheric_level
 
@@ -2829,3 +2830,47 @@ def test_caldiroli_efficiency_geometry_conversion():
     # area than the Erkaev geometry charges for.
     assert r_xuv > Re
     assert hy['efficiency'] < raw
+
+
+@pytest.mark.parametrize(
+    'phases, rival, expected',
+    [
+        ([(1, 5, 5, False, True)], -math.inf, {'nozzle_saturated'}),
+        (
+            [(1, 5, 5, False, True), (1, 2, 2, False, False)],
+            3,
+            {'nozzle_partial_orbit', 'nozzle_saturated'},
+        ),
+        ([(1, 5, 5, False, False), (1, 2, 2, False, True)], 3, {'nozzle_partial_orbit'}),
+        ([(1, 5, 5, False, False), (1, 2, 1, True, False)], 3, {'nozzle_partial_orbit'}),
+        (
+            [(1, 5, 5, False, False), (1, 4, None, True, True)],
+            3,
+            {'nozzle_partial_orbit', 'power_limited'},
+        ),
+        ([(1, 5, 5, False, False), (0, 4, None, True, True)], 3, set()),
+        ([(1, 5, 5, False, False), (0, 4, 4, False, True)], 3, set()),
+        ([(1, 3, 3, True, True), (1, 5, 5, False, False)], 3, {'nozzle_partial_orbit'}),
+    ],
+    ids=[
+        'full lobe, no boil-off',
+        'full lobe where L1 leaves',
+        'full lobe where boil-off leaves',
+        'limited where boil-off leaves',
+        'closed by the limit where L1 has more gas',
+        'closed at a point without time',
+        'full lobe at a point without time',
+        'equal gas flows leave as boil-off',
+    ],
+)
+def test_nozzle_warnings_count_only_the_gas_that_leaves(phases, rival, expected):
+    """A warning needs a point with time weight where L1 has more gas than the rival flow.
+
+    The columns are the weight, the closed-form rate, the flow (``None`` where L1 is closed), and
+    whether the limit lowers it and the lobe is full. The limit counts also where it closes L1.
+    """
+    made = [
+        Phase(w, 1e9, 1e3, 2e3, rate, flow, held, full) for w, rate, flow, held, full in phases
+    ]
+    assert set(_nozzle_flags(made, 0.5, rival)) == expected | {'nozzle_orbit_averaged'}
+    assert set(_nozzle_flags(made, 0.0, rival)) == expected
