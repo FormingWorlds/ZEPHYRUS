@@ -1012,6 +1012,7 @@ def test_the_residual_wind_and_l1_share_an_eccentric_orbit():
         ('full', dict(F_bol=2.6675371e7, kappa_photo=0.04), 1.921012e-12),
         ('full', dict(F_bol=1e7, kappa_photo=0.04), 1.921012e-12),
         ('cold', dict(F_bol=1e7, kappa_photo=0.04), 1.78e-12),
+        ('cooling', dict(F_bol=0.0, T_eq=80.0), 1.0),
     ],
 )
 def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit):
@@ -1019,10 +1020,14 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
 
     The mean of the gas flow, which bounds the rate, must be split there too. For the planets with
     a full lobe the gas is a fluid only on 0.012 rad, between 2 neighbouring points of the search,
-    and for the last one on 0.002 rad.
+    and for the one with a cold layer on 0.002 rad. The gas at L1 of the last planet is hot near
+    periapsis, where the closed transfer has by far the largest closed form.
     Reference: circular planets without the limit, close to each other where the gas starts or ends.
     """
     planets = dict(steam=BRIGHT, small=PARTIAL, full=FULL_LOBE, cold=COLD_LAYER)
+    planets['cooling'] = dict(
+        M_p=3.0 * Me, a=1.329e10, e=0.6, profile=_column(3.0 * Me, Re, 3000.0, 3000.0, 80.0)
+    )
     settings = DispatchSettings(kn_crit=kn_crit)
     inp = _state(**planets[planet] | state, settings=settings)
     free = dataclasses.replace(inp, settings=dataclasses.replace(settings, power_limit=False))
