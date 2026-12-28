@@ -25,7 +25,13 @@ from zephyrus import thermostat as th
 from zephyrus.composition import atomize, mean_particle_mass
 from zephyrus.constants import G, ergcm2stoWm2, ev2joule, kb, m_p
 from zephyrus.fractionation import closure_per_species, unfractionated_split
-from zephyrus.profiles import Profile, photospheric_level, wind_base_level
+from zephyrus.profiles import (
+    Profile,
+    interp_at_pressure,
+    photospheric_level,
+    pressure_at_radius,
+    wind_base_level,
+)
 
 # The dispatcher assembles the escape branches of this package into one
 # total prescription: every physically posed input state returns one
@@ -42,7 +48,8 @@ from zephyrus.profiles import Profile, photospheric_level, wind_base_level
 #    admits it, off by default since its persistence is disputed (Tang et
 #    al. 2024). The power of star and interior caps the candidate, and the
 #    nozzle rate of step 5 too, unless ``power_limit`` is off.
-# 2. The hydrodynamic candidate: wind base by the configured method, wind
+# 2. The hydrodynamic candidate: wind base by the configured method, at the
+#    Hill radius at most, wind
 #    temperature from the thermostat, rate min(EL, RR, PL) with the
 #    winner naming the sub-label.
 # 3. The sonic-point Knudsen switch, past the activation gate only,
@@ -210,10 +217,12 @@ def roche_label(
     the Hill radius, ``neither`` when only the rate crossing put it there. A
     state not renamed warns ``near_roche`` below ``xi_flow = 1.5``.
     """
-    if xi_flow <= 1.0 or xi_ktide <= 1.0 or nozzle_won:
+    # A flow that starts at the Hill radius counts as past it, round-off included.
+    passes = xi_flow <= 1.0 + 1e-9
+    if passes or xi_ktide <= 1.0 or nozzle_won:
         if xi_ktide <= 1.0 or reaches_lobe:
             return True, 'dynamical', False
-        if xi_flow <= 1.0:
+        if passes:
             return True, 'no_transonic', False
         return True, 'neither', False
     return False, None, xi_flow < 1.5
@@ -225,7 +234,7 @@ class DispatchSettings:
 
     base_method: str = 'lopez'  # 'lopez' | 'fixed_pressure' | 'boreas'
     base_out_of_range: str = 'clamp'  # 'clamp' | 'extend'
-    P_photo: float = 2000.0  # Pa; photospheric level for the EL geometry
+    P_photo: float = 2000.0  # Pa; photospheric level of boil-off, L1 and the starlight disc
     P_base_fixed: float = 5.0  # Pa; only for base_method = 'fixed_pressure'
     kn_crit: float = 1.0  # sonic-point Knudsen threshold
     kn_hysteresis: float = 1.5  # window factor, consumed only with prev_regime
@@ -413,7 +422,6 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     r_hill = hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, inputs.a, inputs.e)
     photo, f = photospheric_level(inputs.profile, st.P_photo)
     flags.update(f)
-    r_xuv = photo['r']
 
     # The tidal reduction of the escape barrier, needed by both rate
     # branches that measure one: the energy-limited rate and the
@@ -494,19 +502,29 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # Resolved once so the hydrostatic upper structure and the extended wind
     # base are built at the same exobase temperature.
     t_exo = _resolve_t_exo(inputs, channels)
-    # The wind base sets only the XUV wind and a nozzle launched on its
-    # column, so its flags travel with those candidates.
-    base, base_flags = _resolve_wind_base(inputs, t_exo)
-    elements = atomize(base['vmr'])
+    # The wind base sets only the XUV wind (all three of its limits) and a
+    # nozzle launched on its column, so its flags travel with those candidates.
+    free_base, free_flags = _resolve_wind_base(inputs, t_exo)
+    # Gas beyond the Hill radius is not bound to the planet, so no wind starts there.
+    base = _base_inside(inputs, free_base, t_exo, r_hill)
+    base_flags = dict(free_flags)
+    if base is not free_base:
+        decades = math.log10(base['p'] / base['p_physical'])
+        base_flags.update(base_clamped=True, base_clamp_decades=decades)
+    # The XUV is absorbed at the base. A surface beyond the Hill radius adds no disk.
+    r_xuv = min(base['r'], r_hill)
     f_mean = _wind_flux(inputs.F_xuv)
-    t_wind, thermo = th.solve_wind_temperature(
-        inputs.T_eq,
-        base,
-        elements,
-        f_mean,
-        col_co2=th.overlying_co2_column(base, inputs.M_p),
-        **channels,
-    )
+
+    def wind_state(level):
+        """Elements, temperature [K], and thermostat record of a wind from ``level``."""
+        gas = atomize(level['vmr'])
+        col = th.overlying_co2_column(level, inputs.M_p)
+        temperature, record = th.solve_wind_temperature(
+            inputs.T_eq, level, gas, f_mean, col_co2=col, **channels
+        )
+        return gas, temperature, record
+
+    elements, t_wind, thermo = wind_state(base)
     # Held aside and merged only if a hydrodynamic candidate wins; a losing
     # candidate's record stays in diag['hydrodynamic'].
     hydro_flags: dict = dict(base_flags)
@@ -571,14 +589,14 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # L1; the wind setting keeps the wind temperature above the wind base.
     column = None
     if st.nozzle_temperature == 'wind':
-        t_nozzle = t_wind
-        mu_nozzle = rr['mu_wind'] * m_p
+        # The transfer has its own limit at the lobe, so it keeps the free base.
+        vmr_nozzle, t_nozzle, thermo_nozzle = wind_state(free_base)
+        mu_nozzle = hy.wind_mean_masses(vmr_nozzle)[0] * m_p
         # Ideal-gas density at the base pressure for the wind's state, since
         # pressure is continuous across the temperature transition and
         # density is not.
-        r_nozzle = base['r']
-        rho_nozzle = base['p'] * mu_nozzle / (kb * t_nozzle)
-        vmr_nozzle = elements
+        r_nozzle = free_base['r']
+        rho_nozzle = free_base['p'] * mu_nozzle / (kb * t_nozzle)
     else:
         t_nozzle, mu_nozzle = photo['T'], photo['mmw']
         r_nozzle, rho_nozzle = photo['r'], photo['rho']
@@ -744,7 +762,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     flow_radii = {
         'hydrostatic': hsd['r_exo'],
         'boiloff': bolo['R_sonic'],
-        'hydrodynamic': max(r_xuv, rr['R_s']),
+        'hydrodynamic': max(base['r'], rr['R_s']),
         'residual': bolo['R_sonic'],
     }
     flow_radius = flow_radii[bound]
@@ -765,9 +783,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     nozzle_flags = _nozzle_flags(phases, inputs.e, bolo_gas if mixed else -math.inf)
     if st.nozzle_temperature == 'wind':
         # Launched on the wind's column at the thermostat's temperature.
-        nozzle_flags.update(base_flags)
-        if thermo.get('clamped'):
-            nozzle_flags['thermostat_clamped'] = thermo['clamped']
+        nozzle_flags.update(free_flags)
+        if thermo_nozzle.get('clamped'):
+            nozzle_flags['thermostat_clamped'] = thermo_nozzle['clamped']
     candidate_flags = {
         'hydrostatic': hs_flags,
         'boiloff': bolo_flags,
@@ -1044,6 +1062,37 @@ def _resolve_wind_base(inputs: EscapeInputs, t_exo: float) -> tuple[dict, dict]:
                 # level; the clamp to the profile top stands, flagged.
                 flags['base_extension_truncated'] = True
     return base, flags
+
+
+def _base_inside(inputs: EscapeInputs, base: dict, t_exo: float, r_hill: float) -> dict:
+    """The wind base, moved to the Hill radius when it lies beyond.
+
+    The level at the Hill radius comes from the profile, or from the Bates extension
+    when the profile ends below it. A planet whose surface lies beyond the Hill radius
+    has its base at the surface.
+    """
+    r = np.asarray(inputs.profile.r, dtype=float)
+    r_edge = max(r_hill, float(r[0]))
+    if base['r'] <= r_edge:
+        return base
+    if r_edge <= r[-1]:
+        level = interp_at_pressure(
+            inputs.profile, pressure_at_radius(inputs.profile, r_edge)[0]
+        )
+        return dict(level, r=r_edge, p_physical=base['p_physical'])
+    st = inputs.settings
+    ext = hs.bates_extension(
+        inputs.profile,
+        inputs.M_p,
+        t_exo,
+        gamma=st.gamma_bates,
+        anchor_decades=st.T_anchor_decades,
+    )
+    p = math.exp(float(np.interp(r_edge, ext['r'], np.log(ext['p']))))
+    T = float(np.interp(r_edge, ext['r'], ext['T']))
+    n = p / (kb * T)
+    level = dict(p=p, r=r_edge, T=T, n=n, rho=n * float(ext['mu']))
+    return dict(base, **level)
 
 
 def _wind_flux(F_xuv: float) -> float:

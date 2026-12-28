@@ -50,9 +50,9 @@ The photon energy $h\nu_0$ is then the energy the gas absorbs divided by the num
 
 If a fraction $\epsilon$ of the intercepted XUV power lifts gas out of the tidally reduced well, the rate is that power divided by the escape energy per unit mass. The dispatcher uses the form of Erkaev et al. (2007)[^cite-erkaev2007], their Eq. (21), which is `scaling=2` of the [energy-limited entry point](../energy_limited.md):
 
-$$\dot{M}_\mathrm{EL} \;=\; \frac{\epsilon\,\pi\,F_\mathrm{XUV}\,R_\mathrm{p}\,R_\mathrm{XUV}^2}{G\,M_\mathrm{p}\,K(\xi)}, \qquad R_\mathrm{XUV} = R_\mathrm{ph} \tag{3}$$
+$$\dot{M}_\mathrm{EL} \;=\; \frac{\epsilon\,\pi\,F_\mathrm{XUV}\,R_\mathrm{p}\,R_\mathrm{XUV}^2}{G\,M_\mathrm{p}\,K(\xi)}, \qquad R_\mathrm{XUV} = R_\mathrm{base} \tag{3}$$
 
-with $K$ and $\xi = R_\mathrm{Hill}/R_\mathrm{p}$ from [Eq. (2) of the overview](../regimes.md#tidal-geometry). The absorbing disk $\pi R_\mathrm{XUV}^2$ is taken at the photospheric working level and the barrier $G M_\mathrm{p} K / R_\mathrm{p}$ at the interior radius. The factor $\pi$ spreads the intercepted power over the full surface and is not a dayside cross section.
+with $K$ and $\xi = R_\mathrm{Hill}/R_\mathrm{p}$ from [Eq. (2) of the overview](../regimes.md#tidal-geometry). The absorbing disk $\pi R_\mathrm{XUV}^2$ is taken at the wind base, where the XUV is absorbed (Lopez 2017[^cite-lopez2017]). A base that would lie beyond the Hill radius is moved to it, with the flag `base_clamped`, for all three limits of the wind, the sonic-point Knudsen number, and the fractionation. The [Roche screen](roche.md#the-roche-screen) renames a wind that starts there. The barrier $G M_\mathrm{p} K / R_\mathrm{p}$ is taken at the interior radius. The factor $\pi$ spreads the intercepted power over the full surface and is not a dayside cross section.
 
 The efficiency $\epsilon$ is the setting `efficiency` (default 0.1). Under `efficiency_mode = 'caldiroli'` it is instead the fitted evaporation efficiency $\eta$ of Caldiroli et al. (2022)[^cite-caldiroli2022], their Appendix A.1. Their $\eta$ is defined against an $R_\mathrm{p}^3$ geometry, so it is converted to $\epsilon = \eta\, (R_\mathrm{p}/R_\mathrm{XUV})^2$ before use. Below the fit's flux bound the fixed efficiency is used instead, and a flag says so.
 
@@ -109,7 +109,7 @@ The barometric factor, reported as `rr_chain['barometric_factor']`, separates th
 
 Numbers measured with this code, on the states named:
 
-- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 2700 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
+- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 86 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
 - On a 1 Earth-mass CO$_2$ atmosphere at $T_\mathrm{eq} = 600$ K, the band carries 22% of the cooling at the wind temperature the thermostat selects under $F_\mathrm{XUV} = 1$ W m⁻², 3.0% under 10, and 0.3% under 1000 W m⁻². At a base held at 1000 to 3000 K under 10 W m⁻² it carries 30 to 39%. The overlying column above the default wind base lowers the band's cooling by 5 to 16% at those temperatures.
 
 [^cite-lopez2017]: E. D. Lopez, *[Born dry in the photoevaporation desert: Kepler's ultra-short-period planets formed water-poor](https://doi.org/10.1093/mnras/stx1558)*, Monthly Notices of the Royal Astronomical Society, 472, 245-253, 2017. [SciX](https://scixplorer.org/abs/2017MNRAS.472..245L/abstract).

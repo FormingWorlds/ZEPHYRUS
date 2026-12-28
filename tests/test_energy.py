@@ -988,7 +988,7 @@ def test_the_label_at_a_knudsen_edge_counts_both_outflows():
 
     The label reported for each edge is the one of a dispatch with that threshold.
     """
-    inp = _envelope(F_xuv=0.004324)
+    inp = _envelope(F_xuv=0.0012505)
     labels = dispatch(inp).diagnostics['knudsen']['counterfactual_labels']
     edges = {k: dispatch(_envelope(F_xuv=inp.F_xuv, settings=dict(kn_crit=k))) for k in labels}
     assert labels == {k: res.regime for k, res in edges.items()}
