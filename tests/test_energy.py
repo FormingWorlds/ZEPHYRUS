@@ -818,7 +818,8 @@ def test_boiloff_keeps_a_phase_where_both_gas_flows_are_equal(gas_l1, part_l1):
 def test_a_transfer_that_needs_no_power_counts_with_its_flow():
     """Gas whose own heat pays for everything has no limit, and the shared budget stays finite.
 
-    The first of 2 phases, 1/4 of the time, belongs to L1 with 0.8 kg/s and a need below 0.
+    The first of 2 phases, 1/4 of the time, belongs to L1 with 0.8 kg/s and a need below 0. The
+    limit of boil-off lowers its 5 kg/s to 2 kg/s, and a limit of 5 kg/s does not act.
     """
     free = UNIT_NEED | dict(
         rate_limit_kg_s=math.inf, rate_interior_kg_s=math.inf, need_J_kg=-1.0
@@ -828,7 +829,11 @@ def test_a_transfer_that_needs_no_power_counts_with_its_flow():
         Phase(0.5, 1.0, 1e9, 300.0, 1e3, 6.0, 0.8, True, False),
         Phase(1.5, 3.0, 3e9, 300.0, 1e3, 4.0, 0.8, True, False),
     ]
-    part, mixed, _ = larger_flows(phases, 5.0, lambda _: dict(held), lambda *_: free)
+    part, mixed, acts = larger_flows(phases, 5.0, lambda _: dict(held), lambda *_: free)
+    level = held | dict(rate_limit_kg_s=5.0)
+    equal = larger_flows(phases, 5.0, lambda _: dict(level), lambda *_: free)
+    assert acts is True and equal[2] is False
+    assert equal[0]['boiloff'] == pytest.approx(0.75 * 5.0)
     assert part == pytest.approx(dict(boiloff=0.75 * 2.0, nozzle=0.25 * 0.8))
     assert mixed['rate_limit_kg_s'] == pytest.approx(0.75 * 2.0 + 0.25 * 0.8)
     assert mixed['rate_interior_kg_s'] == pytest.approx(0.75 * 1.0 + 0.25 * 0.8)
@@ -1067,6 +1072,16 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
             low, high = (low, edge) if gas(low) > 0.0 else (edge, high)
         total += gas(0.5 * (low + high)) * (high - low) / math.pi
     assert gas_off == pytest.approx(total, rel=0.02)
+
+
+@pytest.mark.parametrize('near', [0.0, math.pi], ids=['periapsis', 'apoapsis'])
+def test_a_switch_close_to_an_end_of_the_orbit_has_its_distance_from_that_end(near):
+    """A condition that switches 1e-6 rad from an end is found to 1e-3 of this distance."""
+    exact = abs(near - 1e-6)
+    ends = (0.0, 1.0, math.pi)
+    ((low, high),) = en.switch_angles(lambda E: (E < exact,), ends, rtol=1e-3)
+    assert low < exact <= high
+    assert high - low < 2e-9
 
 
 @pytest.mark.parametrize('arcs', [[(0.0, 0.5 * math.pi)], [(1.0, 0.5 * math.pi), (0.0, 0.4)]])

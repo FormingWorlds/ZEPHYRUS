@@ -312,7 +312,7 @@ def test_a_short_window_that_only_a_node_shows_has_its_time(width):
     assert share == pytest.approx(time, rel=1e-6, abs=0.0)
     for edge in edges:  # the states on both sides of a switch are there, without time
         near = [x - edge for w, _, x, _ in phases if w == 0.0 and abs(x - edge) < 1e-10]
-        assert min(near) <= 0.0 <= max(near)
+        assert any(gap <= 0.0 for gap in near) and any(gap >= 0.0 for gap in near)
 
 
 @pytest.mark.physics_invariant
