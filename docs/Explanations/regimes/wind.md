@@ -109,7 +109,7 @@ The barometric factor, reported as `rr_chain['barometric_factor']`, separates th
 
 Numbers measured with this code, on the states named:
 
-- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 2700 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
+- $\epsilon_\mathrm{PL}$ is 0.032 for a 1 Earth-mass, 1.05 Earth-radius hydrogen and helium envelope, and 0.052 at 2 Earth masses and 1.3 Earth radii, so at the default efficiency of 0.1 both winds are photon-limited rather than energy-limited. On the 2 Earth-mass envelope at $T_\mathrm{eq} = 600$ K the recombination limit takes over above about 86 W m⁻². For a 1 Earth-mass carbon dioxide atmosphere $\epsilon_\mathrm{PL}$ is 0.26.
 - On a 1 Earth-mass CO$_2$ atmosphere at $T_\mathrm{eq} = 600$ K, the band carries 22% of the cooling at the wind temperature the thermostat selects under $F_\mathrm{XUV} = 1$ W m⁻², 3.0% under 10, and 0.3% under 1000 W m⁻². At a base held at 1000 to 3000 K under 10 W m⁻² it carries 30 to 39%. The overlying column above the default wind base lowers the band's cooling by 5 to 16% at those temperatures.
 
 [^cite-lopez2017]: E. D. Lopez, *[Born dry in the photoevaporation desert: Kepler's ultra-short-period planets formed water-poor](https://doi.org/10.1093/mnras/stx1558)*, Monthly Notices of the Royal Astronomical Society, 472, 245-253, 2017. [SciX](https://scixplorer.org/abs/2017MNRAS.472..245L/abstract).

@@ -262,6 +262,46 @@ def test_routing_hydrodynamic_and_el_candidate_matches_el_escape():
     assert res.regime == f'hydrodynamic:{winner}'
 
 
+@pytest.mark.physics_invariant
+def test_el_and_pl_share_the_base_of_the_configured_method():
+    """The absorbing disk follows ``base_method`` and ``base_out_of_range``.
+
+    On an envelope whose profile stops at 1e-3 Pa, below the Lopez base, the three
+    choices give three radii: the top level, the Bates extension above it, and the
+    level at 5 Pa. EL and PL use the reported base in each case, and so does the power
+    absorbed in the Johnson et al. (2013) criterion. The 20 mbar radius is a fourth
+    value, at least 5% away.
+    """
+    radii = []
+    for kw in (
+        {},
+        dict(base_out_of_range='extend'),
+        dict(base_method='fixed_pressure', P_base_fixed=5.0),
+    ):
+        inp = _inputs(
+            1.9 * Me,
+            Re,
+            1000.0,
+            {'H2': 0.9, 'He': 0.1},
+            F_xuv=1.0,
+            p_top=1e-3,
+            settings=DispatchSettings(tidal=False, **kw),
+        )
+        diag = dispatch(inp).diagnostics
+        hydro, r_base = diag['hydrodynamic'], diag['base_level']['r_m']
+        disk = math.pi * r_base**2 * inp.F_xuv
+        lift = G * inp.M_p / inp.R_p
+        eps, eps_pl = hydro['efficiency'], hydro['efficiency_photon_limit']
+        assert hydro['mdot_el'] == pytest.approx(eps * disk / lift, rel=1e-12, abs=0.0)
+        assert hydro['mdot_pl'] == pytest.approx(eps_pl * disk / lift, rel=1e-12, abs=0.0)
+        assert diag['johnson_q']['q_net_W'] == pytest.approx(eps * disk, rel=1e-12, abs=0.0)
+        photo, _ = photospheric_level(inp.profile, inp.settings.P_photo)
+        assert abs(r_base / photo['r'] - 1.0) > 0.05
+        radii.append(r_base)
+    top, extended, fixed = radii
+    assert extended > 1.05 * top and top > 1.05 * fixed
+
+
 def _base_radius(inp):
     """The radius of the Lopez (2017) wind base on an input's profile."""
     base, _ = wind_base_level(inp.profile, inp.M_p)
@@ -1476,22 +1516,25 @@ def test_xuv_wind_competes_below_the_boiloff_gate():
     percent lighter than the gate must not lose mass 95 times more slowly.
     Every state below the gate dispatches the larger candidate, a winning
     wind is split by the closure, and at 1 W m-2 and below the boil-off rate
-    still wins below the gate and the rate falls with mass across it. At 1e4
-    it need not: the wind is recombination-limited there, and on these
-    envelopes its base is the end of the bound column, which moves out with
-    mass. Without XUV the bolometric rate
+    still wins below the gate and the rate falls with mass across it. At 10
+    and 1e4 W m-2 the rate can rise with mass, but only as a
+    recombination-limited wind whose base is clamped to the end of the
+    column. Without XUV the bolometric rate
     stands alone.
     """
     hhe = {'H2': 0.9, 'He': 0.1}
     masses = np.linspace(1.3, 2.0, 15)  # Lambda 13 to 25 across the gate
-    for f_xuv, must_fall in ((1.0e4, False), (1.0, True)):
+    rises = {}
+    for f_xuv in (1.0e4, 10.0, 1.0):
         out = [
             dispatch(_inputs(m * Me, Re, 1000.0, hhe, F_xuv=f_xuv, a=0.0775 * AU))
             for m in masses
         ]
-        rates = [o.mdot for o in out]
-        falls = all(b <= a * (1.0 + 1e-12) for a, b in zip(rates, rates[1:]))
-        assert falls or not must_fall
+        rising = [(a, b) for a, b in zip(out, out[1:]) if b.mdot > a.mdot * (1.0 + 1e-12)]
+        rises[f_xuv] = len(rising)
+        for _, b in rising:
+            assert b.regime == 'hydrodynamic:RR'
+            assert b.flags.get('base_clamped') is True
         lams = [o.diagnostics['lambda_gate'] for o in out]
         assert lams[0] < 20.0 < lams[-1]
         for o in out:
@@ -1500,6 +1543,7 @@ def test_xuv_wind_competes_below_the_boiloff_gate():
                 xuv = min(h['mdot_el'], h['mdot_rr'], h['mdot_pl'])
                 best = max(xuv, o.diagnostics['bolometric']['rate_kg_s'])
                 assert o.mdot == pytest.approx(best, rel=1e-12, abs=0.0)
+    assert rises[1.0] == 0 and rises[1.0e4] > 0
     below = dispatch(_inputs(1.70 * Me, Re, 1000.0, hhe, F_xuv=1.0e4, a=0.0775 * AU))
     above = dispatch(_inputs(1.75 * Me, Re, 1000.0, hhe, F_xuv=1.0e4, a=0.0775 * AU))
     assert below.diagnostics['bolometric']['active']
