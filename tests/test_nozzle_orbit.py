@@ -284,6 +284,38 @@ def test_a_short_part_at_apoapsis_has_its_time(e, back):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('width', [None, 1e-3], ids=['first nodes', 'nodes at a peak'])
+def test_a_short_window_that_only_a_node_shows_has_its_time(width):
+    """A condition that holds on 2e-6 of the distance around 1 node has its time by Kepler.
+
+    None of the 33 angles lies in the window. In the second case the node belongs to a part that
+    is refined at a narrow peak of a rate at periapsis, so that the first nodes miss it too.
+    """
+    e = 0.5
+
+    def rates(x):
+        return () if width is None else (1.0 / (1.0 + ((x - 0.5) / width) ** 2),)
+
+    def nodes(rates):
+        return {
+            x for w, _, x, _ in orbit_phases(lambda x: x, lambda x: (x < 0.8,), e, rates) if w
+        }
+
+    first = nodes(lambda x: ())
+    fresh = sorted(first if width is None else nodes(rates) - first)
+    centre = fresh[len(fresh) // 2]
+    edges = centre - 1e-6, centre + 1e-6
+    phases = orbit_phases(lambda x: x, lambda x: (x < 0.8, edges[0] < x < edges[1]), e, rates)
+    start, stop = (math.acos((1.0 - x) / e) for x in edges)
+    time = (stop - start - e * (math.sin(stop) - math.sin(start))) / math.pi
+    share = _phase_mean(phases, lambda x: edges[0] < x < edges[1])
+    assert share == pytest.approx(time, rel=1e-6, abs=0.0)
+    for edge in edges:  # the states on both sides of a switch are there, without time
+        near = [x - edge for w, _, x, _ in phases if w == 0.0 and abs(x - edge) < 1e-10]
+        assert min(near) <= 0.0 <= max(near)
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('acts, fluid', [(True, True), (False, True), (True, False)])
 def test_the_limit_and_the_end_of_the_fluid_start_at_their_distance(acts, fluid):
     """The parts of the time with a limited flow, and with a fluid at L1, follow Kepler's equation.
@@ -322,6 +354,7 @@ def test_the_limit_and_the_end_of_the_fluid_start_at_their_distance(acts, fluid)
     else:
         assert kn_l1(1.05 * a) < kn_crit < kn_l1(1.15 * a)
         assert noz['applicable_orbit_fraction'] == pytest.approx(inside, rel=1e-9)
+        assert 1.2 * inside < limited  # also where too little gas is left for a fluid
 
 
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
