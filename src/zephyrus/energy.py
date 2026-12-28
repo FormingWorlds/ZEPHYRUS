@@ -344,9 +344,9 @@ def orbit_budget(
     -------
     dict
         The mean of each entry over the arcs. The 2 rates are the mean of the smaller of flow and
-        limit if the limit lowers the flow anywhere on the orbit, and else the limit at apoapsis,
-        the smallest one. ``power_needed_W`` and ``power_available_W`` are the mean powers of
-        the loss.
+        limit if the limit lowers the flow anywhere on the arcs, and else the limit at their
+        farthest point, the smallest one. ``power_needed_W`` and ``power_available_W`` are the
+        mean powers of the loss.
 
     Raises
     ------
@@ -373,7 +373,7 @@ def orbit_budget(
     ends = (0.0, math.pi)
     switches = switch_angles(lambda E: budget_switches(at(E)[1], flow), ends, rtol=1e-14)
     breaks = {high for _, high in switches}.union(ends, *arcs)
-    _, far = at(math.pi)
+    _, far = at(max(high for _, high in arcs))
     nodes, weights = np.polynomial.legendre.leggauss(12)
     phases = []
     for start, stop in pairwise(sorted(breaks)):

@@ -335,6 +335,15 @@ def _collisional(st: dict, kn_crit: float) -> bool:
     return _kn_l1(*_l1_density_and_width(st), st['sigma_m2']) <= kn_crit
 
 
+def _parts(switches: set[tuple[float, float]]) -> list[tuple[float, float, float, float]]:
+    """Parts of [0, pi] between switches: both ends, and the known angles next to them inside."""
+    marks = [(0.0, 0.0), *sorted(switches), (math.pi, math.pi)]
+    return [
+        (0.5 * sum(start), 0.5 * sum(stop), start[1], stop[0])
+        for start, stop in pairwise(marks)
+    ]
+
+
 def orbit_phases(
     state_at: Callable, conditions: Callable, e: float, rates: Callable = lambda state: ()
 ) -> list[tuple]:
@@ -349,8 +358,8 @@ def orbit_phases(
     between them and the trapezoidal rules on all and on every 2nd angle agree to 0.3 percent,
     they are the nodes. Otherwise the orbit is split at each switch, with 12 Gauss-Legendre nodes
     in each part. The states at the 33 angles and at both sides of each switch then have the
-    weight 0, for a caller that looks for a smallest value. A condition that switches twice
-    between 2 of the angles can be missed.
+    weight 0, for a caller that looks for a smallest value. The nodes of the first parts show more
+    switches. A condition that switches twice between 2 neighbouring angles can be missed.
 
     A rate can have a narrow peak at the end of a part, where the energy that the gas needs is
     close to 0. The polynomial through the nodes then misses the known rate at this end, and the
@@ -398,11 +407,12 @@ def orbit_phases(
     def integrands(angles):
         """The time per angle, and the rates times this time, 1 row for each angle."""
         return np.array(
-            [[w, *(w * rate for rate in rates(st))] for w, *_, st in map(at, angles)]
+            [[w, *(w * rate for rate in rates(st))] for w, _, _, st in map(at, angles)]
         )
 
     steps = np.linspace(0.0, math.pi, 33).tolist()
-    switches = switch_angles(lambda s: conditions(at(s)[-1]), steps, rtol=1e-5)
+    switch_at = functools.partial(switch_angles, lambda s: conditions(at(s)[-1]), rtol=1e-12)
+    switches = switch_at(steps)
     if not switches:
         weights = np.array([0.5, *[1.0] * 31, 0.5])
         values = integrands(steps)
@@ -410,12 +420,12 @@ def orbit_phases(
         fine, coarse = weights @ values, 2.0 * weights[::2] @ values[::2]
         if np.all(np.abs(fine - coarse) <= 0.003 * fine):
             return [(w, *at(s)[1:]) for w, s in zip(weights * values[:, 0], steps)]
-    # Each part with the known angles next to its ends, on its own side of the switches.
-    marks = [(0.0, 0.0), *sorted(switches), (math.pi, math.pi)]
-    parts = [
-        (0.5 * sum(start), 0.5 * sum(stop), start[1], stop[0])
-        for start, stop in pairwise(marks)
-    ]
+    # The nodes of these parts lie closer than the 33 angles and show more switches.
+    for low, high, first, last in _parts(switches):
+        nodes = 0.5 * (low + high + (high - low) * NODES)
+        inside = [s for s in (*steps, *nodes.tolist()) if first < s < last]
+        switches |= switch_at([first, *sorted(inside), last])
+    parts = _parts(switches)
     phases = [(0.0, *at(s)[1:]) for s in (*steps, *(s for pair in switches for s in pair))]
     done = 0.0  # integral over the finished parts
     while parts:
@@ -454,11 +464,11 @@ def _averaged(st: dict) -> list[float]:
     flow = st['is_open'] * st['flow']
     budget = st['budget']
     if not budget:
-        return [st['rate'], flow, st['gas']]
+        return [st['rate'], flow]
     passed = [st['is_open'] * min(st['rate'], budget[key]) for key in RATES]
     needed = flow * max(budget['need_J_kg'], 0.0)
     available = budget['L_star_W'] + budget['L_int_W']
-    return [st['rate'], flow, st['gas'], *passed, needed, available]
+    return [st['rate'], flow, *passed, needed, available]
 
 
 def nozzle_candidate(
@@ -585,14 +595,19 @@ def nozzle_candidate(
         # Where the sonic surface lies inside L1, or the gas at L1 is no fluid,
         # the nozzle carries nothing.
         sonic = st['R_sonic'] >= st['R_L1']
-        st['is_open'] = sonic and _collisional(st, kn_crit)
+        fluid = _collisional(st, kn_crit)
+        st['is_open'] = sonic and fluid
         # The limit counts also where it leaves too little gas for a fluid.
-        would_flow = sonic and _collisional(st | {'flow': st['rate']}, kn_crit)
-        st['is_limited'] = would_flow and st['flow'] < st['rate']
-        st['gas'] = would_flow * st['rate']
+        gas_fluid = _collisional(st | {'flow': st['rate']}, kn_crit)
+        st['is_limited'] = sonic and gas_fluid and st['flow'] < st['rate']
+        st['gas'] = sonic * gas_fluid * st['rate']
+        # Each condition by itself: L1 can open by one of them and close soon after by another.
         st['switches'] = (
-            *(st[key] for key in ('is_open', 'is_limited', 'saturated')),
-            would_flow,
+            sonic,
+            fluid,
+            gas_fluid,
+            st['flow'] < st['rate'],
+            st['saturated'],
             st['rate'] > rival,
             *(budget_switches(st['budget'], st['rate']) if budget_at else ()),
         )
@@ -601,11 +616,11 @@ def nozzle_candidate(
     # A secular caller needs mass per unit time, so each phase takes the
     # circular formula at its separation, weighted with its time.
     phases = orbit_phases(state_at, lambda st: st['switches'], e, _averaged)
-    total = math.fsum(w for w, *_ in phases)
+    total = math.fsum(w for w, _, _, _ in phases)
 
     def mean(value):
         """Mean over the orbit in time of a function of the state."""
-        return math.fsum(w * value(st) for w, *_, st in phases) / total
+        return math.fsum(w * value(st) for w, _, _, st in phases) / total
 
     peri, apo = state_at(1.0 - e), state_at(1.0 + e)
     n_l1, h_l1 = _l1_density_and_width(peri)
@@ -648,7 +663,7 @@ def nozzle_candidate(
         n_L1_m3=n_l1,
         H_L1_m=h_l1,
         kn_L1=_kn_l1(n_l1, h_l1, peri['sigma_m2']),
-        applicable=any(w and st['is_open'] for w, *_, st in phases),
+        applicable=any(w and st['is_open'] for w, _, _, st in phases),
         applicable_orbit_fraction=mean(lambda st: st['is_open']),
         saturated_orbit_fraction=mean(lambda st: st['saturated']),
         power_limited_orbit_fraction=mean(lambda st: st['is_limited']),

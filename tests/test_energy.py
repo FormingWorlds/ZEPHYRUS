@@ -1012,7 +1012,7 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
 
     The mean of the gas flow, which bounds the rate, must be split there too. For the planets with
     a full lobe the gas is a fluid only on 0.012 rad, between 2 neighbouring points of the search.
-    Reference: circular planets without the limit, close to each other where gas leaves.
+    Reference: circular planets without the limit, close to each other where the gas starts or ends.
     """
     planets = dict(steam=BRIGHT, small=PARTIAL, full=FULL_LOBE)
     settings = DispatchSettings(kn_crit=kn_crit)
@@ -1033,9 +1033,10 @@ def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(planet, state, kn_crit)
     flows = np.array([gas(E) for E in coarse])
     total = 0.0
     for k in range(320):
-        if flows[k] > 0.0 or flows[k + 1] > 0.0:
+        total += 0.5 * (flows[k] + flows[k + 1]) / 320
+        if (flows[k] > 0.0) != (flows[k + 1] > 0.0):  # gas on a part of this step
             fine = coarse[k] + (np.arange(40) + 0.5) * (coarse[1] - coarse[0]) / 40
-            total += sum(gas(E) for E in fine) / 40 / 320
+            total += (np.mean([gas(E) for E in fine]) - 0.5 * (flows[k] + flows[k + 1])) / 320
     assert gas_off == pytest.approx(total, rel=0.02)
 
 

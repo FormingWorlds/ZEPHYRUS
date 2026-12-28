@@ -78,7 +78,7 @@ The source treats a circular, synchronously rotating planet and has no eccentric
 
 $$\langle \dot{M}_\mathrm{L1} \rangle \;=\; \frac{1}{\pi} \int_0^\pi (1 - e \cos E)\; \chi(E)\; \min\!\left[\dot{M}_\mathrm{L1}(d),\, \dot{M}_\mathrm{max}(d)\right] \mathrm{d}E \tag{7}$$
 
-Here $\dot{M}_\mathrm{L1}$ is Eq. (4) and $\dot{M}_\mathrm{max}$ the limit of [Energy](#energy). Without a limit the integrand holds Eq. (4) alone. Half an orbit is enough, because both halves have the same separations. The weight $1 - e \cos E$ is the time that a step in eccentric anomaly takes, so a point near apoapsis, where the planet moves slowly, counts for more. $\chi$ is 1 where Eqs. (5) and (6) hold and 0 elsewhere. On a circular orbit the average is the instantaneous rate.
+Here $\dot{M}_\mathrm{L1}$ is Eq. (4) and $\dot{M}_\mathrm{max}$ the limit of [Energy](#energy). Without a limit the integrand holds Eq. (4) alone. Half an orbit is enough, because both halves have the same separations. The weight $1 - e \cos E$ is proportional to the time that a small step of fixed size in $E$ takes, so a point near apoapsis, where the planet moves slowly, counts for more. $\chi$ is 1 where Eqs. (5) and (6) hold and 0 elsewhere. On a circular orbit the average is the instantaneous rate.
 
 The applicable arc usually surrounds periapsis, because the distance to L1 grows with separation while the sonic radius hardly changes. The flags `nozzle_orbit_averaged` and `nozzle_partial_orbit` mark an eccentric result. The diagnostics also keep the average of Eq. (4) alone, without $\chi$ and without the power limit (`rate_full_orbit_kg_s`), so it stays comparable with the source's published values.
 
@@ -88,12 +88,13 @@ How does the code average a rate that jumps and bends along the orbit? It splits
 
 **Finding the switches.** The rate jumps to 0 where the transfer closes. It bends where the power limit starts to act or where the planet fills its lobe. The code looks at 33 points of half an orbit, periapsis and apoapsis included, closer together near periapsis ([API reference](../../Reference/api/nozzle.md)). At each point it asks:
 
-- Does the transfer apply, does the limit lower the rate, and does the planet fill its lobe?
+- Does the flow pass its sonic point only beyond L1 (Eq. 5), and is the gas at L1 a fluid (Eq. 6), with the limit and without it?
+- Does the limit lower the rate, and does the planet fill its lobe?
 - Is the gas flow through L1 larger than the one of boil-off?
 - Does the gas need power from outside, is its lift above its heat, and does the Hill radius lie above the surface?
 - Is the limit from star and interior, or from the interior alone, below the closed form?
 
-Where an answer differs between 2 neighbouring points, bisection finds the switch.
+Where an answer differs between 2 neighbouring points, bisection finds the switch. If there is a switch, the code asks the same questions once more at the nodes of the parts between the switches, which lie closer together.
 
 **Integrating the parts.** Each part between switches gets 12 Gauss-Legendre nodes. If no answer changes, the code applies the trapezoidal rule to all 33 points and to every second point. It does this for the time, the rates with and without the limit, and the powers of the budget. If all pairs agree to 0.3%, the 33 points give the integral. If not, the half orbit is 1 part.
 
@@ -101,7 +102,7 @@ Where an answer differs between 2 neighbouring points, bisection finds the switc
 
 ### Where the orbit mean is less accurate
 
-- A transfer around periapsis is found however short it is. An arc away from periapsis can be missed if it is shorter than 1 step between the 33 points and the same condition switches at both of its ends.
+- A transfer around periapsis is found however short it is. An arc away from periapsis can be missed if it lies between 2 neighbouring points and the same condition switches at both of its ends.
 - The temperature is linear between 2 levels of the column, so the rate also bends where the gas at L1 passes a level. The code does not look for these points. A steep step in temperature between 2 levels makes the mean less accurate.
 - If the limit acts nowhere, `rate_limit_kg_s` rests on the smallest limit over gas flow of all points that the code has looked at. A temperature that rises and falls with height can have its smallest value between them. The reported limit is then too high, by several percent for a warm layer of 10 K where the heat of the gas pays for almost all of the lift. The rate does not depend on it.
 

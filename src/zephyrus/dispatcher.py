@@ -475,7 +475,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # Candidate warnings are merged only if that candidate wins, so the flags
     # describe the dispatched rate; input-hygiene flags describe the state
     # and merge as they are found.
-    bolo_flags = unlimited_flags = dict(bolo['flags'])
+    bolo_flags = bolo['flags']
     if st.power_limit and bolo_ceiling < bolo_rate:
         bolo_rate = bolo_ceiling
         bolo.update(rate_kg_s=bolo_rate, binding_cap='power')
@@ -761,7 +761,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     mixed = mixed if winner in gas_rates else None
     if mixed:
         budget, boil_limited = mixed
-        bolo_flags = bolo_flags if boil_limited else unlimited_flags
+        bolo_flags = bolo_flags if boil_limited else bolo['flags']
     nozzle_flags = _nozzle_flags(phases, inputs.e, bolo_gas if mixed else -math.inf)
     if st.nozzle_temperature == 'wind':
         # Launched on the wind's column at the thermostat's temperature.
