@@ -216,7 +216,7 @@ def pressure_at_radius(profile: Profile, r_target: float) -> tuple[float, bool]:
 
 
 def photospheric_level(profile: Profile, p_photo: float = 2000.0) -> tuple[dict, dict]:
-    """The photospheric working level for the energy-limited geometric factor.
+    """The photospheric working level: the launch of boil-off and of the L1 transfer.
 
     The level is placed at ``p_photo`` (default 20 mbar, the
     optical-photosphere-type level of Baumeister et al. 2023, A&A 675,

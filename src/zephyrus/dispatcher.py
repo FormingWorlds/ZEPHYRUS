@@ -220,7 +220,7 @@ class DispatchSettings:
 
     base_method: str = 'lopez'  # 'lopez' | 'fixed_pressure' | 'boreas'
     base_out_of_range: str = 'clamp'  # 'clamp' | 'extend'
-    P_photo: float = 2000.0  # Pa; photospheric level for the EL geometry
+    P_photo: float = 2000.0  # Pa; photospheric level of boil-off, L1 and the starlight disc
     P_base_fixed: float = 5.0  # Pa; only for base_method = 'fixed_pressure'
     kn_crit: float = 1.0  # sonic-point Knudsen threshold
     kn_hysteresis: float = 1.5  # window factor, consumed only with prev_regime
@@ -408,7 +408,6 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     r_hill = hy.hill_radius_periapsis(inputs.M_p, inputs.M_star, inputs.a, inputs.e)
     photo, f = photospheric_level(inputs.profile, st.P_photo)
     flags.update(f)
-    r_xuv = photo['r']
 
     # The tidal reduction of the escape barrier, needed by both rate
     # branches that measure one: the energy-limited rate and the
@@ -478,9 +477,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # Resolved once so the hydrostatic upper structure and the extended wind
     # base are built at the same exobase temperature.
     t_exo = _resolve_t_exo(inputs, channels)
-    # The wind base sets only the XUV wind and a nozzle launched on its
-    # column, so its flags travel with those candidates.
+    # The wind base sets only the XUV wind (all three of its limits) and a
+    # nozzle launched on its column, so its flags travel with those candidates.
     base, base_flags = _resolve_wind_base(inputs, t_exo)
+    r_xuv = base['r']  # where the XUV is absorbed: the disk of the EL and PL rates
     elements = atomize(base['vmr'])
     f_mean = _wind_flux(inputs.F_xuv)
     t_wind, thermo = th.solve_wind_temperature(

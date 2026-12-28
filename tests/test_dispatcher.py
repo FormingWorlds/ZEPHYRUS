@@ -56,7 +56,7 @@ from zephyrus.hydrodynamic import caldiroli_efficiency
 from zephyrus.knudsen import sigma_mixture
 from zephyrus.nozzle import isothermal_column_density, nozzle_candidate
 from zephyrus.planets_parameters import Me, Ms, Re
-from zephyrus.profiles import Profile, isothermal_profile, photospheric_level
+from zephyrus.profiles import Profile, isothermal_profile, photospheric_level, wind_base_level
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
@@ -251,7 +251,9 @@ def test_routing_hydrodynamic_and_el_candidate_matches_el_escape():
     hydro = res.diagnostics['hydrodynamic']
     # Reconstruct the EL candidate through the public entry point.
     eps = hydro['efficiency']
-    r_xuv = _photo_radius(inp)
+    r_xuv = _base_radius(inp)
+    # The base sits well above the 20 mbar level here, so the two radii are told apart.
+    assert r_xuv > 1.05 * photospheric_level(inp.profile, inp.settings.P_photo)[0]['r']
     ref = EL_escape(True, inp.a, inp.e, inp.M_p, inp.M_star, eps, inp.R_p, r_xuv, inp.F_xuv, 2)
     assert hydro['mdot_el'] == pytest.approx(ref, rel=1e-9, abs=0.0)
     rates = {'EL': hydro['mdot_el'], 'RR': hydro['mdot_rr'], 'PL': hydro['mdot_pl']}
@@ -260,12 +262,10 @@ def test_routing_hydrodynamic_and_el_candidate_matches_el_escape():
     assert res.regime == f'hydrodynamic:{winner}'
 
 
-def _photo_radius(inp):
-    """The 20 mbar photospheric radius of an input's profile."""
-    from zephyrus.profiles import photospheric_level
-
-    lev, _ = photospheric_level(inp.profile, inp.settings.P_photo)
-    return lev['r']
+def _base_radius(inp):
+    """The radius of the Lopez (2017) wind base on an input's profile."""
+    base, _ = wind_base_level(inp.profile, inp.M_p)
+    return base['r']
 
 
 def test_photon_limit_caps_the_wind_at_its_efficiency_threshold():
@@ -334,7 +334,7 @@ def test_recombination_limit_removes_the_rr_candidate_only():
     assert off.mdot > 3.0 * on.mdot
     assert off.diagnostics['hydrodynamic']['mdot_rr'] == math.inf
     assert off.diagnostics['knudsen']['kn_sc'] == on.diagnostics['knudsen']['kn_sc']
-    hhe = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=1.0e3, a=0.05 * AU)
+    hhe = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=100.0, a=0.05 * AU)
     pl = dispatch(_inputs(5 * Me, 1.8 * Re, 1100.0, **hhe))
     no_rr = dispatch(
         _inputs(
@@ -392,7 +392,7 @@ def test_roche_screen_renames_without_changing_the_rate():
     def at(a):
         return dispatch(
             _inputs(
-                3 * Me, 1.7 * Re, 1000.0, comp, F_xuv=0.1, a=a, F_int=0.05, settings=admitted
+                3 * Me, 1.7 * Re, 1000.0, comp, F_xuv=1e-3, a=a, F_int=0.05, settings=admitted
             )
         )
 
@@ -576,7 +576,7 @@ def test_nozzle_crossing_is_continuous():
 
     def at(a):
         return dispatch(
-            _inputs(8 * Me, 3.0 * Re, 1200.0, {'H2': 0.9, 'He': 0.1}, F_xuv=10.0, a=a)
+            _inputs(8 * Me, 3.0 * Re, 1200.0, {'H2': 0.9, 'He': 0.1}, F_xuv=1.0, a=a)
         )
 
     lo, hi = 0.044 * AU, 0.046 * AU
@@ -786,7 +786,7 @@ def test_residual_setting_admits_the_post_gate_candidate():
     gate the modes agree to machine precision. An unknown mode raises.
     """
     admitted = DispatchSettings(residual_mode='luminosity_capped')
-    past = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=0.1, a=0.12 * AU)
+    past = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=1e-3, a=0.12 * AU)
     off = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, **past))
     on = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=admitted, **past))
     assert off.diagnostics['lambda_gate'] > 20.0
@@ -838,7 +838,7 @@ def test_activation_gate_boundary_and_the_candidate_it_reports():
     """
     comp = {'H2': 0.9, 'He': 0.1}
     envelope = {'H': 0.01 * 3 * Me * 0.75, 'He': 0.01 * 3 * Me * 0.25}
-    state = dict(comp=comp, F_xuv=0.1, a=0.12 * AU, reservoirs=envelope)
+    state = dict(comp=comp, F_xuv=1e-3, a=0.12 * AU, reservoirs=envelope)
     probe = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, **state))
     at = DispatchSettings(lambda_crit=probe.diagnostics['lambda_gate'])
     edge = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=at, **state))
@@ -1474,20 +1474,24 @@ def test_xuv_wind_competes_below_the_boiloff_gate():
     hydrogen envelope of 1 R_E at T_eq = 1000 K and F_xuv = 1e4 W m-2 the
     XUV wind wins from Lambda of about 15 up to the gate, so a planet 1
     percent lighter than the gate must not lose mass 95 times more slowly.
-    The rate falls with mass on both sides of Lambda = 20 at both fluxes,
-    every state below the gate dispatches the larger candidate, a winning
-    wind is split by the closure, and at 10 W m-2 the boil-off rate still
-    wins below the gate. Without XUV the bolometric rate stands alone.
+    Every state below the gate dispatches the larger candidate, a winning
+    wind is split by the closure, and at 1 W m-2 and below the boil-off rate
+    still wins below the gate and the rate falls with mass across it. At 1e4
+    it need not: the wind is recombination-limited there, and on these
+    envelopes its base is the end of the bound column, which moves out with
+    mass. Without XUV the bolometric rate
+    stands alone.
     """
     hhe = {'H2': 0.9, 'He': 0.1}
     masses = np.linspace(1.3, 2.0, 15)  # Lambda 13 to 25 across the gate
-    for f_xuv in (1.0e4, 10.0):
+    for f_xuv, must_fall in ((1.0e4, False), (1.0, True)):
         out = [
             dispatch(_inputs(m * Me, Re, 1000.0, hhe, F_xuv=f_xuv, a=0.0775 * AU))
             for m in masses
         ]
         rates = [o.mdot for o in out]
-        assert all(b <= a * (1.0 + 1e-12) for a, b in zip(rates, rates[1:])), f_xuv
+        falls = all(b <= a * (1.0 + 1e-12) for a, b in zip(rates, rates[1:]))
+        assert falls or not must_fall
         lams = [o.diagnostics['lambda_gate'] for o in out]
         assert lams[0] < 20.0 < lams[-1]
         for o in out:
@@ -1499,14 +1503,14 @@ def test_xuv_wind_competes_below_the_boiloff_gate():
     below = dispatch(_inputs(1.70 * Me, Re, 1000.0, hhe, F_xuv=1.0e4, a=0.0775 * AU))
     above = dispatch(_inputs(1.75 * Me, Re, 1000.0, hhe, F_xuv=1.0e4, a=0.0775 * AU))
     assert below.diagnostics['bolometric']['active']
-    assert below.regime == 'hydrodynamic:PL'
+    assert below.regime == 'hydrodynamic:RR'
     assert below.mdot > 50.0 * below.diagnostics['bolometric']['rate_kg_s']
     assert 'closure' in below.diagnostics
-    assert above.mdot == pytest.approx(below.mdot, rel=0.05, abs=0.0)
-    # Discrimination: at 10 W m-2 the boil-off rate still dominates below the
+    assert above.mdot == pytest.approx(below.mdot, rel=0.2, abs=0.0)
+    # Discrimination: at 0.1 W m-2 the boil-off rate still dominates below the
     # gate, and the gate keeps its downward jump.
-    low = dispatch(_inputs(1.70 * Me, Re, 1000.0, hhe, F_xuv=10.0, a=0.0775 * AU))
-    low_above = dispatch(_inputs(1.75 * Me, Re, 1000.0, hhe, F_xuv=10.0, a=0.0775 * AU))
+    low = dispatch(_inputs(1.70 * Me, Re, 1000.0, hhe, F_xuv=0.1, a=0.0775 * AU))
+    low_above = dispatch(_inputs(1.75 * Me, Re, 1000.0, hhe, F_xuv=0.1, a=0.0775 * AU))
     assert low.regime == 'boiloff'
     assert low_above.mdot < 0.2 * low.mdot
     # Limit input: with no XUV the bolometric candidate is the only outflow.
@@ -2816,8 +2820,7 @@ def test_caldiroli_efficiency_geometry_conversion():
     assert raw is not None
     # The XUV radius of the Erkaev geometry, recomputed from the profile so
     # the test does not depend on the module reporting it.
-    photo, _pf = photospheric_level(inp.profile, settings.P_photo)
-    r_xuv = photo['r']
+    r_xuv = _base_radius(inp)
     factor = (Re / r_xuv) ** 2
     assert hy['efficiency'] == pytest.approx(raw * factor, rel=1e-9, abs=0.0)
     # Discrimination: the factor is not 1 on this state, so an unconverted

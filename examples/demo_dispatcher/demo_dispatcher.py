@@ -133,7 +133,7 @@ def boundary_flux(composition, lo, hi, settings=None):
 
 
 boundaries = {
-    'CO2': [boundary_flux('CO2', 0.1, 3.0), boundary_flux('CO2', 3.0, 2000.0)],
+    'CO2': [boundary_flux('CO2', 0.1, 2.0), boundary_flux('CO2', 2.0, 2000.0)],
     'N2-O2': [boundary_flux('N2-O2', 0.01, 10.0)],
 }
 bands = {  # the wind boundary at the two edges of the Knudsen criterion
@@ -291,7 +291,7 @@ print(
 # --8<-- [start:step6_efficiency]
 print(f'{"epsilon":>7}  {"F_xuv":>6}  {"regime":<16} {"EL":>9}  {"RR":>9}  {"PL":>9}  [kg/s]')
 for eps in (0.1, 0.3, 0.6):
-    for f_xuv in (3.0, 300.0):
+    for f_xuv in (2.0, 200.0):
         out = dispatch(build_state('CO2', 1.0, 1.0, f_xuv, DispatchSettings(efficiency=eps)))
         hy = out.diagnostics['hydrodynamic']
         print(
