@@ -255,6 +255,22 @@ def test_a_transfer_that_opens_for_no_time_does_not_apply():
     assert noz['rate_applicable_kg_s'] == 0.0 and noz['applicable'] is False
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('back', [1e-7, 1e-4, 1e-2])
+@pytest.mark.parametrize('e', [0.1, 0.6])
+def test_a_short_part_at_apoapsis_has_its_time(e, back):
+    """A condition that switches ``back`` [rad] before apoapsis splits the orbit there.
+
+    Kepler gives the part of the time after it, ``(back + e sin back) / pi``. A distance to the
+    switch relative to the angle from periapsis is too coarse for the first 2 cases.
+    """
+    edge = 2.0 * e * math.sin(0.5 * back) ** 2  # distance of the switch from apoapsis
+    phases = orbit_phases(lambda x: x, lambda x: (1.0 + e - x < edge,), e)
+    after = math.fsum(w for w, *_, x in phases if 1.0 + e - x < edge)
+    share = after / math.fsum(w for w, *_ in phases)
+    assert 0.0 < share == pytest.approx((back + e * math.sin(back)) / math.pi, rel=0.01)
+
+
 @pytest.mark.parametrize('e', [-0.1, 1.0, 1.5, math.nan, math.inf])
 def test_an_open_orbit_has_no_phases(e):
     """A time over the orbit needs a closed orbit. A NaN is refused too."""

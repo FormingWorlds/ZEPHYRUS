@@ -647,6 +647,66 @@ def test_a_shared_orbit_has_the_warnings_of_the_gas_through_l1(
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state, x',
+    [(dict(T_eq=818.0), 0.70001), (dict(kappa_photo=2.98e-4), 0.71608)],
+    ids=['warmer', 'clearer'],
+)
+def test_a_short_time_with_more_gas_through_l1_is_found(state, x):
+    """L1 has the larger gas flow only just before it closes, on 0.1 percent of the distance.
+
+    The circular planet at the separation ``x a`` loses its gas through L1, and those next to it by
+    boil-off. The gas flow of L1 passes boil-off and ends between 2 neighbouring points of the search.
+    """
+    inp = _state(**THIN_LOBE | state)
+    alone = [dispatch(_at_distance(inp, inp.a * d)) for d in (x - 2e-3, x, x + 2e-3)]
+    assert [c.rate_branch for c in alone] == ['boiloff', 'roche_overflow', 'boiloff']
+    flags = dispatch(inp).flags
+    assert flags.get('nozzle_saturated', False) is alone[1].flags.get('nozzle_saturated', False)
+    assert flags.get('nozzle_partial_orbit') is flags.get('nozzle_orbit_averaged') is True
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state',
+    [
+        dict(T_eq=900.0, e=0.3, a=1.37e9, F_int=0.0, F_bol=1.275e7, kappa_photo=2e-3),
+        dict(T_eq=1000.0, T_surf=3600.0, F_bol=1e6, kappa_photo=3.5e-3),
+    ],
+    ids=['weak interior', 'hot surface'],
+)
+def test_boiloff_that_never_leaves_raises_no_power_warning(state):
+    """The limit is below the gas flow of boil-off only where L1 has more gas, which it can pay for.
+
+    No circular planet along the orbit is held by the limit, so the rate is the one without it.
+    """
+    inp = dataclasses.replace(_state(**FULL_LOBE), **state)
+    res = dispatch(inp)
+    assert res.diagnostics['bolometric']['binding_cap'] == 'power'
+    _, _, alone = _outflows(inp, parts=12)
+    assert {c.rate_branch for c in alone} == {'boiloff', 'roche_overflow'}
+    assert not any('power_limited' in c.flags for c in alone)
+    assert 'power_limited' not in res.flags and res.flags['nozzle_partial_orbit'] is True
+    assert res.mdot == pytest.approx(
+        dispatch(dataclasses.replace(inp, settings=OFF)).mdot, rel=1e-9
+    )
+
+
+@pytest.mark.parametrize('e', [1e-16, 2e-16, 1e-14, 1e-8])
+def test_a_nearly_circular_orbit_shared_by_both_outflows_has_a_rate(e):
+    """The separations of an orbit with e near 1e-16 are equal in double precision.
+
+    The 2 gas flows are equal at the semi-major axis, so each leaves on a part of the orbit. The
+    rate lies between the ones of the 2 outflows alone.
+    """
+    inp = _state(**FULL_LOBE | dict(T_eq=516.0, e=e, a=1563543232.7831109))
+    res = dispatch(inp)
+    rates = [res.diagnostics[key]['rate_kg_s'] for key in ('bolometric', 'nozzle')]
+    assert 0.0 < min(rates) * (1.0 - 1e-6) <= res.mdot <= max(rates) * (1.0 + 1e-6)
+    assert sum(res.per_species.values()) == pytest.approx(res.mdot, rel=1e-12)
+
+
+@pytest.mark.physics_invariant
 def test_a_shared_orbit_carries_the_warnings_of_the_wind_column():
     """Boil-off has more mass, and L1 leaves near periapsis from a clamped wind column.
 
@@ -899,6 +959,31 @@ def test_the_residual_wind_and_l1_share_an_eccentric_orbit():
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'state, kn_crit',
+    [('BRIGHT', 4.2e-12), ('PARTIAL', 2e-6)],
+)
+def test_the_gas_flow_of_l1_does_not_depend_on_the_limit(state, kn_crit):
+    """The unlimited gas at L1 stops being a fluid at another distance than the limited one.
+
+    The mean of the gas flow, which bounds the rate, must be split there too.
+    """
+    more = dict(
+        BRIGHT=dict(F_bol=3e8, kappa_photo=0.04), PARTIAL=dict(F_bol=900.0, kappa_photo=2e-3)
+    )
+    inp = _state(**globals()[state] | more[state])
+    on, off = (
+        dispatch(
+            dataclasses.replace(inp, settings=DispatchSettings(kn_crit=kn_crit, power_limit=x))
+        )
+        for x in (True, False)
+    )
+    gas_on, gas_off = (r.diagnostics['nozzle']['rate_gas_kg_s'] for r in (on, off))
+    assert gas_on == pytest.approx(gas_off, rel=1e-5)
+    assert 0.0 < on.mdot <= off.mdot * (1.0 + 1e-5)
+
+
+@pytest.mark.physics_invariant
 def test_the_power_limit_never_raises_the_rate_of_an_eccentric_orbit():
     """The rate of both outflows stops at the rate without the limit, one outflow all orbit long.
 
@@ -1105,7 +1190,7 @@ def test_a_gas_that_needs_power_only_near_apoapsis_has_its_mean_power(e, edge, s
         rates = dict(rate_limit_kg_s=limit, rate_interior_kg_s=limit)
         return UNIT_NEED | parts | rates
 
-    budget = en.orbit_budget(budget_at, flow, e, limited)
+    budget = en.orbit_budget(budget_at, flow, e, limited=limited)
     # With E = pi - y: x = 1 + e cos y, and the need is 2 e (sin^2(back / 2) - sin^2(y / 2)).
     back, held = (
         2.0 * math.asin(math.sqrt(part * (1.0 - edge))) for part in (1.0, max(1.0 - share, 0.0))
@@ -1116,7 +1201,7 @@ def test_a_gas_that_needs_power_only_near_apoapsis_has_its_mean_power(e, edge, s
     time = np.diff(ends) * 0.5 * weight * (1.0 + e * np.cos(y)) / math.pi
     need = 2.0 * e * np.sin(0.5 * (back + y)) * np.sin(0.5 * (back - y))
     power = flow * np.sum(time * (np.minimum(need, share * largest) if limited else need))
-    assert budget['power_needed_W'] == pytest.approx(power, rel=1e-5)
+    assert budget['power_needed_W'] == pytest.approx(power, rel=1e-5, abs=0.0) and power > 0.0
     lost = np.sum(time[0] * (1.0 - share * largest / need[0]))  # part of the flow, 0 if idle
     limit = flow * (share if held == 0.0 else 1.0 - lost)
     assert budget['rate_limit_kg_s'] == pytest.approx(limit, rel=1e-5)
