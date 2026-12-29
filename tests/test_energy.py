@@ -1113,7 +1113,10 @@ def test_the_gas_flow_of_l1_needs_no_budget(monkeypatch):
         for limit in (kwargs['rate_limit'], None)
     )
     assert limited['rate_applicable_kg_s'] < 0.5 * free['rate_applicable_kg_s']
-    assert limited['rate_gas_kg_s'] == pytest.approx(free['rate_gas_kg_s'], rel=1e-4)
+    # The stored orbit mean for the cooling planet is independent of the power limit.
+    gas_kg_s = 5.027302106051083e13
+    assert free['rate_gas_kg_s'] == pytest.approx(gas_kg_s, rel=1e-4)
+    assert limited['rate_gas_kg_s'] == pytest.approx(gas_kg_s, rel=1e-4)
 
 
 @pytest.mark.parametrize('near', [0.0, math.pi], ids=['periapsis', 'apoapsis'])

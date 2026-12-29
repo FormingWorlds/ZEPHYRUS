@@ -2939,6 +2939,7 @@ def test_caldiroli_efficiency_geometry_conversion():
     'phases, rival, expected',
     [
         ([(1, 5, 5, False, True)], -math.inf, {'nozzle_saturated'}),
+        ([(1, 5, 2, True, True)], 3, {'nozzle_saturated', 'power_limited'}),
         (
             [(1, 5, 5, False, True), (1, 2, 2, False, False)],
             3,
@@ -2957,6 +2958,7 @@ def test_caldiroli_efficiency_geometry_conversion():
     ],
     ids=[
         'full lobe, no boil-off',
+        'power limits an open L1 flow below the rival rate',
         'full lobe where L1 leaves',
         'full lobe where boil-off leaves',
         'limited where boil-off leaves',
