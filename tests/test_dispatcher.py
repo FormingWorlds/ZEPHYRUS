@@ -38,7 +38,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from zephyrus.composition import species_mass_amu
+from zephyrus import thermostat as th
+from zephyrus.composition import atomize, mean_particle_mass, species_mass_amu
 from zephyrus.constants import G, amu, kb
 from zephyrus.dispatcher import (
     CANDIDATES,
@@ -302,6 +303,19 @@ def test_el_and_pl_share_the_base_of_the_configured_method():
     assert extended > 1.05 * top and top > 1.05 * fixed
 
 
+def _record_heated_levels(monkeypatch):
+    """List that receives the level of each wind temperature the dispatcher solves for."""
+    levels = []
+    solve = th.solve_wind_temperature
+
+    def record(T_eq, level, *args, **kwargs):
+        levels.append(level)
+        return solve(T_eq, level, *args, **kwargs)
+
+    monkeypatch.setattr(th, 'solve_wind_temperature', record)
+    return levels
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     'gas', [{'H2': 0.9, 'He': 0.1}, {'N2': 0.9, 'H2': 0.1}], ids=['H2', 'N2']
@@ -311,16 +325,23 @@ def test_el_and_pl_share_the_base_of_the_configured_method():
     [('clamp', 1e-5, 'wind'), ('extend', 1e-3, 'photospheric')],
     ids=['on the profile', 'on the extension'],
 )
-def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle):
+def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle, monkeypatch):
     """The base follows the shrinking Hill radius, and the wind has no step where they meet.
 
     A puffy envelope moves toward its star, to the orbit where its surface meets the Hill
     radius. The base is never outside, and one that was moved there raises ``base_clamped``
-    with the distance to the physical base in decades. The three limits of the wind are
-    compared on neighboring orbits all the way in: the Hill radius changes by 4% from one to
-    the next, and no limit by more than 25%. The other outflows keep their own levels: the
-    Jeans rate and the launch of the L1 transfer stay the same.
+    with the distance to the physical base in decades. The EL rate counts the XUV on the disk
+    of the base, also after the move. The gas that sets the wind temperature is the layer that
+    absorbs the XUV, at one optical depth over a scale height (Lopez 2017), or at the pressure
+    of the base before the move when that is deeper. The profile itself is up to ten decades
+    denser there. The
+    three limits of the wind are compared on neighboring orbits all the way in: the Hill
+    radius changes by 4% from one to the next, the EL and PL limits by 8% at most, and the RR
+    limit by 6%. It would change by 13 to 18% with the density of the profile. The other
+    outflows keep their own levels: the Jeans rate and the launch of the L1 transfer stay the
+    same.
     """
+    levels = _record_heated_levels(monkeypatch)
     M_p, R_p = (5 * Me, 1.76 * Re) if 'He' in gas else (1.2 * Me, 3.2 * Re)
     st = DispatchSettings(
         base_out_of_range=policy, nozzle_temperature=nozzle, power_limit=False, tidal=False
@@ -331,15 +352,27 @@ def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle):
         inp = _inputs(
             M_p, R_p, 1500.0, gas, F_xuv=100.0, a=x * a_surface, p_top=p_top, settings=st
         )
+        levels.clear()
         diag = dispatch(inp).diagnostics
         base, hydro = diag['base_level'], diag['hydrodynamic']
         ratio = base['r_m'] / diag['roche']['R_hill_periapsis']
         assert ratio <= 1.0 + 1e-12
+        el = hydro['efficiency'] * math.pi * base['r_m'] ** 2 * 100.0 * R_p / (G * M_p)
+        assert hydro['mdot_el'] == pytest.approx(el, rel=1e-9, abs=0.0)
         if ratio > 1.0 - 1e-12:
             moved += 1
             decades = math.log10(base['p_Pa'] / base['p_physical_Pa'])
             assert base['flags']['base_clamped'] is True and decades > 0.0
             assert base['clamp_decades'] == pytest.approx(decades, rel=1e-12, abs=0.0)
+            heated = levels[0]
+            atoms = atomize(gas)
+            sigma = th.front_constants(atoms)[2] * 1e-4
+            weight = mean_particle_mass(atoms) * G * M_p / base['r_m'] ** 2
+            floor = p_top if policy == 'clamp' else base['p_physical_Pa']
+            absorbs = min(max(weight / sigma, floor), base['p_Pa'])
+            assert heated['r'] == base['r_m'] and heated['T'] == base['T_K']
+            assert heated['p'] == pytest.approx(absorbs, rel=1e-9, abs=0.0)
+            assert heated['n'] * kb * heated['T'] == pytest.approx(absorbs, rel=1e-9, abs=0.0)
             if nozzle == 'wind':
                 assert diag['nozzle']['r_launch'] > diag['roche']['R_hill_periapsis']
         limits = np.log([hydro['mdot_el'], hydro['mdot_rr'], hydro['mdot_pl']])
@@ -349,10 +382,36 @@ def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle):
             diag['nozzle']['r_launch'],
         )
         if last is not None:
-            assert np.abs(limits - last[0]).max() < 0.25
+            assert np.abs(limits - last[0]).max() < 0.09
+            assert abs(limits[1] - last[0][1]) < 0.06
             assert own == pytest.approx(last[1], rel=1e-12, abs=0.0)
         last = limits, own
     assert 5 < moved < 64
+
+
+@pytest.mark.physics_invariant
+def test_a_base_at_a_fixed_pressure_keeps_it_at_the_hill_radius(monkeypatch):
+    """With ``fixed_pressure``, a base moved to the Hill radius heats gas at the set pressure.
+
+    Both settings are away from the Lopez (2017) pressure there, about 9e-5 Pa, which plays no
+    part. The profile at the Hill radius is more than 100 times denser. A set pressure deeper
+    than the Hill radius does not move the base.
+    """
+    levels = _record_heated_levels(monkeypatch)
+    M_p, R_p, gas = 5 * Me, 1.76 * Re, {'H2': 0.9, 'He': 0.1}
+    a = 1.3 * R_p * (3.0 * Ms / M_p) ** (1.0 / 3.0)
+    for p_base, moved in ((1e-3, True), (1e-2, True), (1e6, False)):
+        st = DispatchSettings(base_method='fixed_pressure', P_base_fixed=p_base)
+        levels.clear()
+        diag = dispatch(
+            _inputs(M_p, R_p, 1500.0, gas, F_xuv=100.0, a=a, settings=st)
+        ).diagnostics
+        base, r_hill = diag['base_level'], diag['roche']['R_hill_periapsis']
+        assert (base['r_m'] == pytest.approx(r_hill, rel=1e-12, abs=0.0)) is moved
+        assert (base['p_Pa'] > 100.0 * p_base) is moved
+        assert levels[0]['p'] == pytest.approx(p_base, rel=1e-9, abs=0.0)
+        n = p_base / (kb * levels[0]['T'])
+        assert levels[0]['n'] == pytest.approx(n, rel=1e-9, abs=0.0)
 
 
 def _base_radius(inp):
