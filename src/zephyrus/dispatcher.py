@@ -43,7 +43,7 @@ from zephyrus.profiles import (
 #    (Gupta & Schlichting 2019), competing only when ``residual_mode``
 #    admits it, off by default since its persistence is disputed (Tang et
 #    al. 2024).
-# 2. The hydrodynamic candidate: base bounded by the Hill radius, wind
+# 2. The hydrodynamic candidate: wind base by the configured method, wind
 #    temperature from the thermostat, rate min(EL, RR, PL) with the
 #    winner naming the sub-label.
 # 3. The sonic-point Knudsen switch, past the activation gate only,
