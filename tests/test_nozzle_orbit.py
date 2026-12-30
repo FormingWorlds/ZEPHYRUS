@@ -477,7 +477,6 @@ def test_an_idle_limit_is_the_loss_at_which_it_starts_to_act(state):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.reference_pinned
 def test_the_mean_over_the_orbit_replaces_a_sum_over_phases():
     """The rate stays within 1 percent of the reference at 8 eccentricities up to 0.8.
 
