@@ -491,8 +491,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # nozzle launched on its column, so its flags travel with those candidates.
     free_base, free_flags = _resolve_wind_base(inputs, t_exo)
     # Gas beyond the Hill radius is not bound to the planet, so no wind starts there.
-    lopez = st.base_method == 'lopez' or 'base_method_fallback' in free_flags
-    base = _base_inside(inputs, free_base, t_exo, r_hill, lopez)
+    method = free_flags.get('base_method_fallback', st.base_method)
+    base = _base_inside(inputs, free_base, t_exo, r_hill, method)
     base_flags = dict(free_flags)
     if base is not free_base:
         decades = math.log10(base['p_profile'] / base['p_physical'])
@@ -880,8 +880,9 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     diag['self_consistency'] = dg.self_consistency_screen(inputs.reservoirs, rate, inputs.age)
     diag['rate_floor'] = dg.rate_floor_screen(rate)
     diag['base_level'] = dict(
-        # A base moved to the Hill radius reports the pressure of the profile there.
+        # PROTEUS finds R_xuv from p_Pa, so it is the pressure of the profile at r_m.
         p_Pa=base.get('p_profile', base['p']),
+        p_heated_Pa=base['p'],
         p_physical_Pa=base.get('p_physical'),
         r_m=base['r'],
         T_K=base['T'],
@@ -1033,16 +1034,16 @@ def _resolve_wind_base(inputs: EscapeInputs, t_exo: float) -> tuple[dict, dict]:
 
 
 def _base_inside(
-    inputs: EscapeInputs, base: dict, t_exo: float, r_hill: float, lopez: bool
+    inputs: EscapeInputs, base: dict, t_exo: float, r_hill: float, method: str
 ) -> dict:
     """The wind base, moved to the Hill radius when it lies beyond.
 
-    The temperature and the composition at the Hill radius come from the profile, or from
-    the Bates extension when the profile ends below it. The profile is far too dense there
-    for the XUV to reach that gas, so the pressure is the one where the XUV is absorbed:
-    with ``lopez``, the Lopez (2017) base pressure for the gas and the gravity at the Hill
-    radius, and otherwise the pressure of ``base``. ``p_profile`` is the pressure of the
-    profile there. A planet whose surface lies beyond the Hill radius has its base at the
+    The temperature and the composition there come from the profile, or from the Bates
+    extension when the profile ends below. The XUV does not reach gas as dense as the
+    profile, so the base keeps its pressure from before the move. With the ``method``
+    ``'lopez'`` this pressure rises to the Lopez (2017) base pressure for the gas and the
+    gravity at the new radius. ``p_profile`` is the pressure of the profile there, which the
+    base never exceeds. A planet whose surface lies beyond the Hill radius has its base at the
     surface.
     """
     r = np.asarray(inputs.profile.r, dtype=float)
@@ -1062,25 +1063,20 @@ def _base_inside(
             gamma=st.gamma_bates,
             anchor_decades=st.T_anchor_decades,
         )
-        p = math.exp(float(np.interp(r_edge, ext['r'], np.log(ext['p']))))
-        T = float(np.interp(r_edge, ext['r'], ext['T']))
-        n = p / (kb * T)
-        level = dict(base, p=p, T=T, n=n, rho=n * float(ext['mu']))
-    # At least the pressure of the free base, so a base clamped to the top moves without a step.
-    p_abs = base['p']
-    if lopez:
+        level = dict(
+            base,
+            p=math.exp(float(np.interp(r_edge, ext['r'], np.log(ext['p'])))),
+            T=float(np.interp(r_edge, ext['r'], ext['T'])),
+            mmw=float(ext['mu']),
+        )
+    p = base['p']
+    if method == 'lopez':
         g = G * inputs.M_p / r_edge**2
-        p_abs = max(p_abs, lopez_base_pressure(atomize(level['vmr']), g))
-    thin = min(p_abs / level['p'], 1.0)
-    return dict(
-        level,
-        p=level['p'] * thin,
-        n=level['n'] * thin,
-        rho=level['rho'] * thin,
-        r=r_edge,
-        p_physical=base['p_physical'],
-        p_profile=level['p'],
-    )
+        p = max(p, lopez_base_pressure(atomize(level['vmr']), g))
+    p = min(p, level['p'])
+    n = p / (kb * level['T'])
+    moved = dict(r=r_edge, p=p, n=n, rho=n * level['mmw'], p_physical=base['p_physical'])
+    return dict(level, **moved, p_profile=level['p'])
 
 
 def _wind_flux(F_xuv: float) -> float:

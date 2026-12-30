@@ -38,6 +38,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from zephyrus import profiles
 from zephyrus import thermostat as th
 from zephyrus.composition import atomize, mean_particle_mass, species_mass_amu
 from zephyrus.constants import G, amu, kb
@@ -54,6 +55,7 @@ from zephyrus.dispatcher import (
 )
 from zephyrus.escape import EL_escape
 from zephyrus.hydrodynamic import caldiroli_efficiency
+from zephyrus.hydrostatic import bates_extension
 from zephyrus.knudsen import sigma_mixture
 from zephyrus.nozzle import isothermal_column_density, nozzle_candidate
 from zephyrus.planets_parameters import Me, Ms, Re
@@ -336,10 +338,10 @@ def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle, 
     of the base before the move when that is deeper. The profile itself is up to ten decades
     denser there. The
     three limits of the wind are compared on neighboring orbits all the way in: the Hill
-    radius changes by 4% from one to the next, the EL and PL limits by 8% at most, and the RR
-    limit by 6%. It would change by 13 to 18% with the density of the profile. The other
-    outflows keep their own levels: the Jeans rate and the launch of the L1 transfer stay the
-    same.
+    radius changes by 4% from one to the next, the EL and PL limits with its square, and the
+    RR limit by less than 6%, where the density of the profile would give steps of up to 13 to
+    20%. The other outflows keep their own levels: the Jeans rate and the launch of the L1
+    transfer stay the same.
     """
     levels = _record_heated_levels(monkeypatch)
     M_p, R_p = (5 * Me, 1.76 * Re) if 'He' in gas else (1.2 * Me, 3.2 * Re)
@@ -347,7 +349,7 @@ def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle, 
         base_out_of_range=policy, nozzle_temperature=nozzle, power_limit=False, tidal=False
     )
     a_surface = R_p * (3.0 * Ms / M_p) ** (1.0 / 3.0)  # Hill radius at the surface
-    last, moved = None, 0
+    last, moved, extended = None, 0, 0
     for x in 1.04 ** np.arange(65, 0, -1):
         inp = _inputs(
             M_p, R_p, 1500.0, gas, F_xuv=100.0, a=x * a_surface, p_top=p_top, settings=st
@@ -361,6 +363,7 @@ def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle, 
         assert hydro['mdot_el'] == pytest.approx(el, rel=1e-9, abs=0.0)
         if ratio > 1.0 - 1e-12:
             moved += 1
+            extended += int(base['r_m'] > inp.profile.r[-1])
             decades = math.log10(base['p_Pa'] / base['p_physical_Pa'])
             assert base['flags']['base_clamped'] is True and decades > 0.0
             assert base['clamp_decades'] == pytest.approx(decades, rel=1e-12, abs=0.0)
@@ -382,36 +385,85 @@ def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle, 
             diag['nozzle']['r_launch'],
         )
         if last is not None:
-            assert np.abs(limits - last[0]).max() < 0.09
+            assert np.abs(limits - last[0]).max() < 2.1 * math.log(1.04)
             assert abs(limits[1] - last[0][1]) < 0.06
             assert own == pytest.approx(last[1], rel=1e-12, abs=0.0)
         last = limits, own
     assert 5 < moved < 64
+    assert (extended > 3) is (policy == 'extend')
 
 
 @pytest.mark.physics_invariant
-def test_a_base_at_a_fixed_pressure_keeps_it_at_the_hill_radius(monkeypatch):
-    """With ``fixed_pressure``, a base moved to the Hill radius heats gas at the set pressure.
+@pytest.mark.parametrize(
+    'method, p_boreas',
+    [('lopez', None), ('boreas', None), ('boreas', 2e-5), ('fixed_pressure', None)],
+    ids=['lopez', 'boreas falls back', 'boreas', 'fixed pressure'],
+)
+def test_a_moved_base_takes_the_gas_at_its_new_radius(method, p_boreas, monkeypatch):
+    """A base moved to the Hill radius has the temperature and the gas of that radius.
 
-    Both settings are away from the Lopez (2017) pressure there, about 9e-5 Pa, which plays no
-    part. The profile at the Hill radius is more than 100 times denser. A set pressure deeper
-    than the Hill radius does not move the base.
+    The column gets hotter and changes from steam to H2 with height, so the gas at the Hill
+    radius is told apart from the gas of the base before the move. The Lopez (2017) pressure
+    follows that gas and the gravity there, also when BOREAS gives no answer. A pressure from
+    BOREAS or from the settings, here 2e-5 Pa and below the Lopez value, stays. With the
+    surface beyond the Hill radius, the base is at the surface.
     """
+    monkeypatch.setattr(profiles, '_boreas_base_pressure', lambda *args: p_boreas)
     levels = _record_heated_levels(monkeypatch)
-    M_p, R_p, gas = 5 * Me, 1.76 * Re, {'H2': 0.9, 'He': 0.1}
-    a = 1.3 * R_p * (3.0 * Ms / M_p) ** (1.0 / 3.0)
-    for p_base, moved in ((1e-3, True), (1e-2, True), (1e6, False)):
-        st = DispatchSettings(base_method='fixed_pressure', P_base_fixed=p_base)
+    M_p, R_p = 5 * Me, 1.76 * Re
+    column = _inverted_profile(M_p, R_p, 450.0, 900.0, {'H2': 1.0}, p_top=1e-5, n=2000)
+    light = np.linspace(0.0, 1.0, column.p.size)
+    vmr = {'H2': light, 'H2O': 1.0 - light}
+    mmw = amu * sum(x * species_mass_amu(sp) for sp, x in vmr.items())
+    column = dataclasses.replace(column, vmr=vmr, mmw=mmw)
+    st = DispatchSettings(base_method=method, P_base_fixed=2e-5)
+    a_surface = R_p * (3.0 * Ms / M_p) ** (1.0 / 3.0)
+    for x in (1.3, 0.9):
+        inp = _inputs(M_p, R_p, 700.0, {'H2': 1.0}, F_xuv=100.0, a=x * a_surface, settings=st)
+        inp = dataclasses.replace(inp, profile=column)
         levels.clear()
-        diag = dispatch(
-            _inputs(M_p, R_p, 1500.0, gas, F_xuv=100.0, a=a, settings=st)
-        ).diagnostics
-        base, r_hill = diag['base_level'], diag['roche']['R_hill_periapsis']
-        assert (base['r_m'] == pytest.approx(r_hill, rel=1e-12, abs=0.0)) is moved
-        assert (base['p_Pa'] > 100.0 * p_base) is moved
-        assert levels[0]['p'] == pytest.approx(p_base, rel=1e-9, abs=0.0)
-        n = p_base / (kb * levels[0]['T'])
-        assert levels[0]['n'] == pytest.approx(n, rel=1e-9, abs=0.0)
+        diag = dispatch(inp).diagnostics
+        base, heated = diag['base_level'], levels[0]
+        r_new = max(diag['roche']['R_hill_periapsis'], column.r[0])
+        assert base['r_m'] == heated['r'] == pytest.approx(r_new, rel=1e-12, abs=0.0)
+        gas = {sp: float(np.interp(r_new, column.r, q)) for sp, q in vmr.items()}
+        assert heated['vmr'] == pytest.approx(gas, rel=1e-3, abs=1e-3)
+        T = float(np.interp(r_new, column.r, column.T))
+        assert base['T_K'] == heated['T'] == pytest.approx(T, rel=1e-3, abs=0.0)
+        atoms = atomize(gas)
+        sigma = th.front_constants(atoms)[2] * 1e-4
+        lopez = mean_particle_mass(atoms) * G * M_p / r_new**2 / sigma
+        kept = 2e-5 if method == 'fixed_pressure' or p_boreas else None
+        assert lopez > 3.0 * 2e-5
+        assert base['p_heated_Pa'] == pytest.approx(kept or lopez, rel=1e-3, abs=0.0)
+        rho = base['p_heated_Pa'] * heated['mmw'] / (kb * heated['T'])
+        assert heated['rho'] == pytest.approx(rho, rel=1e-9, abs=0.0)
+        free = wind_base_level(column, M_p, method=method, fixed_pressure=2e-5)[0]
+        assert base['p_physical_Pa'] == pytest.approx(free['p_physical'], rel=1e-12, abs=0.0)
+
+
+@pytest.mark.physics_invariant
+def test_a_moved_base_on_the_extension_takes_its_temperature():
+    """Where the profile ends below the Hill radius, the gas comes from the Bates extension.
+
+    The extension warms from 700 K at the profile top toward an exobase at 1200 K.
+    """
+    M_p, R_p, gas = 5 * Me, 1.76 * Re, {'H2': 0.9, 'He': 0.1}
+    st = DispatchSettings(base_out_of_range='extend', T_exo_value=1200.0)
+    r_top = isothermal_profile(M_p, R_p, 700.0, gas, 1e7, 1.0).r[-1]
+    a = 1.1 * r_top * (3.0 * Ms / M_p) ** (1.0 / 3.0)  # Hill radius 10% above the top
+    inp = _inputs(M_p, R_p, 700.0, gas, F_xuv=100.0, a=a, p_top=1.0, settings=st)
+    diag = dispatch(inp).diagnostics
+    base = diag['base_level']
+    assert base['r_m'] == pytest.approx(diag['roche']['R_hill_periapsis'], rel=1e-12, abs=0.0)
+    assert base['r_m'] > inp.profile.r[-1]
+    ext = bates_extension(
+        inp.profile, M_p, 1200.0, gamma=st.gamma_bates, anchor_decades=st.T_anchor_decades
+    )
+    T = float(np.interp(base['r_m'], ext['r'], ext['T']))
+    assert T > 750.0
+    assert base['T_K'] == pytest.approx(T, rel=1e-9, abs=0.0)
+    assert base['p_heated_Pa'] < base['p_Pa'] < 1.0
 
 
 def _base_radius(inp):
