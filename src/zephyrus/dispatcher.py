@@ -49,9 +49,8 @@ from zephyrus.profiles import (
 #    al. 2024). The power of star and interior caps the candidate, and the
 #    nozzle rate of step 5 too, unless ``power_limit`` is off.
 # 2. The hydrodynamic candidate: wind base by the configured method, at the
-#    Hill radius at most, wind
-#    temperature from the thermostat, rate min(EL, RR, PL) with the
-#    winner naming the sub-label.
+#    Hill radius at most, wind temperature from the thermostat, rate
+#    min(EL, RR, PL) with the winner naming the sub-label.
 # 3. The sonic-point Knudsen switch, past the activation gate only,
 #    confirms the wind or re-routes the point to the hydrostatic branch.
 # 4. The hydrostatic branch: per-species Jeans escape with the
@@ -497,6 +496,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     if base is not free_base:
         decades = math.log10(base['p_profile'] / base['p_physical'])
         base_flags.update(base_clamped=True, base_clamp_decades=decades)
+        if base['r'] <= inputs.profile.r[-1]:
+            # The move brought the base back from the extension to the profile.
+            for flag in ('base_extended', 'base_extension_truncated'):
+                base_flags.pop(flag, None)
     # The XUV is absorbed at the base. A surface beyond the Hill radius adds no disk.
     r_xuv = min(base['r'], r_hill)
     f_mean = _wind_flux(inputs.F_xuv)

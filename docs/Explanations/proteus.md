@@ -130,7 +130,7 @@ Any other string raises `ValueError`. After the loss step, inventories that fall
 | `esc_f_ion_exo` | - | Ionisation fraction at the exobase, -1 when not evaluated |
 | `esc_base_clamp_dex` | - | Decades between the wind base and the profile level used, when the base lay outside the profile or beyond the Hill radius, 0 otherwise |
 | `esc_profile_source` | - | Column read: 1 the latest solve, 2 an earlier converged solve, 3 an isothermal column, 0 not set |
-| `p_xuv`, `R_xuv` | bar, m | Under the dispatcher, the radius of the wind base and the pressure of the profile there. Under `"el"`, `p_xuv` is `Pxuv` and `R_xuv` is re-populated by the atmosphere module |
+| `p_xuv`, `R_xuv` | bar, m | Under the dispatcher, the pressure of the profile at the wind base and the radius of the base. Under `"el"`, `p_xuv` is `Pxuv` and `R_xuv` is re-populated by the atmosphere module |
 | `{e}_kg_total` | kg | Updated by `calc_new_elements` after time-integrating the loss over `dt` |
 
 The dispatcher flags of each step are written to the PROTEUS log.
