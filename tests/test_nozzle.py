@@ -384,15 +384,14 @@ def test_collisionality_at_l1_gates_each_phase():
     )[1]
     assert 0.0 < ecc_mid['applicable_orbit_fraction'] < 1.0
     # The flow of each phase gives the applicable rate and its arc, also below a rate limit.
-    w = [1.0 - 0.3 * math.cos((i + 0.5) * math.pi / 32) for i in range(64)]
     limit = 0.5 * ecc_mid['rate_applicable_kg_s']
     held = nozzle_candidate(
         m_p, m_s, a, 0.3, rho, r_ph, t, mu_kg, rate_limit=lambda *phase: limit
     )[1]
     assert 0.0 < held['power_limited_orbit_fraction']
-    assert max(flow for *_, flow in held['phases']) == limit
+    assert max(phase.flow for phase in held['phases']) == limit
     for detail in (ecc_mid, held):
-        flows = [flow for *_, flow in detail['phases']]
+        w, *_, flows, _, _ = zip(*detail['phases'])
         mean = sum(x * (flow or 0.0) for x, flow in zip(w, flows, strict=True)) / sum(w)
         assert detail['rate_applicable_kg_s'] == pytest.approx(mean, rel=1e-12, abs=0.0)
         arc = sum(x for x, flow in zip(w, flows) if flow is not None) / sum(w)
@@ -412,7 +411,7 @@ def test_collisionality_at_l1_gates_each_phase():
         rate_limit=lambda *phase: 0.0,
     )[1]
     assert not shut['applicable'] and ecc_mid['power_limited_orbit_fraction'] == 0.0
-    assert [flow for *_, flow in shut['phases']] == [None] * 64
+    assert {phase.flow for phase in shut['phases']} == {None}
     assert shut['power_limited_orbit_fraction'] == ecc_mid['applicable_orbit_fraction']
     for bad in (0.0, -1.0, math.inf, math.nan):
         with pytest.raises(ValueError, match='sigma_m2'):
@@ -491,18 +490,16 @@ def test_public_surface_rejects_unphysical_arguments():
     assert rate > 0.0
 
 
-def test_orbit_average_rejects_an_empty_quadrature():
-    """A non-positive phase count raises rather than dividing by zero.
+def test_a_circular_orbit_has_the_rate_at_its_only_distance():
+    """At e = 0 the mean is the rate of the closed form, bit for bit, and it has 1 phase.
 
-    The orbit average sums Kepler weights over ``n_phase`` midpoint nodes,
-    so a count below one has no weight to divide by. A single node is
-    legal and, on a circular orbit, exact.
+    A sum of equal phases changes the last digits. At e = 1e-8 the mean differs by the
+    square of e at most, so it is the same to round-off.
     """
-    m_p, m_s, a = 3.0 * Me, Ms, 0.05 * AU
-    args = (m_p, m_s, a, 0.0, 1e-6, 2.0 * Re, 1200.0, 2.3 * amu)
-    for bad in (0, -1):
-        with pytest.raises(ValueError, match='n_phase'):
-            nozzle_candidate(*args, n_phase=bad)
-    one, _ = nozzle_candidate(*args, n_phase=1)
-    many, _ = nozzle_candidate(*args, n_phase=64)
-    assert one == pytest.approx(many, rel=1e-12)
+    args = (3.0 * Me, Ms, 0.05 * AU)
+    gas = (1e-6, 2.0 * Re, 1200.0, 2.3 * amu)
+    rate, detail = nozzle_candidate(*args, 0.0, *gas)
+    assert rate == detail['rate_periapsis_kg_s'] == detail['rate_apoapsis_kg_s'] > 0.0
+    assert len(detail['phases']) == 1 and detail['applicable_orbit_fraction'] in (0.0, 1.0)
+    almost, _ = nozzle_candidate(*args, 1e-8, *gas)
+    assert almost == pytest.approx(rate, rel=1e-12)

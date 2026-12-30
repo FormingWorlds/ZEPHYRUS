@@ -10,6 +10,8 @@
         - gas_heat
         - lift
         - orbit_mean
+        - budget_switches
+        - switch_angles
         - orbit_budget
         - check_rate
       show_source: true
