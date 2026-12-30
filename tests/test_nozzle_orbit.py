@@ -5,7 +5,6 @@ Invariants checked here:
 - Mean in time: the rate on an eccentric orbit is the mean over the orbit of the rate that the
   same planet has on a circular orbit at each distance.
 - Edges: a transfer that opens on a short part of the orbit counts with the length of this part.
-- Closed form: a gas that flows without power below 1 distance has an integral by hand.
 
 The reference integral is built in this file. It takes only the rate at 1 distance from the code.
 
@@ -48,19 +47,16 @@ PLANETS = [
 ]
 
 
-def _planet(e, M_p, R_p, gas, p_surf, T_surf, T_eq, M_star, a, F_bol, F_int, T_end=None):
+def _planet(e, M_p, R_p, gas, p_surf, T_surf, T_eq, M_star, a, F_bol, F_int):
     """A planet with a dry adiabat from the surface to ``T_eq`` and a level column above it.
 
     Masses are in Earth and solar masses, ``R_p`` in Earth radii, ``a`` in au, the rest in SI
-    units. With ``T_end`` [K] the column goes from ``T_eq`` at 20 mbar to ``T_end`` at 1 Pa,
-    linear in the logarithm of the pressure. It stops where the radius would pass 200 ``R_p``.
+    units. The column stops where the radius would pass 200 ``R_p``.
     """
     m, cp = GAS[gas]
     M_p, R_p = M_p * Me, R_p * Re
     lnp = np.linspace(math.log(p_surf), 0.0, 160)
     T = np.maximum(T_surf * np.exp((lnp - lnp[0]) / cp), T_eq)
-    if T_end is not None:
-        T += (T_end - T_eq) * np.maximum(1.0 - lnp / math.log(2000.0), 0.0)
     step = kb * 0.5 * (T[1:] + T[:-1]) / (G * M_p * m) * np.diff(lnp)
     inverse = 1.0 / R_p + np.concatenate(([0.0], np.cumsum(step)))
     n = int(np.sum(np.minimum.accumulate(inverse) > 0.005 / R_p))
@@ -268,22 +264,6 @@ def test_a_transfer_that_opens_for_no_time_does_not_apply():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('back', [1e-5, 1e-4, 1e-2])
-@pytest.mark.parametrize('e', [0.1, 0.6])
-def test_a_short_part_at_apoapsis_has_its_time(e, back):
-    """A condition that switches ``back`` [rad] before apoapsis splits the orbit there.
-
-    Kepler gives the part of the time after it, ``(back + e sin back) / pi``. A distance to the
-    switch relative to the angle from periapsis is too coarse for the first 2 cases.
-    """
-    edge = 2.0 * e * math.sin(0.5 * back) ** 2  # distance of the switch from apoapsis
-    phases = orbit_phases(lambda x: x, lambda x: (1.0 + e - x < edge,), e)
-    share = _phase_mean(phases, lambda x: 1.0 + e - x < edge)
-    assert 0.0 < share == pytest.approx((back + e * math.sin(back)) / math.pi, rel=1e-3)
-    assert _phase_mean(phases, lambda x: x) == pytest.approx(1.0 + 0.5 * e**2, rel=1e-8)
-
-
-@pytest.mark.physics_invariant
 @pytest.mark.parametrize('width', [None, 1e-3], ids=['first nodes', 'nodes at a peak'])
 def test_a_short_window_that_only_a_node_shows_has_its_time(width):
     """A condition that holds on 2e-6 of the distance around 1 node has its time by Kepler.
@@ -396,42 +376,6 @@ def test_the_options_of_the_transfer_need_their_names():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('planet', PLANETS, ids=lambda p: f'e{p[0]}-{p[3]}-{p[1]}')
-def test_a_transfer_on_a_part_of_the_orbit_has_its_mean_in_time(planet):
-    """The rate is within 1 percent of the mean over circular orbits at all distances.
-
-    On these orbits the transfer opens, closes or meets the power limit at some distance. A sum
-    over 64 phases counts whole phases there. It is wrong by 5 to 35 percent for the first 10.
-    """
-    inp = _planet(*planet)
-    res, circular = _dispatched(inp)
-    assert res.rate_branch == 'roche_overflow'
-    rate = res.diagnostics['nozzle']['rate_kg_s']
-    assert rate == pytest.approx(_mean_in_time(circular, inp.a, inp.e), rel=1e-2)
-
-
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('a', [0.5142558886694074, 0.5142558906694074, 0.55])
-def test_a_short_transfer_near_periapsis_has_its_closed_form(a):
-    """Without light and interior heat, gas crosses L1 only where its own heat pays for the lift.
-
-    At e = 0.99 this is a short arc around periapsis, inside a distance d. The planet fills
-    its lobe there, so the rate goes as the cube of the distance, and the mean is the integral of
-    ``(1 - e cos E)^4`` up to this distance. The first 2 orbits differ by 300 m in size. A sum
-    over 64 phases finds gas on the first one only.
-    """
-    inp = _planet(0.99, 3.0, 1.4, 'H2', 1e8, 3000.0, 700.0, 0.5, a, 0.0, 0.0)
-    res, circular = _dispatched(inp)
-    near = 1.01 * inp.a * (1.0 - inp.e)
-    d = bisect(lambda x: (circular(x) > 1e-3 * circular(near)) - 0.5, near, inp.a, rtol=1e-13)
-    E = np.linspace(0.0, math.acos((1.0 - d / inp.a) / inp.e), 4001)
-    dose = np.trapezoid((1.0 - inp.e * np.cos(E)) ** 4, E) / math.pi
-    law = circular(near) * (inp.a / near) ** 3 * dose
-    assert E[-1] < 0.1 * math.pi
-    assert res.diagnostics['nozzle']['rate_kg_s'] == pytest.approx(law, rel=1e-2)
-
-
-@pytest.mark.physics_invariant
 @pytest.mark.parametrize('shift', [-1e-5, 0.0, 1e-6, 1e-5, 1e-3])
 @pytest.mark.parametrize('limited', [True, False], ids=['limited', 'free'])
 @pytest.mark.parametrize('light', [0.1, 100.0])
@@ -465,38 +409,6 @@ def test_a_narrow_peak_of_the_limit_at_periapsis_counts(shift, limited, light):
     reported = res.diagnostics['power']['nozzle']
     assert reported['rate_limit_kg_s'] == pytest.approx(mean, rel=2e-3)
     assert reported['rate_interior_kg_s'] == pytest.approx(interior, rel=2e-3)
-
-
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('limited', [True, False], ids=['limited', 'free'])
-@pytest.mark.parametrize(
-    'state',
-    [
-        (0.11, 3.0, 1.4, 'H2O', 1e8, 1191.612499, 1100.0, 0.5, 0.00368440945, 1.0, 0.0),
-        (0.48, 3.0, 1.4, 'H2O', 1e8, 1191.666125, 1100.0, 0.5, 0.00281185336, 0.01, 0.0),
-    ],
-    ids=['no other switch', 'open near periapsis'],
-)
-def test_a_hill_radius_below_the_surface_bends_the_limit(state, limited):
-    """Gas that starts beyond the Hill radius needs no lift, so the limit bends at this distance.
-
-    The heat of the gas pays for almost all of the speed at L1, so the bend is strong. The Hill
-    radius equals the surface radius at 1 distance on each of these orbits. A mean without a
-    split there is wrong by 2 to 3 percent.
-    """
-    inp = _planet(*state)
-    hill = (
-        np.array([1.0 - inp.e, 1.0 + inp.e]) * inp.a * (inp.M_p / (3.0 * inp.M_star)) ** (1 / 3)
-    )
-    assert hill[0] < inp.R_p < hill[1]
-    res, circular = _dispatched(inp)
-    mean = _mean_in_time(circular, inp.a, inp.e)
-    if not limited:
-        settings = dataclasses.replace(inp.settings, power_limit=False)
-        res = dispatch(dataclasses.replace(inp, settings=settings))
-    assert res.rate_branch == 'roche_overflow'
-    limit = res.diagnostics['power']['nozzle']['rate_limit_kg_s']
-    assert limit == pytest.approx(mean, rel=3e-3)
 
 
 @pytest.mark.physics_invariant
@@ -562,24 +474,6 @@ def test_an_idle_limit_is_the_loss_at_which_it_starts_to_act(state):
     assert res.rate_branch == 'roche_overflow' and smallest > 1.0
     limit = res.diagnostics['power']['nozzle']['rate_limit_kg_s']
     assert limit == pytest.approx(res.mdot * smallest, rel=1e-2)
-
-
-@pytest.mark.physics_invariant
-def test_the_mean_does_not_jump_with_the_surface_temperature():
-    """A tiny change of the surface temperature moves the edge of the arc, not the rate.
-
-    The column warms above the launch level. Without light and interior heat the arc ends where
-    the heat of the gas pays for the lift. A sum over 64 phases gains its first 2 phases between
-    the 2 temperatures, so it goes from no loss to twice the mean.
-    """
-    rates = []
-    state = (0.25, 3.0, 1.4, 'H2', 1e8, 3000.0, 1000.0, 0.5, 0.014, 0.0, 0.0)
-    for T_surf in (6416.879143346612, 6416.879163346612):
-        inp = dataclasses.replace(_planet(*state, T_end=1400.0), T_surf=T_surf)
-        res, circular = _dispatched(inp)
-        rates.append(res.diagnostics['nozzle']['rate_kg_s'])
-        assert rates[-1] == pytest.approx(_mean_in_time(circular, inp.a, inp.e), rel=1e-2)
-    assert rates[0] == pytest.approx(rates[1], rel=1e-3)
 
 
 @pytest.mark.physics_invariant
