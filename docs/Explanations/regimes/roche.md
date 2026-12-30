@@ -106,7 +106,7 @@ Where an answer differs between 2 neighbouring points, bisection finds the switc
 - The temperature is linear between 2 levels of the column, so the rate also bends where the gas at L1 passes a level. The code does not look for these points. A steep step in temperature between 2 levels makes the mean less accurate.
 - If the limit acts nowhere, `rate_limit_kg_s` rests on the smallest limit over gas flow of all points that the code has looked at. A temperature that rises and falls with height can have its smallest value between them. The reported limit is then too high, by several percent for a warm layer of 10 K where the heat of the gas pays for almost all of the lift. The rate does not depend on it.
 
-**Where this is checked.** `test_the_mean_over_the_orbit_replaces_a_sum_over_phases` in `tests/test_nozzle_orbit.py` compares the mean with an integral over circular orbits. It uses the same formula for the rate, so it tests the mean and not the rate itself. The 2 agree within 1% for 11 planets at eccentricities up to 0.8.
+**Where this is checked.** `test_the_mean_over_the_orbit_replaces_a_sum_over_phases` in `tests/test_nozzle_orbit.py` compares the mean of the rate with an integral over circular orbits. It uses the same formula for the rate, so it tests the mean and not the rate itself. It takes 11 planets at 8 eccentricities up to 0.8. The 2 agree within 1% on the 40 of these 88 orbits where gas crosses L1. The test does not check `rate_limit_kg_s`.
 
 ## The Roche screen
 

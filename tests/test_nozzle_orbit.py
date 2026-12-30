@@ -498,6 +498,8 @@ def test_the_mean_over_the_orbit_replaces_a_sum_over_phases():
                 continue
             w = 1.0 - e * np.cos((np.arange(32) + 0.5) * math.pi / 32)
             total = np.average([circular(inp.a * x) for x in w], weights=w)
+            if e == e_0:  # the transfer is the largest loss, also if it is short
+                assert res.rate_branch == 'roche_overflow'
             errors.append(abs(res.diagnostics['nozzle']['rate_kg_s'] / mean - 1.0))
             midpoint_errors.append(abs(total / mean - 1.0))
         worst.append(max(midpoint_errors))
