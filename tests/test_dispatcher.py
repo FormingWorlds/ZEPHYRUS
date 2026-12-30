@@ -335,12 +335,12 @@ def test_the_wind_base_stays_inside_the_hill_radius(gas, policy, p_top, nozzle, 
     with the distance to the physical base in decades. The EL rate counts the XUV on the disk
     of the base, also after the move. The gas that sets the wind temperature is the layer that
     absorbs the XUV, at one optical depth over a scale height (Lopez 2017), or at the pressure
-    of the base before the move when that is deeper. The profile itself is up to more than ten
-    decades denser there. The three limits of the wind are compared on neighboring orbits all the way
-    in: the Hill radius changes by 4% from one to the next, the EL and PL limits with its
-    square, and at this flux the RR limit by less than 6%, where the density of the profile would give
-    steps of up to 13 to 20%. The other outflows keep their own levels: the Jeans rate and the
-    launch of the L1 transfer stay the same.
+    of the base before the move when that is deeper. The profile itself can be more than ten
+    decades denser there. The three limits of the wind are compared on neighboring orbits all
+    the way in: the Hill radius changes by 4% from one to the next, the EL and PL limits with
+    its square, and at this flux the RR limit by less than 6%, where the density of the
+    profile would give steps of up to 13% or 20%. The other outflows keep their own levels: the
+    Jeans rate and the launch of the L1 transfer stay the same.
     """
     levels = _record_heated_levels(monkeypatch)
     M_p, R_p = (5 * Me, 1.76 * Re) if 'He' in gas else (1.2 * Me, 3.2 * Re)

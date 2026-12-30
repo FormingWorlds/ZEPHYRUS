@@ -498,8 +498,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         base_flags.update(base_clamped=True, base_clamp_decades=decades)
         if base['r'] <= inputs.profile.r[-1]:
             # The move brought the base back from the extension to the profile.
-            for flag in ('base_extended', 'base_extension_truncated'):
-                base_flags.pop(flag, None)
+            base_flags.pop('base_extended', None)
     # The XUV is absorbed at the base. A surface beyond the Hill radius adds no disk.
     r_xuv = min(base['r'], r_hill)
     f_mean = _wind_flux(inputs.F_xuv)
