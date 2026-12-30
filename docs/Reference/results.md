@@ -38,7 +38,9 @@ The `effect` column says whether the returned rate already reflects the flag or 
 
 ### The working levels
 
-The five `base_` flags describe the XUV wind base. They reach `flags` when the XUV wind won the rate, or the L1 transfer launched on the wind's own column (`nozzle_temperature = 'wind'`), since no other candidate stands on that level, and `diagnostics['base_level']['flags']` carries them on every call.
+The five `base_` flags describe the launch level. For the XUV wind, `diagnostics['base_level']['flags']` records them on every call, even when another flow wins. The wind base is bounded by the Hill radius. If the wind wins, its flags also appear in `flags`.
+
+When the L1 transfer wins with `nozzle_temperature = 'wind'`, the flags in `flags` refer to the launch level **before** the Hill bound and to the thermostat at that level. They can differ from the wind diagnostics. See `diagnostics['nozzle']['r_launch']` for the launch radius in metres.
 
 | Flag | Value | Meaning | Effect |
 |---|---|---|---|
