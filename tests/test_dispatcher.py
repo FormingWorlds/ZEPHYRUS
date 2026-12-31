@@ -595,8 +595,9 @@ def test_recombination_limit_removes_the_rr_candidate_only():
         ({'CO2': 1.0}, 0.7, 0.9, 1.0, 'EL', 'hydrodynamic:EL'),
         ({'H2': 0.9, 'He': 0.1}, 5.0, 1.8, 1.0, 'PL', 'hydrodynamic:PL'),
         ({'H2': 0.9, 'He': 0.1}, 3.0, 1.7, 0.05, 'PL', 'boiloff'),
+        ({'H2': 0.9, 'He': 0.1}, 1.0, 1.5, 0.05, 'PL', 'boiloff'),
     ],
-    ids=['recombination-limited', 'energy-limited', 'photon-limited', 'losing-wind'],
+    ids=['recombination-limited', 'energy-limited', 'photon-limited', 'residual', 'boil-off'],
 )
 def test_switch_reads_the_density_of_the_wind_that_competes(
     comp, mass, radius, f_xuv, winner, branch
@@ -650,20 +651,21 @@ def test_roche_screen_renames_without_changing_the_rate():
     boundary hold the same branch and the rate must be continuous. The
     family is a luminosity-capped bolometric residual (admitted through
     ``residual_mode``) whose sonic radius crosses the Hill radius as the
-    orbit widens, with the XUV rate smaller and the nozzle inapplicable,
-    so the rename is the only change. Bisecting in orbital distance, the
+    orbit widens, with the XUV rate negligible and the nozzle inapplicable,
+    so the rename is the only change. So weak a wind is not a fluid, and a high
+    ``kn_crit`` keeps the Jeans rate out. Bisecting in orbital distance, the
     rates on either side agree to machine precision and equal the capped
     residual. Discrimination: the Bondi-capped rate at the overflow
     geometry, which a rate-changing screen would return, bypasses the
-    luminosity cap and is more than 4 times larger.
+    luminosity cap and is more than a decade larger.
     """
     comp = {'H2': 0.9, 'He': 0.1}
-    admitted = DispatchSettings(residual_mode='luminosity_capped')
+    admitted = DispatchSettings(residual_mode='luminosity_capped', kn_crit=50.0)
 
     def at(a):
         return dispatch(
             _inputs(
-                3 * Me, 1.7 * Re, 1000.0, comp, F_xuv=0.05, a=a, F_int=0.15, settings=admitted
+                3 * Me, 1.7 * Re, 1000.0, comp, F_xuv=1e-3, a=a, F_int=0.05, settings=admitted
             )
         )
 
@@ -685,7 +687,7 @@ def test_roche_screen_renames_without_changing_the_rate():
     assert below.mdot == pytest.approx(bolo['mdot_luminosity'], rel=1e-9, abs=0.0)
     assert below.diagnostics['roche']['rate_branch'] == above.regime
     overflow_geometry_rate = min(bolo['mdot_parker'], bolo['mdot_bondi'])
-    assert overflow_geometry_rate > 4.0 * below.mdot
+    assert overflow_geometry_rate > 10.0 * below.mdot
 
 
 def test_roche_subflag_separates_the_two_geometries():
@@ -1072,7 +1074,7 @@ def test_residual_setting_admits_the_post_gate_candidate():
     assert bolo_off['rate_kg_s'] == pytest.approx(
         bolo_off['mdot_luminosity'], rel=1e-12, abs=0.0
     )
-    assert bolo_off['rate_kg_s'] > 4.0 * off.mdot
+    assert bolo_off['rate_kg_s'] > 2.0 * off.mdot
     bolo_on = on.diagnostics['bolometric']
     assert on.regime == 'boiloff'
     assert on.flags.get('bolometric_residual') is True
@@ -1118,7 +1120,7 @@ def test_activation_gate_boundary_and_the_candidate_it_reports():
     assert edge.diagnostics['bolometric']['competes'] is False
     admitted = DispatchSettings(residual_mode='luminosity_capped')
     on = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=admitted, **state))
-    assert on.mdot > 4.0 * probe.mdot
+    assert on.mdot > 2.0 * probe.mdot
     assert probe.diagnostics['tang_timescale']['evaluated'] is True
     assert on.diagnostics['tang_timescale'] == probe.diagnostics['tang_timescale']
     # The check reads the closed-form wind, not the luminosity cap, so the

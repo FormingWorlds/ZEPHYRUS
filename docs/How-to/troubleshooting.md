@@ -129,7 +129,7 @@ Points whose flow radius exceeds two thirds of the Hill radius raise `near_roche
 
 **Cause.** The fit was made on sub-Neptunes through hot Jupiters. A one Earth-mass planet sits below the gravitational potential range it covers, so the value is an extrapolation, and the flag says so rather than silently refusing.
 
-**What to do.** Below the fit's flux bound the value is rejected outright and `caldiroli_below_flux_bound` plus `efficiency_fallback_fixed` tell you the fixed setting was used instead. Outside the potential box, prefer a swept fixed efficiency over the extrapolated fit, and report the sweep range rather than one value. The efficiency jumps at the flux bound, and the Knudsen number follows the rate, so a wind can stop where the flux rises past the bound and start again at a higher flux.
+**What to do.** Below the fit's flux bound the value is rejected outright and `caldiroli_below_flux_bound` plus `efficiency_fallback_fixed` tell you the fixed setting was used instead. Outside the potential box, prefer a swept fixed efficiency over the extrapolated fit, and report the sweep range rather than one value. The efficiency jumps at the flux bound, and the Knudsen number follows the rate, so a wind can stop where the flux rises past the bound and start again at a higher flux. The rate can rise between the two, and the hydrostatic result there carries no `caldiroli` flag.
 
 ## When none of the above applies
 
