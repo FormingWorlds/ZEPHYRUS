@@ -481,9 +481,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
 
     bolo_budget = boil_mean()
     bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
-    # Candidate warnings are merged only if that candidate wins, so the flags
-    # describe the dispatched rate; input-hygiene flags describe the state
-    # and merge as they are found.
+    # Candidate warnings are merged if that candidate wins, and those of the wind also
+    # on a hydrostatic result; input-hygiene flags merge as they are found.
     bolo_flags = bolo['flags']
     if st.power_limit and bolo_ceiling < bolo_rate:
         bolo_rate = bolo_ceiling
@@ -503,8 +502,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # Resolved once so the hydrostatic upper structure and the extended wind
     # base are built at the same exobase temperature.
     t_exo = _resolve_t_exo(inputs, channels)
-    # The wind base sets only the XUV wind (all three of its limits) and a
-    # nozzle launched on its column, so its flags travel with those candidates.
+    # The wind base sets only the XUV wind (all three of its limits) and a nozzle launched
+    # on its column, so its flags travel with those and with a verdict against the wind.
     free_base, free_flags = _resolve_wind_base(inputs, t_exo)
     # Gas beyond the Hill radius is not bound to the planet, so no wind starts there.
     method = free_flags.get('base_method_fallback', st.base_method)
@@ -805,8 +804,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         flags.update(candidate_flags['boiloff' if gate_open else 'residual'], **nozzle_flags)
         diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = budget
         ceiling = budget['rate_limit_kg_s']
-    # Only the warnings of the outflows that leave reach the result, and those of the wind
-    # where its rate made the switch reject it.
+    # Only the warnings of the outflows that leave reach the result. A hydrostatic verdict
+    # also depends on the wind that the switch rejected.
     if winner == 'hydrostatic':
         flags.update(hydro_flags)
     flags.update(candidate_flags[winner])

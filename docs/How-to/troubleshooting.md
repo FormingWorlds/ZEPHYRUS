@@ -25,23 +25,23 @@ Start with the two questions that dispose of most surprises:
 
 ## `thermostat_clamped` fired
 
-**Symptom.** The wind temperature sits at a bracket edge, usually $50\,000$ K.
+**Symptom.** The wind temperature sits at an edge of its range, at $50\,000$ K (`'high'`) or at the equilibrium temperature (`'low'`). The flag appears on hydrodynamic and on hydrostatic results.
 
-**Cause.** The local heating against cooling balance had no root in the bracket. At a dense wind base this is physical: electron densities far above the critical densities of the forbidden lines quench the line coolants collisionally, so nothing balances the heating and the wind runs hot.
+**Cause.** The local heating against cooling balance had no root in the bracket. At a dense wind base this is physical: electron densities far above the critical densities of the forbidden lines quench the line coolants collisionally, so nothing balances the heating and the wind runs hot. At a low XUV flux, mostly on atmospheres that cool well such as CO$_2$, the cooling is already stronger than the heating at the equilibrium temperature, and the wind is held there.
 
-**What to do.** Read `diagnostics['hydrodynamic']['T_wind']` and decide whether that temperature is one you are willing to carry. It propagates: the sound speed, the barometric exponent, and the recombination coefficient all depend on it, so it moves the boundaries between the hydrodynamic sub-labels. The thermostat evaluates one level and does not model the temperature structure through the sonic region, which is the limitation behind the clamp.
+**What to do.** Read `diagnostics['hydrodynamic']['T_wind']` and decide whether that temperature is one you are willing to carry. It propagates: the sound speed, the barometric exponent, and the recombination coefficient all depend on it, so it moves the boundaries between the hydrodynamic sub-labels. It also sets the sonic radius and the speed there, and with them the Knudsen number that decides between a wind and hydrostatic escape. The thermostat evaluates one level and does not model the temperature structure through the sonic region, which is the limitation behind the clamp.
 
 ## `subcritical_sonic` fired
 
-**Symptom.** The flag on a hydrodynamic verdict, sometimes with the label `hydrodynamic:RR`.
+**Symptom.** The flag on a hydrodynamic or a hydrostatic result.
 
 **Cause.** The isothermal sonic radius $R_\mathrm{s} = G M_\mathrm{p} / (2 c_\mathrm{s}^2)$ came out below the wind base, which happens when the base Jeans parameter $\lambda_\mathrm{b} = G M_\mathrm{p} / (R_\mathrm{base} c_\mathrm{s}^2)$ drops below 2. The gas at the base is then already unbound in the isothermal sense: there is no subsonic region above the base for a wind to accelerate through, so there is no transonic point to anchor a rate on. The branch responds by flooring the sonic radius at the base and dropping the barometric factor, which keeps the rate finite and continuous, and flags that it did.
 
-Physically, a state in that corner is not an XUV wind launched at an ionisation front. It is the blow-off corner, where the whole upper atmosphere streams away, the transonic point sits below the base, and the rate is set by the energy supplied rather than by radiation. The boil-off branch, admitted by the restricted Jeans parameter, describes that corner, and most states that raise this flag are labelled `boiloff` or `roche_overflow` for that reason.
+Physically, a state in that corner is not an XUV wind launched at an ionisation front. It is the blow-off corner, where the whole upper atmosphere streams away, the transonic point sits below the base, and the rate is set by the energy supplied rather than by radiation. The boil-off branch, admitted by the restricted Jeans parameter, describes that corner. A result with the label `boiloff` does not carry the flag.
 
 **What to do.** Read `diagnostics['hydrodynamic']['rr_chain']['lambda_b']` and `diagnostics['hydrodynamic']['selection_mechanism']` together, then split by which candidate won:
 
-- `EL-selected`: the flag is informational. The energy-limited rate is an energy budget and never used the sonic point, so it survives the condition intact.
+- `EL-selected` or `PL-selected`: the rate counts energy or photons and never used the sonic point, so it survives the condition intact. The Knudsen number is then evaluated at the wind base, and it can still decide between a wind and hydrostatic escape.
 - `RR-selected:subcritical-floor`: the number is a floored placeholder rather than a rate, because the minimum compared a real energy-limited rate against a formula evaluated outside its own domain. Compare against the bolometric candidate in `diagnostics['bolometric']` before using it, and expect the label to be one of the extreme ones.
 
 ## The label is `hydrodynamic:RR` and you want to know why

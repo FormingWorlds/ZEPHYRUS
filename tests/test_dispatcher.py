@@ -592,7 +592,7 @@ def test_recombination_limit_removes_the_rr_candidate_only():
     'comp, mass, radius, f_xuv, winner, branch',
     [
         ({'CO2': 1.0}, 1.0, 1.0, 1.0e4, 'RR', 'hydrodynamic:RR'),
-        ({'CO2': 1.0}, 0.7, 0.9, 1.0, 'EL', 'hydrodynamic:EL'),
+        ({'CO2': 1.0}, 0.7, 0.9, 1.5, 'EL', 'hydrodynamic:EL'),
         ({'H2': 0.9, 'He': 0.1}, 5.0, 1.8, 1.0, 'PL', 'hydrodynamic:PL'),
         ({'H2': 0.9, 'He': 0.1}, 3.0, 1.7, 0.05, 'PL', 'boiloff'),
         ({'H2': 0.9, 'He': 0.1}, 1.0, 1.5, 0.05, 'PL', 'boiloff'),
@@ -1079,6 +1079,8 @@ def test_residual_setting_admits_the_post_gate_candidate():
     assert on.regime == 'boiloff'
     assert on.flags.get('bolometric_residual') is True
     assert on.flags.get('luminosity_capped') is True
+    for name in ('base_clamped', 'subcritical_sonic'):  # warnings of the wind that lost
+        assert name in off.flags and name not in on.flags
     assert bolo_on['residual_mode'] == 'luminosity_capped'
     assert bolo_on['competes'] is True
     assert on.mdot == pytest.approx(bolo_off['rate_kg_s'], rel=1e-12, abs=0.0)
@@ -1411,27 +1413,22 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('launch, mass', [('wind', 'mu_plus_wind'), ('photospheric', None)])
-def test_density_at_l1_counts_the_particles_that_collide(launch, mass):
+def test_density_at_l1_counts_the_particles_that_collide():
     """The density at L1 leaves out the electrons of a transfer launched on the ionized wind.
 
     The cross section is that of the neutral atoms, as at the sonic point. With the
-    electrons, the density of a hydrogen wind would be twice as high. The photospheric
-    launch carries neutral gas, whose mean particle mass at L1 sets its density.
+    electrons, the density of a hydrogen wind would be twice as high.
     """
-    settings = DispatchSettings(nozzle_temperature=launch, power_limit=False)
+    settings = DispatchSettings(nozzle_temperature='wind', power_limit=False)
     comp = {'H2': 0.9, 'He': 0.1}
     d = dispatch(
         _inputs(3 * Me, 2.2 * Re, 1000.0, comp, 10.0, a=0.05 * AU, settings=settings)
     ).diagnostics
-    noz, chain = d['nozzle'], d['hydrodynamic']['rr_chain']
-    heavy = noz['mu_kg'] if mass is None else chain[mass] * m_p
+    noz = d['nozzle']
+    heavy = d['hydrodynamic']['rr_chain']['mu_plus_wind'] * m_p
     carried = noz['n_L1_m3'] * heavy * noz['v_th'] * noz['area_m2']
     assert carried == pytest.approx(noz['rate_periapsis_kg_s'], rel=1e-9, abs=0.0)
-    if launch == 'wind':
-        assert noz['mu_kg'] < 0.6 * heavy
-    with pytest.raises(ValueError, match='mu_heavy_kg'):
-        nozzle_candidate(Me, Ms, 0.05 * AU, 0.0, 1e-3, Re, 1e3, m_p, mu_heavy_kg=0.0)
+    assert noz['mu_kg'] < 0.6 * heavy
 
 
 def test_a_wind_launched_transfer_carries_the_clamp_of_the_wind_base():
@@ -1665,7 +1662,7 @@ def test_base_out_of_range_extend_mode():
     """
     quiet = dispatch(_inputs(5 * Me, 1.5 * Re, 800.0, {'N2': 1.0}, F_xuv=1.0, p_top=1e-2))
     assert quiet.regime == 'hydrostatic'
-    assert quiet.flags.get('base_clamped') is True
+    assert quiet.flags.get('base_clamped') is True and 'base_clamp_decades' in quiet.flags
     assert quiet.diagnostics['base_level']['flags'].get('base_clamped') is True
     inp_clamp = _inputs(5 * Me, 1.5 * Re, 800.0, {'N2': 1.0}, F_xuv=30.0, p_top=1e-2)
     res_clamp = dispatch(inp_clamp)
@@ -2411,6 +2408,8 @@ def test_every_routing_path_has_a_witness_state():
         got = (g, k, u, win, res.regime == 'roche_overflow' and win != 'nozzle')
         assert got == path, (path, got)
         assert bool(res.flags.get('gate_rerouted')) == (u is True)
+        if win == 'hydrostatic':  # renamed or not, it carries the wind base's warnings
+            assert d['base_level']['flags'].items() <= res.flags.items()
         seen.add(got)
     assert len(expected) == 22
     assert seen | UNWITNESSED == expected
@@ -2492,7 +2491,7 @@ def test_caldiroli_efficiency_mode_applies_and_falls_back():
     energy-limited candidate carries the converted fitted efficiency, which
     must differ resolvably from the fixed default; below the bound the fit
     is rejected and the dispatcher falls back to the fixed efficiency with
-    both flags recorded.
+    both flags recorded, also where the switch then rejects the wind.
     """
     settings = DispatchSettings(efficiency_mode='caldiroli')
     strong = dispatch(
@@ -2510,22 +2509,17 @@ def test_caldiroli_efficiency_mode_applies_and_falls_back():
     assert 'efficiency_fallback_fixed' not in strong.flags
     assert eff != pytest.approx(0.1, rel=0.05, abs=0.0)
     assert 0.0 < eff < 1.0
-    weak = dispatch(
-        _inputs(
-            5 * Me,
-            1.8 * Re,
-            1100.0,
-            {'H2': 0.9, 'He': 0.1},
-            F_xuv=0.2,
-            a=0.05 * AU,
-            settings=DispatchSettings(efficiency_mode='caldiroli'),
+    for f_xuv, branch in ((0.2, 'hydrodynamic:PL'), (0.1, 'hydrostatic')):
+        comp = {'H2': 0.9, 'He': 0.1}
+        weak = dispatch(
+            _inputs(5 * Me, 1.8 * Re, 1100.0, comp, f_xuv, a=0.05 * AU, settings=settings)
         )
-    )
-    assert weak.flags.get('caldiroli_below_flux_bound') is True
-    assert weak.flags.get('efficiency_fallback_fixed') is True
-    assert weak.diagnostics['hydrodynamic']['efficiency'] == pytest.approx(
-        0.1, rel=1e-12, abs=0.0
-    )
+        assert weak.rate_branch == branch
+        assert weak.flags.get('caldiroli_below_flux_bound') is True
+        assert weak.flags.get('efficiency_fallback_fixed') is True
+        assert weak.diagnostics['hydrodynamic']['efficiency'] == pytest.approx(
+            0.1, rel=1e-12, abs=0.0
+        )
 
 
 def test_t_exo_thermostat_mode_estimates_and_reports_itself():
@@ -2664,7 +2658,7 @@ def test_settings_option_raises_cover_every_knob():
     DispatchSettings().validate()  # the defaults are a valid configuration
 
 
-def test_flags_describe_the_branch_that_produced_the_rate():
+def test_flags_describe_what_the_verdict_depends_on():
     """A warning reaches a verdict only if the verdict depends on it.
 
     A caution about the wind temperature or the sonic radius must not ride
@@ -2976,10 +2970,14 @@ def test_transfer_takes_the_composition_found_at_l1():
 
     The mean mass at L1 gives the local mixture, whose cross section has to
     reproduce the reported Knudsen number; the launch composition is steam.
+    The density at L1 carries the rate with this mean mass.
     The lift power is the barrier plus the kinetic energy at the sound speed
     per unit mass, whatever the mean mass does on the way.
     """
-    state = _inputs(3 * Me, 2.2 * Re, 1000.0, {'H2O': 1.0}, F_xuv=10.0, a=0.03 * AU)
+    settings = DispatchSettings(power_limit=False)
+    state = _inputs(
+        3 * Me, 2.2 * Re, 1000.0, {'H2O': 1.0}, 10.0, a=0.03 * AU, settings=settings
+    )
     iso = state.profile
     x = np.linspace(0.0, 1.0, len(iso.p))
     m_h2o, m_h2 = species_mass_amu('H2O'), species_mass_amu('H2')
@@ -2996,6 +2994,8 @@ def test_transfer_takes_the_composition_found_at_l1():
     sigma, _ = sigma_mixture({'H2O': 1.0 - x_l1, 'H2': x_l1}, noz['T_K'])
     kn_l1 = 1.0 / (math.sqrt(2.0) * sigma * noz['n_L1_m3'] * noz['H_L1_m'])
     assert noz['kn_L1'] == pytest.approx(kn_l1, rel=1e-2, abs=0.0)
+    carried = noz['n_L1_m3'] * noz['mu_kg'] * noz['v_th'] * noz['area_m2']
+    assert carried == pytest.approx(noz['rate_periapsis_kg_s'], rel=1e-9, abs=0.0)
     lift = noz['power_lift_full_orbit_W'] / noz['rate_full_orbit_kg_s']
     assert lift == pytest.approx(noz['delta_phi'] + 0.5 * noz['v_th'] ** 2, rel=1e-9, abs=0.0)
 

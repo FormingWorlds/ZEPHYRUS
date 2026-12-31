@@ -534,7 +534,7 @@ def nozzle_candidate(
     mu_heavy_kg : float or None
         Mean mass [kg] of the particles that ``sigma_m2`` belongs to, for the density in the
         L1 Knudsen number. An ionized gas needs it, because its ``mu_kg`` also counts the
-        electrons. ``None`` takes the mean particle mass at L1.
+        electrons. ``None`` takes the mean particle mass at L1. It holds with ``column`` too.
     kn_crit : float
         Knudsen threshold at L1, used only with a cross section.
     column : GasColumn or None
@@ -575,7 +575,7 @@ def nozzle_candidate(
         the temperature, mean particle mass, sound speed, sonic radius,
         density, Gaussian width, and Knudsen number of the flow at L1 at
         periapsis (``T_K``, ``mu_kg``, ``v_th``, ``R_sonic``, ``n_L1_m3``,
-        ``H_L1_m``, ``kn_L1``); and the lift power, of the applicable flow
+        ``H_L1_m``, ``kn_L1``), the density with ``mu_heavy_kg`` if given; and the lift power, of the applicable flow
         (``power_lift_W``) and of the closed form over the full orbit
         (``power_lift_full_orbit_W``).
     """
