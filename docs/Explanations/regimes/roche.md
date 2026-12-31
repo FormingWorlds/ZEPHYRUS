@@ -14,7 +14,7 @@ The rate is that of Jackson et al. (2017)[^cite-jackson2017], in the mass-transf
 **The launch level.** The flow starts at a level with radius $R_\mathrm{launch}$, pressure $P_\mathrm{launch}$, and density $\rho_\mathrm{launch}$. The setting `nozzle_temperature` chooses the level and the temperature of the gas above it:
 
 - `'photospheric'` (default): the photospheric working level, as in the source. Above it the gas follows the temperature and the mean particle mass of the profile, and keeps those of the top level beyond the profile.
-- `'wind'`: the wind base, at the pressure $P_\mathrm{base}$. The gas has the wind's temperature $T_\mathrm{w}$ and mean mass $\mu_\mathrm{w} m_\mathrm{p}$ from there to L1.
+- `'wind'`: the wind base, at the pressure $P_\mathrm{base}$, before any move to the Hill radius. The gas has the wind's temperature $T_\mathrm{w}$ and mean mass $\mu_\mathrm{w} m_\mathrm{p}$ from there to L1.
 
 **The geometry.** At an orbital separation $d$, with mass ratio $q = M_\mathrm{p}/M_\star$,
 
