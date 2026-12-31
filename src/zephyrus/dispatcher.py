@@ -596,14 +596,14 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     if st.nozzle_temperature == 'wind':
         # The transfer has its own limit at the lobe, so it keeps the free base.
         vmr_nozzle, t_nozzle, thermo_nozzle = wind_state(free_base)
-        mu_nozzle = hy.wind_mean_masses(vmr_nozzle)[0] * m_p
+        mu_nozzle, mu_heavy = (mu * m_p for mu in hy.wind_mean_masses(vmr_nozzle))
         # Ideal-gas density at the base pressure for the wind's state, since
         # pressure is continuous across the temperature transition and
         # density is not.
         r_nozzle = free_base['r']
         rho_nozzle = free_base['p'] * mu_nozzle / (kb * t_nozzle)
     else:
-        t_nozzle, mu_nozzle = photo['T'], photo['mmw']
+        t_nozzle, mu_nozzle, mu_heavy = photo['T'], photo['mmw'], None
         r_nozzle, rho_nozzle = photo['r'], photo['rho']
         vmr_nozzle = photo['vmr']
         column = _column_above(inputs.profile, photo)
@@ -619,6 +619,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         T=t_nozzle,
         mu_kg=mu_nozzle,
         sigma_m2=sigma_nozzle,
+        mu_heavy_kg=mu_heavy,
         column=column,
         rate_limit=nozzle_limit if st.power_limit else None,
         budget_at=power_budget,

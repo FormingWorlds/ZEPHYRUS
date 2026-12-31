@@ -1378,7 +1378,7 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     winning transfer rate inherits that clamp and the flag must reach the
     result: a dense 8.8 Earth-mass nitrogen planet on an eccentric 0.0103 au
     orbit, where collisional quenching clamps the wind high. The base is set
-    at 0.01 Pa so that the transfer outruns the hydrostatic rate. Under the default
+    at 0.03 Pa so that the transfer is a fluid at L1. Under the default
     photospheric launch the same state is hydrostatic, and the flag then
     describes the wind that the collisionality switch rejected.
     """
@@ -1397,7 +1397,7 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
         p_surf=1.894e7,
         p_top=8.42e-5,
         settings=DispatchSettings(
-            nozzle_temperature='wind', base_method='fixed_pressure', P_base_fixed=0.01
+            nozzle_temperature='wind', base_method='fixed_pressure', P_base_fixed=0.03
         ),
     )
     out = dispatch(state)
@@ -1408,6 +1408,30 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     photo = dispatch(dataclasses.replace(state, settings=settings))
     assert photo.rate_branch == 'hydrostatic'
     assert photo.flags.get('thermostat_clamped') == 'high'
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('launch, mass', [('wind', 'mu_plus_wind'), ('photospheric', None)])
+def test_density_at_l1_counts_the_particles_that_collide(launch, mass):
+    """The density at L1 leaves out the electrons of a transfer launched on the ionized wind.
+
+    The cross section is that of the neutral atoms, as at the sonic point. With the
+    electrons, the density of a hydrogen wind would be twice as high. The photospheric
+    launch carries neutral gas, whose mean particle mass at L1 sets its density.
+    """
+    settings = DispatchSettings(nozzle_temperature=launch, power_limit=False)
+    comp = {'H2': 0.9, 'He': 0.1}
+    d = dispatch(
+        _inputs(3 * Me, 2.2 * Re, 1000.0, comp, 10.0, a=0.05 * AU, settings=settings)
+    ).diagnostics
+    noz, chain = d['nozzle'], d['hydrodynamic']['rr_chain']
+    heavy = noz['mu_kg'] if mass is None else chain[mass] * m_p
+    carried = noz['n_L1_m3'] * heavy * noz['v_th'] * noz['area_m2']
+    assert carried == pytest.approx(noz['rate_periapsis_kg_s'], rel=1e-9, abs=0.0)
+    if launch == 'wind':
+        assert noz['mu_kg'] < 0.6 * heavy
+    with pytest.raises(ValueError, match='mu_heavy_kg'):
+        nozzle_candidate(Me, Ms, 0.05 * AU, 0.0, 1e-3, Re, 1e3, m_p, mu_heavy_kg=0.0)
 
 
 def test_a_wind_launched_transfer_carries_the_clamp_of_the_wind_base():
