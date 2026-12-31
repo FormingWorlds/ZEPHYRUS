@@ -41,7 +41,7 @@ import pytest
 from zephyrus import profiles
 from zephyrus import thermostat as th
 from zephyrus.composition import atomize, mean_particle_mass, species_mass_amu
-from zephyrus.constants import G, amu, kb
+from zephyrus.constants import G, amu, kb, m_p
 from zephyrus.dispatcher import (
     CANDIDATES,
     REGIME_LABELS,
@@ -57,7 +57,7 @@ from zephyrus.dispatcher import (
 from zephyrus.escape import EL_escape
 from zephyrus.hydrodynamic import caldiroli_efficiency, rr_chain
 from zephyrus.hydrostatic import bates_extension
-from zephyrus.knudsen import sigma_mixture
+from zephyrus.knudsen import sigma_mixture, sonic_scale_height
 from zephyrus.nozzle import Phase, isothermal_column_density, nozzle_candidate
 from zephyrus.planets_parameters import Me, Ms, Re
 from zephyrus.profiles import Profile, isothermal_profile, photospheric_level, wind_base_level
@@ -538,13 +538,13 @@ def test_photon_limit_caps_the_wind_at_its_efficiency_threshold():
 
 
 def test_recombination_limit_removes_the_rr_candidate_only():
-    """With ``recombination_limit`` off the wind is min(EL, PL), and nothing else moves.
+    """With ``recombination_limit`` off the wind is min(EL, PL), and the switch follows it.
 
     A one Earth-mass carbon dioxide atmosphere under 1e4 W m^-2 is
     recombination-limited by default, at about a ninth of its
     energy-limited rate. Switching the candidate off returns that energy-limited rate and
-    label, while the sonic-point Knudsen number, which the chain still
-    supplies, is unchanged. On a five Earth-mass hydrogen and helium wind
+    label, and the sonic-point Knudsen number falls by the ratio of the two rates, since
+    the denser wind has the same sonic radius and speed. On a five Earth-mass hydrogen and helium wind
     that is photon-limited, removing RR leaves the verdict alone and
     removing both caps returns the energy-limited rate.
     """
@@ -560,7 +560,8 @@ def test_recombination_limit_removes_the_rr_candidate_only():
     )
     assert off.mdot > 3.0 * on.mdot
     assert off.diagnostics['hydrodynamic']['mdot_rr'] == math.inf
-    assert off.diagnostics['knudsen']['kn_sc'] == on.diagnostics['knudsen']['kn_sc']
+    kn_on, kn_off = (x.diagnostics['knudsen']['kn_sc'] for x in (on, off))
+    assert kn_off == pytest.approx(kn_on * on.mdot / off.mdot, rel=1e-9, abs=0.0)
     hhe = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=100.0, a=0.05 * AU)
     pl = dispatch(_inputs(5 * Me, 1.8 * Re, 1100.0, **hhe))
     no_rr = dispatch(
@@ -577,10 +578,74 @@ def test_recombination_limit_removes_the_rr_candidate_only():
     assert pl.regime == 'hydrodynamic:PL'
     assert no_rr.regime == 'hydrodynamic:PL'
     assert no_rr.mdot == pytest.approx(pl.mdot, rel=1e-12, abs=0.0)
+    assert no_rr.diagnostics['knudsen']['kn_sc'] == pl.diagnostics['knudsen']['kn_sc']
     assert bare.regime == 'hydrodynamic:EL'
     assert bare.mdot == pytest.approx(
         pl.diagnostics['hydrodynamic']['mdot_el'], rel=1e-12, abs=0.0
     )
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'comp, mass, radius, f_xuv, winner',
+    [
+        ({'CO2': 1.0}, 1.0, 1.0, 1.0e4, 'RR'),
+        ({'CO2': 1.0}, 0.7, 0.9, 1.0, 'EL'),
+        ({'H2': 0.9, 'He': 0.1}, 5.0, 1.8, 1.0, 'PL'),
+    ],
+    ids=['recombination-limited', 'energy-limited', 'photon-limited'],
+)
+def test_switch_reads_the_density_of_the_wind_that_competes(comp, mass, radius, f_xuv, winner):
+    """The density in the sonic-point Knudsen number carries the rate of the wind.
+
+    Inverted from the Knudsen number, the density crosses the sonic sphere at the sound
+    speed with the smallest of the three limits, whichever sets it. The density of the
+    recombination-limited wind would carry more than the energy or the photons pay for.
+    """
+    d = dispatch(_inputs(mass * Me, radius * Re, 1000.0, comp, F_xuv=f_xuv)).diagnostics
+    hydro, knudsen = d['hydrodynamic'], d['knudsen']
+    chain = hydro['rr_chain']
+    limits = {k: hydro[f'mdot_{k.lower()}'] for k in ('EL', 'RR', 'PL')}
+    assert min(limits, key=limits.get) == winner
+    path = knudsen['kn_sc'] * sonic_scale_height(chain['R_s'])
+    n_s = 1.0 / (math.sqrt(2.0) * knudsen['sigma_c'] * path)
+    flux = n_s * chain['mu_plus_wind'] * m_p * chain['c_s']
+    carried = 4.0 * math.pi * chain['R_s'] ** 2 * flux
+    assert carried == pytest.approx(limits[winner], rel=1e-9, abs=0.0)
+    if winner != 'RR':
+        assert limits['RR'] > 1.2 * carried
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    'mass, radius, t_eq, a, published',
+    [(1.0, 1.0, 255.0, 1.0, 0.84), (0.1074, 0.532, 210.0, 1.524, 0.2)],
+    ids=['Earth', 'Mars'],
+)
+def test_nitrogen_wind_onset_matches_chatterjee_pierrehumbert(mass, radius, t_eq, a, published):
+    """Nitrogen on the Earth and Mars gets a wind near the published XUV flux.
+
+    Chatterjee & Pierrehumbert (2026, Sects. 3.2.1 and 3.2.2) find 0.84 and 0.2 W m^-2 from
+    the energy that a polytropic wind needs at a sonic-point Knudsen number of 1. The wind
+    here is isothermal, so the two agree within a factor of 2 and not better. The density of
+    the recombination-limited wind would put Mars more than 50 times lower.
+    """
+
+    def kn(f_xuv):
+        d = dispatch(
+            _inputs(
+                mass * Me, radius * Re, t_eq, {'N2': 1.0}, F_xuv=f_xuv, a=a * AU, p_surf=1e5
+            )
+        ).diagnostics
+        hydro = d['hydrodynamic']
+        wind = min(hydro['mdot_el'], hydro['mdot_rr'], hydro['mdot_pl'])
+        return d['knudsen']['kn_sc'], wind / hydro['mdot_rr']
+
+    assert kn(published / 2.0)[0] > 1.0 > kn(published * 2.0)[0]
+    if mass < 1.0:
+        dense, ratio = kn(published / 50.0)
+        assert dense * ratio < 1.0
 
 
 def test_routing_roche_overflow_inside_the_hill_sphere():
@@ -607,14 +672,15 @@ def test_roche_screen_renames_without_changing_the_rate():
     family is a luminosity-capped bolometric residual (admitted through
     ``residual_mode``) whose sonic radius crosses the Hill radius as the
     orbit widens, with the XUV rate negligible and the nozzle inapplicable,
-    so the rename is the only change. Bisecting in orbital distance, the
+    so the rename is the only change. So weak a wind is rarefied, and a high
+    ``kn_crit`` keeps the Jeans rate out. Bisecting in orbital distance, the
     rates on either side agree to machine precision and equal the capped
     residual. Discrimination: the Bondi-capped rate at the overflow
     geometry, which a rate-changing screen would return, bypasses the
     luminosity cap and is more than a decade larger.
     """
     comp = {'H2': 0.9, 'He': 0.1}
-    admitted = DispatchSettings(residual_mode='luminosity_capped')
+    admitted = DispatchSettings(residual_mode='luminosity_capped', kn_crit=50.0)
 
     def at(a):
         return dispatch(
@@ -679,12 +745,12 @@ def test_roche_subflag_separates_the_two_geometries():
     bound = dispatch(
         _inputs(
             0.5 * Me,
-            1.5 * Re,
-            1000.0,
+            1.3 * Re,
+            900.0,
             {'CO2': 1.0},
-            F_xuv=0.02,
-            a=0.02 * AU,
-            settings=DispatchSettings(T_exo_value=2000.0),
+            F_xuv=0.2,
+            a=0.014 * AU,
+            settings=DispatchSettings(T_exo_value=1000.0),
         )
     )
     roche_b = bound.diagnostics['roche']
@@ -1010,11 +1076,13 @@ def test_residual_setting_admits_the_post_gate_candidate():
     ``luminosity_capped`` raised, so the modes differ by those two decades
     (the discrimination). Invariants: the admitted rate is never below the
     default, since it ranges over a superset of candidates, and below the
-    gate the modes agree to machine precision. An unknown mode raises.
+    gate the modes agree to machine precision. An unknown mode raises. So weak
+    a wind is rarefied, and a high ``kn_crit`` keeps the Jeans rate out.
     """
-    admitted = DispatchSettings(residual_mode='luminosity_capped')
+    fluid = DispatchSettings(kn_crit=50.0)
+    admitted = DispatchSettings(residual_mode='luminosity_capped', kn_crit=50.0)
     past = dict(comp={'H2': 0.9, 'He': 0.1}, F_xuv=1e-3, a=0.12 * AU)
-    off = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, **past))
+    off = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=fluid, **past))
     on = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=admitted, **past))
     assert off.diagnostics['lambda_gate'] > 20.0
     bolo_off = off.diagnostics['bolometric']
@@ -1061,18 +1129,20 @@ def test_activation_gate_boundary_and_the_candidate_it_reports():
     not active, and not competing under the default. The Tang timescale
     diagnostic reads the closed-form wind before the luminosity cap, so on a
     luminosity-capped state past the gate it is identical whether or not the
-    residual is admitted and whether or not tides divide the cap.
+    residual is admitted and whether or not tides divide the cap. A high
+    ``kn_crit`` keeps the Jeans rate out of the comparison with the residual.
     """
     comp = {'H2': 0.9, 'He': 0.1}
     envelope = {'H': 0.01 * 3 * Me * 0.75, 'He': 0.01 * 3 * Me * 0.25}
     state = dict(comp=comp, F_xuv=1e-3, a=0.12 * AU, reservoirs=envelope)
-    probe = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, **state))
+    fluid = DispatchSettings(kn_crit=50.0)
+    probe = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=fluid, **state))
     at = DispatchSettings(lambda_crit=probe.diagnostics['lambda_gate'])
     edge = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=at, **state))
     assert edge.regime != 'boiloff'
     assert edge.diagnostics['bolometric']['active'] is False
     assert edge.diagnostics['bolometric']['competes'] is False
-    admitted = DispatchSettings(residual_mode='luminosity_capped')
+    admitted = DispatchSettings(residual_mode='luminosity_capped', kn_crit=50.0)
     on = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, settings=admitted, **state))
     assert on.mdot > 10.0 * probe.mdot
     assert probe.diagnostics['tang_timescale']['evaluated'] is True
@@ -2191,27 +2261,27 @@ ROUTING_WITNESSES = [
     ),
     (
         (False, True, None, 'residual', False),
-        7.175,
-        1.865,
-        1582.0,
-        {'H2': 1.0},
-        0.001249,
-        0.2289,
-        0.368,
-        2455.0,
+        5.633,
+        1.938,
+        1531.0,
+        {'H2': 0.9, 'He': 0.1},
+        0.06176,
+        0.2043,
+        0.0,
+        1884.0,
         'luminosity_capped',
         'neutral',
     ),
     (
         (False, True, None, 'residual', True),
-        3.0,
-        1.5,
-        1000.0,
+        2.809,
+        2.068,
+        736.9,
         {'H2': 0.9, 'He': 0.1},
-        0.01,
-        0.0775,
+        0.08644,
+        0.1053,
         0.0,
-        600.0,
+        916.5,
         'luminosity_capped',
         'neutral',
     ),
@@ -2282,8 +2352,8 @@ ROUTING_WITNESSES = [
     ),
 ]
 # Paths the table admits but no state has shown: the residual winning on the
-# rarefied side. Across 270 gate-closed hydrogen envelopes built to favor it,
-# the Jeans rate of the extended exobase stayed at least 45 times larger.
+# rarefied side. Across 678 rarefied hydrogen envelopes just past the gate, the
+# Jeans rate of the extended exobase stayed at least 21 times larger.
 UNWITNESSED = {
     (False, False, True, 'residual', False),
     (False, False, True, 'residual', True),
@@ -2447,7 +2517,7 @@ def test_caldiroli_efficiency_mode_applies_and_falls_back():
             1.8 * Re,
             1100.0,
             {'H2': 0.9, 'He': 0.1},
-            F_xuv=0.1,
+            F_xuv=0.2,
             a=0.05 * AU,
             settings=DispatchSettings(efficiency_mode='caldiroli'),
         )

@@ -54,6 +54,7 @@ from zephyrus.profiles import (
 #    min(EL, RR, PL) with the winner naming the sub-label.
 # 3. The sonic-point Knudsen switch, past the activation gate only,
 #    confirms the wind or re-routes the point to the hydrostatic branch.
+#    The density there is that of the rate of step 2.
 # 4. The hydrostatic branch: per-species Jeans escape with the
 #    diffusion-limited supply on the extended upper structure. Where its
 #    escape-temperature gate finds the exosphere unstable, the wind rate
@@ -548,7 +549,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         else:
             hydro_flags['efficiency_fallback_fixed'] = True
     mdot_el = hy.el_rate(eps, inputs.F_xuv, inputs.R_p, r_xuv, inputs.M_p, k_factor)
-    # Off, the chain is still evaluated: its sonic point feeds the Knudsen switch.
+    # Off, the chain is still evaluated: the Knudsen switch reads its sonic radius and speed.
     mdot_rr = rr['mdot_rr'] if st.recombination_limit else math.inf
     # One particle per intercepted front photon, on the EL disk so the two
     # share one photon budget (Owen & Alvarez 2016, Eq. 10).
@@ -651,7 +652,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     diag['power'] = dict(boiloff=bolo_budget, nozzle=nozzle_budget)
 
     # Step 3: the sonic-point Knudsen switch.
-    n_sc = rr['rho_s'] / (rr['mu_plus_wind'] * m_p)  # heavy-particle density
+    # Heavy-particle density [m^-3] of the wind that competes, from its own rate.
+    n_sc = mdot_hydro / (4.0 * math.pi * rr['R_s'] ** 2 * rr['c_s'] * rr['mu_plus_wind'] * m_p)
     if n_sc > _TINY:
         kn_sc, sigma_c, sigma_prov = kn.kn_sonic(
             n_sc, rr['R_s'], elements, t_wind, gamma=st.gamma_wind

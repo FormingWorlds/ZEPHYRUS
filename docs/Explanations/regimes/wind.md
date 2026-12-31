@@ -102,7 +102,7 @@ The three limits combine as
 
 $$\dot{M}_\mathrm{hyd} \;=\; \min\left(\dot{M}_\mathrm{EL},\ \dot{M}_\mathrm{RR},\ \dot{M}_\mathrm{PL}\right) \tag{10}$$
 
-and the smallest names the sub-label, `hydrodynamic:EL`, `hydrodynamic:RR`, or `hydrodynamic:PL`. `photon_limit = False` removes $\dot{M}_\mathrm{PL}$ from the minimum and `recombination_limit = False` removes $\dot{M}_\mathrm{RR}$. With both off the wind is the energy-limited rate alone, the configuration most of the literature computes. The recombination-limited rate is still evaluated when it is off, because the collisionality switch reads its sonic point, so the switch's verdict does not move with that setting.
+and the smallest names the sub-label, `hydrodynamic:EL`, `hydrodynamic:RR`, or `hydrodynamic:PL`. `photon_limit = False` removes $\dot{M}_\mathrm{PL}$ from the minimum and `recombination_limit = False` removes $\dot{M}_\mathrm{RR}$. With both off the wind is the energy-limited rate alone, the configuration most of the literature computes. The recombination-limited calculation still runs when its rate is off, because the collisionality switch reads its sonic radius and speed. The [switch](collisionality.md) takes the density from $\dot{M}_\mathrm{hyd}$, so its verdict can move with both settings and with the efficiency. Without the recombination limit a wind can carry more ions than recombination allows, and a heavy atmosphere gets a wind at a much lower XUV flux.
 
 **What an RR label means.** The minimum can select the recombination-limited rate for two physically different reasons:
 

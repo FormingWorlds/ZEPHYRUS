@@ -128,7 +128,7 @@ F_xuv [W m-2]  regime           mdot [kg/s]     Kn_sc  label at Kn_crit 0.1 | 3
        0.0389  hydrostatic       4.992e-123  7.46e+08  hydrostatic | hydrostatic
         0.151  hydrostatic       4.992e-123       117  hydrostatic | hydrostatic
         0.587  hydrostatic       4.992e-123      3.16  hydrostatic | hydrostatic
-         2.28  hydrodynamic:EL    5.933e+05     0.612  hydrostatic | hydrodynamic:EL
+         2.28  hydrodynamic:EL    5.933e+05     0.621  hydrostatic | hydrodynamic:EL
          8.87  hydrodynamic:RR    1.907e+06      0.19  hydrostatic | hydrodynamic:RR
          34.5  hydrodynamic:RR    5.202e+06    0.0687  hydrodynamic:RR | hydrodynamic:RR
           134  hydrodynamic:RR    1.273e+07    0.0278  hydrodynamic:RR | hydrodynamic:RR
@@ -148,17 +148,17 @@ To find where each label changes, `boundary_flux` repeatedly halves a flux inter
 
 ```text
 CO2
-  regime boundaries       1.41, 2.79 W m-2
+  regime boundaries       1.43, 2.79 W m-2
   wind onset band         0.606 to 20.5 W m-2, a factor 34
   rate at 0.01 W m-2      4.99e-123 kg/s, above the floor: False
 N2-O2
-  regime boundaries       0.395 W m-2
-  wind onset band         0.192 to 1.97 W m-2, a factor 10
+  regime boundaries       1.24 W m-2
+  wind onset band         0.43 to 11.1 W m-2, a factor 26
   rate at 0.01 W m-2      1.53e-71 kg/s, above the floor: False
 rate floor (1 proton/yr)  5.30e-35 kg/s
 ```
 
-On the $\mathrm{CO_2}$ planet the wind sets in at $1.41\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $2.79\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind about 3.6 times lower, at $0.395\,\mathrm{W\,m^{-2}}$, and never reaches the recombination-limited label in this range. Composition moves the boundaries, not only the rates.
+On the $\mathrm{CO_2}$ planet the wind sets in at $1.43\,\mathrm{W\,m^{-2}}$, and the recombination-limited rate takes over at $2.79\,\mathrm{W\,m^{-2}}$. The $\mathrm{N_2}$ and $\mathrm{O_2}$ planet of the same mass and radius starts its wind at nearly the same flux, $1.24\,\mathrm{W\,m^{-2}}$. The energy limit sets the rate of both winds at that point, and a wind needs a minimum rate to be dense enough at its sonic point. The second boundary depends more on the composition: the recombination limit never takes over on the $\mathrm{N_2}$ and $\mathrm{O_2}$ planet in this range.
 
 The last block draws both sweeps:
 
@@ -370,12 +370,12 @@ A time-stepping run passes the previous result's `rate_branch` as `prev_regime`,
 
 ```text
 F_xuv  previous label   regime            Kn_sc  threshold
- 1.30  None             hydrostatic       1.095  1
- 1.30  hydrostatic      hydrostatic       1.095  0.667
- 1.30  hydrodynamic:EL  hydrodynamic:EL   1.095  1.5
- 1.50  None             hydrodynamic:EL   0.936  1
- 1.50  hydrostatic      hydrostatic       0.936  0.667
- 1.50  hydrodynamic:EL  hydrodynamic:EL   0.936  1.5
+ 1.30  None             hydrostatic       1.102  1
+ 1.30  hydrostatic      hydrostatic       1.102  0.667
+ 1.30  hydrodynamic:EL  hydrodynamic:EL   1.102  1.5
+ 1.50  None             hydrodynamic:EL   0.952  1
+ 1.50  hydrostatic      hydrostatic       0.952  0.667
+ 1.50  hydrodynamic:EL  hydrodynamic:EL   0.952  1.5
 ```
 
 Inside the window the previous label is kept, in both directions. The `threshold` column shows when it was in use.
@@ -394,7 +394,7 @@ Load a MORS track for a Sun-like star, convert its luminosities to fluxes at $0.
 === Step 7: follow a stellar XUV history ===
 age [Myr]   F_xuv  regime           mdot [kg/s]     Kn_sc  consistent
       1.0    58.4  hydrodynamic:RR    7.768e+06    0.0451  True
-     45.0    1.62  hydrodynamic:EL    3.776e+05     0.962  False
+     45.0    1.62  hydrodynamic:EL    3.776e+05     0.974  False
     310.1     1.4  hydrodynamic:RR    3.202e+05      1.15  False
    1138.9   0.852  hydrostatic        4.902e-02      2.27  True
    3039.5   0.495  hydrostatic        4.902e-02      6.23  True
