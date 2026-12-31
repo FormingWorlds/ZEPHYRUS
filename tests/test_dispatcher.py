@@ -1379,8 +1379,8 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     result: a dense 8.8 Earth-mass nitrogen planet on an eccentric 0.0103 au
     orbit, where collisional quenching clamps the wind high. The base is set
     at 0.01 Pa so that the transfer outruns the hydrostatic rate. Under the default
-    photospheric launch the same state is hydrostatic, and the clamp of the
-    wind it does not dispatch stays out of the flags.
+    photospheric launch the same state is hydrostatic, and the flag then
+    describes the wind that the collisionality switch rejected.
     """
     state = _inputs(
         8.837 * Me,
@@ -1407,8 +1407,7 @@ def test_a_wind_launched_transfer_carries_the_thermostat_clamp():
     settings = dataclasses.replace(state.settings, nozzle_temperature='photospheric')
     photo = dispatch(dataclasses.replace(state, settings=settings))
     assert photo.rate_branch == 'hydrostatic'
-    assert photo.diagnostics['thermostat']['clamped'] == 'high'
-    assert 'thermostat_clamped' not in photo.flags
+    assert photo.flags.get('thermostat_clamped') == 'high'
 
 
 def test_a_wind_launched_transfer_carries_the_clamp_of_the_wind_base():
@@ -1636,13 +1635,13 @@ def test_base_out_of_range_extend_mode():
     structure instead, replacing the clamp flag with ``base_extended`` and
     placing the base at a lower pressure than the profile top. Either way
     the diagnostics report the pressure the base method requested. The
-    flags reach the result only when the wind, which stands on that base,
-    won the rate: at 1 W m-2 the same state is hydrostatic and the clamp is
-    reported in the diagnostics alone, while at 30 W m-2 the wind wins.
+    flags reach the result when the wind, which stands on that base, wins the
+    rate at 30 W m-2, and also at 1 W m-2, where the switch rejects the wind
+    and the same state is hydrostatic.
     """
     quiet = dispatch(_inputs(5 * Me, 1.5 * Re, 800.0, {'N2': 1.0}, F_xuv=1.0, p_top=1e-2))
     assert quiet.regime == 'hydrostatic'
-    assert not any(k.startswith('base_') for k in quiet.flags)
+    assert quiet.flags.get('base_clamped') is True
     assert quiet.diagnostics['base_level']['flags'].get('base_clamped') is True
     inp_clamp = _inputs(5 * Me, 1.5 * Re, 800.0, {'N2': 1.0}, F_xuv=30.0, p_top=1e-2)
     res_clamp = dispatch(inp_clamp)
@@ -2642,12 +2641,13 @@ def test_settings_option_raises_cover_every_knob():
 
 
 def test_flags_describe_the_branch_that_produced_the_rate():
-    """A warning never survives onto a verdict its rate did not come from.
+    """A warning reaches a verdict only if the verdict depends on it.
 
     A caution about the wind temperature or the sonic radius must not ride
-    along on a bolometric or hydrostatic verdict, whose rate those did not
-    set. The hydrodynamic candidates are computed at every dispatch, so the
-    scoping has to be enforced rather than falling out automatically.
+    along on a bolometric verdict, whose rate those did not set. The
+    hydrodynamic candidates are computed at every dispatch, so the scoping
+    has to be enforced. A hydrostatic verdict stands on the rate of the wind
+    that the switch rejected, so it carries the cautions of that wind.
     """
     hydro = dispatch(_inputs(Me, Re, 1000.0, {'H2O': 1.0}, F_xuv=100.0, a=0.0775 * AU))
     assert hydro.regime.startswith('hydrodynamic')
@@ -2672,6 +2672,11 @@ def test_flags_describe_the_branch_that_produced_the_rate():
     assert static.regime == 'hydrostatic'
     assert static.flags.get('hydrostatic_lower_limit') is True
     assert 'subcritical_sonic' not in static.flags
+    assert static.diagnostics['hydrodynamic']['rr_chain']['lambda_b'] > 2.0
+    weak = dispatch(_inputs(3 * Me, 1.7 * Re, 1000.0, {'H2': 0.9, 'He': 0.1}, F_xuv=0.01))
+    assert weak.regime == 'hydrostatic'
+    assert weak.flags.get('subcritical_sonic') is True
+    assert weak.flags.get('hydrostatic_lower_limit') is True
 
 
 def test_one_exobase_temperature_per_call():

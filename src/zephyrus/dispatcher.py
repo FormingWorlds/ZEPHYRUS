@@ -530,8 +530,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         return gas, temperature, record
 
     elements, t_wind, thermo = wind_state(base)
-    # Held aside and merged only if a hydrodynamic candidate wins; a losing
-    # candidate's record stays in diag['hydrodynamic'].
+    # Held aside and merged only if the wind wins or the result is hydrostatic; the
+    # record of the wind stays in diag['hydrodynamic'].
     hydro_flags: dict = dict(base_flags)
     if thermo.get('clamped'):
         hydro_flags['thermostat_clamped'] = thermo['clamped']
@@ -804,7 +804,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         flags.update(candidate_flags['boiloff' if gate_open else 'residual'], **nozzle_flags)
         diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = budget
         ceiling = budget['rate_limit_kg_s']
-    # Only the warnings of the outflows that leave reach the result.
+    # Only the warnings of the outflows that leave reach the result, and those of the wind
+    # where its rate made the switch reject it.
+    if winner == 'hydrostatic':
+        flags.update(hydro_flags)
     flags.update(candidate_flags[winner])
     label = branch
 

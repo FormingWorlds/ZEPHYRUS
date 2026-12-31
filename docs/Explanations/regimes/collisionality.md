@@ -18,7 +18,7 @@ The density $n_\mathrm{s}$ is that of the wind whose rate competes, [Eq. (10) of
 
 A wind therefore needs enough energy and enough photons to be collisional. Where the energy limit sets the rate, the XUV flux at which a wind starts depends on the heating efficiency. Chatterjee & Pierrehumbert also define this flux by the energy that the rate of a wind with $\mathrm{Kn}_\mathrm{s} = 1$ costs (their Eq. (19)), for a polytropic wind and without a photon or a recombination limit.
 
-Where the computed sonic radius lies inside the wind base, $R_\mathrm{s}$ is the radius of the base, and $\mathrm{Kn}_\mathrm{s}$ describes the wind there. The flag `subcritical_sonic` reports this only when the wind sets the rate. On other results, compare `R_s` with `R_s_calc` in `diagnostics['hydrodynamic']['rr_chain']`.
+Where the computed sonic radius lies inside the wind base, $R_\mathrm{s}$ is the radius of the base, and $\mathrm{Kn}_\mathrm{s}$ describes the wind there. The flag `subcritical_sonic` reports this on hydrodynamic and hydrostatic results.
 
 Each element's cross section comes from the first available source in a fixed order:
 
