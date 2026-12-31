@@ -16,7 +16,9 @@ where $y_j$ is the mole fraction of element $j$ in the atomised composition of t
 
 The density $n_\mathrm{s}$ is that of the wind whose rate competes, [Eq. (10) of the wind page](wind.md#the-hydrodynamic-candidate). The gas crosses the sonic sphere at the speed of sound, so the rate fixes the density. Where recombination limits the wind, this is the sonic-point density of the [recombination-limited rate](wind.md#the-recombination-limited-rate). Where the energy or the photon limit is smaller, less gas flows, the sonic point is thinner by the ratio of the two rates, and the Knudsen number is higher by the same ratio.
 
-A wind therefore needs enough energy and enough photons to be collisional, and the XUV flux of its onset depends on the heating efficiency where the energy limit sets the rate. Chatterjee & Pierrehumbert define their onset flux in the same way, as the flux that pays for the rate of a wind with $\mathrm{Kn}_\mathrm{s} = 1$ (their Eq. (19)).
+A wind therefore needs enough energy and enough photons to be collisional. Where the energy limit sets the rate, the XUV flux at which a wind starts depends on the heating efficiency. Chatterjee & Pierrehumbert also define this flux by the energy that the rate of a wind with $\mathrm{Kn}_\mathrm{s} = 1$ costs (their Eq. (19)), for a polytropic wind and without a photon or a recombination limit.
+
+Where the computed sonic radius lies inside the wind base, $R_\mathrm{s}$ is the radius of the base, and $\mathrm{Kn}_\mathrm{s}$ describes the wind there. The flag `subcritical_sonic` reports this only when the wind sets the rate. On other results, compare `R_s` with `R_s_calc` in `diagnostics['hydrodynamic']['rr_chain']`.
 
 Each element's cross section comes from the first available source in a fixed order:
 
@@ -45,8 +47,7 @@ For a time-stepping caller, supplying the previous result's `rate_branch` as `pr
 
 ## Measured behaviour
 
-- An isothermal nitrogen atmosphere of 1 bar gets its wind at 1.5 W m⁻² on the Earth (255 K) and at 0.25 W m⁻² on Mars (210 K), at the default efficiency of 0.1. Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026] find 0.84 and 0.2 W m⁻² with a polytropic wind. With an efficiency of 0.25 the Earth value is 0.63 W m⁻². The Mars value does not change, because the photon limit sets it.
-- Below about 0.1 W m⁻², a light envelope just past the boil-off threshold can lose its wind to the switch. Its exosphere is often unstable there (flag `gate_rerouted`), and the Jeans rate can be higher than the rate of the wind, so the dispatched rate rises at the switch. On an isothermal 3 Earth-mass, 1.7 Earth-radius hydrogen and helium envelope at 1000 K and 0.12 au it rises from $9.8 \times 10^{5}$ to $3.2 \times 10^{8}$ kg s⁻¹, at 0.029 W m⁻². The higher rate is a placeholder and not a prediction (see the [limitations](../limitations.md#rates)).
+- Below about 0.2 W m⁻², the dispatched rate can rise when the wind stops, because the Jeans rate of the exosphere can be higher than the rate of the weak wind. In most of these states the exosphere is unstable (flag `gate_rerouted`). On a 3 Earth-mass, 1.7 Earth-radius hydrogen and helium envelope at 1000 K and 0.12 au, isothermal up to 10⁻⁵ Pa, the rate rises from $9.8 \times 10^{5}$ to $3.2 \times 10^{8}$ kg s⁻¹ where the flux falls below 0.029 W m⁻². The [limitations page](../limitations.md#rates) says why the higher rate is not a prediction.
 - The recombination-limited calculation reports base ionisation fractions above 0.99 on heavy compositions at high flux (a 0.1 Earth-mass nitrogen and oxygen atmosphere at $10^5$ W m⁻²), which is where the neutral cross sections matter most.
 
 [^cite-chatterjee2026]: R. D. Chatterjee, R. T. Pierrehumbert, *[Novel Physics of Escaping Secondary Atmospheres May Shape the Cosmic Shoreline](https://doi.org/10.3847/1538-4357/ae2ffa)*, The Astrophysical Journal, 998, 236, 2026. [SciX](https://scixplorer.org/abs/2026ApJ...998..236C/abstract).
