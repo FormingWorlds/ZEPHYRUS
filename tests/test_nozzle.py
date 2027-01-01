@@ -470,6 +470,7 @@ def test_public_surface_rejects_unphysical_arguments():
         (dict(T=-100.0), 'T'),
         (dict(r_ph=0.0), 'r_ph'),
         (dict(M_p=math.inf), 'M_p'),
+        (dict(mu_heavy_kg=0.0), 'mu_heavy_kg'),
     ):
         with pytest.raises(ValueError, match=match):
             nozzle_candidate(**{**ok, **bad})

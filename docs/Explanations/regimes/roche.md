@@ -52,7 +52,7 @@ $$R_\mathrm{s,L1} = \frac{G M_\mathrm{p}}{2\, v_\mathrm{th}^2} \;\ge\; R_\mathrm
 
 with $R_\mathrm{L1}$ the small-mass-ratio expansion of the distance to L1, which is the Hill radius at leading order. Where the sonic radius sits inside it, the gas becomes supersonic in a spherical wind first, and the wind branches describe it. Jackson et al. draw the same comparison qualitatively in their Figure 9. Turning it into a criterion on the candidate is this module's choice.
 
-**The gas at L1 is a fluid.** Eq. (5) alone holds for almost every cool, bound planet, whose sonic radius is enormous. The rate assumes collisional gas all the way to L1, so the density it implies there, $n_\mathrm{L1} = \dot{M}_\mathrm{L1} / (v_\mathrm{th} A_\mathrm{noz} \mu_\mathrm{L1})$, must make the gas a fluid on the nozzle's own scale:
+**The gas at L1 is a fluid.** Eq. (5) alone holds for almost every cool, bound planet, whose sonic radius is enormous. The rate assumes collisional gas all the way to L1, so the density it implies there, $n_\mathrm{L1} = \dot{M}_\mathrm{L1} / (v_\mathrm{th} A_\mathrm{noz} \mu_\mathrm{L1})$, must make the gas a fluid on the nozzle's own scale. With `nozzle_temperature = 'wind'` the gas is ionised, and the mean mass per heavy particle, $\mu_+ m_\mathrm{p}$, replaces $\mu_\mathrm{L1}$ in this density, as in the [sonic-point density](collisionality.md#the-knudsen-number-at-the-sonic-point):
 
 $$\mathrm{Kn}_\mathrm{L1} \;=\; \frac{1}{\sqrt{2}\, \sigma_\mathrm{C}\, n_\mathrm{L1}\, H_\mathrm{L1}} \;\le\; \mathrm{Kn}_\mathrm{c}, \qquad H_\mathrm{L1} = \sqrt{\frac{A_\mathrm{noz}}{2\pi}} \tag{6}$$
 
@@ -135,7 +135,7 @@ The comparison for `dynamical` uses the Roche lobe, the critical surface, which 
 Numbers measured with this code, on the states named:
 
 - An Earth-mass steam atmosphere at 1000 K with no XUV puts $4.6 \times 10^{-28}$ particles per cubic metre at L1, a Knudsen number of $1.4 \times 10^{38}$, and returns `hydrostatic`.
-- The fluid condition of Eq. (6) is a criterion boundary. On an 8 Earth-mass, 3 Earth-radius hydrogen and helium envelope at $F_\mathrm{XUV} = 10^{-4}$ W m⁻², at 1000 K, the dispatched rate drops by a factor of 45 where it fails, at 0.0526 au, to the hydrostatic rate. The sonic-point Knudsen number there is 1.05, so the state sits on a second criterion boundary as well, and a wind just inside the collisionality threshold would have made the drop a factor of 27.
+- The fluid condition of Eq. (6) is a criterion boundary. On an 8 Earth-mass, 3 Earth-radius hydrogen and helium envelope at $F_\mathrm{XUV} = 10^{-4}$ W m⁻², at 1000 K, the dispatched rate drops by a factor of 45 where it fails, at 0.0526 au, to the hydrostatic rate. The XUV wind cannot take over there: its sonic-point Knudsen number is 700.
 - Under `nozzle_temperature = 'wind'`, the rate holds to 0.5% across a factor of four in launch radius along the wind's isothermal column, and moves by a factor of eleven along the profile's colder one.
 - Under the default setting, the rate varies by a factor of 1.13 across three decades of launch level on a profile that warms by 600 K with height, and by 1.14 on an isothermal one, for a 3 Earth-mass, 2.2 Earth-radius envelope at 0.07 au. The rest comes from the tidal terms of Eq. (3) between the levels. With the launch temperature carried to L1, the same sweep on the warming profile gives a factor of 2.4.
 

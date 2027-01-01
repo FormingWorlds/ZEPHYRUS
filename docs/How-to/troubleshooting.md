@@ -25,23 +25,23 @@ Start with the two questions that dispose of most surprises:
 
 ## `thermostat_clamped` fired
 
-**Symptom.** The wind temperature sits at a bracket edge, usually $50\,000$ K.
+**Symptom.** The wind temperature sits at an edge of its range, at $50\,000$ K (`'high'`) or at the equilibrium temperature (`'low'`). The flag appears on hydrodynamic and on hydrostatic results.
 
-**Cause.** The local heating against cooling balance had no root in the bracket. At a dense wind base this is physical: electron densities far above the critical densities of the forbidden lines quench the line coolants collisionally, so nothing balances the heating and the wind runs hot.
+**Cause.** The local heating against cooling balance had no root in the bracket. At a dense wind base this is physical: electron densities far above the critical densities of the forbidden lines quench the line coolants collisionally, so nothing balances the heating and the wind runs hot. At a low XUV flux, mostly on atmospheres that cool well such as CO$_2$, the cooling is already stronger than the heating at the equilibrium temperature, and the wind is held there.
 
-**What to do.** Read `diagnostics['hydrodynamic']['T_wind']` and decide whether that temperature is one you are willing to carry. It propagates: the sound speed, the barometric exponent, and the recombination coefficient all depend on it, so it moves the boundaries between the hydrodynamic sub-labels. The thermostat evaluates one level and does not model the temperature structure through the sonic region, which is the limitation behind the clamp.
+**What to do.** Read `diagnostics['hydrodynamic']['T_wind']` and decide whether that temperature is one you are willing to carry. It propagates: the sound speed, the barometric exponent, and the recombination coefficient all depend on it, so it moves the boundaries between the hydrodynamic sub-labels. It also sets the sonic radius and the speed there, and with them the Knudsen number that decides between a wind and hydrostatic escape. The thermostat evaluates one level and does not model the temperature structure through the sonic region, which is the limitation behind the clamp.
 
 ## `subcritical_sonic` fired
 
-**Symptom.** The flag on a hydrodynamic verdict, sometimes with the label `hydrodynamic:RR`.
+**Symptom.** The flag on a hydrodynamic or a hydrostatic result.
 
 **Cause.** The isothermal sonic radius $R_\mathrm{s} = G M_\mathrm{p} / (2 c_\mathrm{s}^2)$ came out below the wind base, which happens when the base Jeans parameter $\lambda_\mathrm{b} = G M_\mathrm{p} / (R_\mathrm{base} c_\mathrm{s}^2)$ drops below 2. The gas at the base is then already unbound in the isothermal sense: there is no subsonic region above the base for a wind to accelerate through, so there is no transonic point to anchor a rate on. The branch responds by flooring the sonic radius at the base and dropping the barometric factor, which keeps the rate finite and continuous, and flags that it did.
 
-Physically, a state in that corner is not an XUV wind launched at an ionisation front. It is the blow-off corner, where the whole upper atmosphere streams away, the transonic point sits below the base, and the rate is set by the energy supplied rather than by radiation. The boil-off branch, admitted by the restricted Jeans parameter, describes that corner, and most states that raise this flag are labelled `boiloff` or `roche_overflow` for that reason.
+Physically, a state in that corner is not an XUV wind launched at an ionisation front. It is the blow-off corner, where the whole upper atmosphere streams away, the transonic point sits below the base, and the rate is set by the energy supplied rather than by radiation. The boil-off branch, admitted by the restricted Jeans parameter, describes that corner. A result with the label `boiloff` does not carry the flag.
 
 **What to do.** Read `diagnostics['hydrodynamic']['rr_chain']['lambda_b']` and `diagnostics['hydrodynamic']['selection_mechanism']` together, then split by which candidate won:
 
-- `EL-selected`: the flag is informational. The energy-limited rate is an energy budget and never used the sonic point, so it survives the condition intact.
+- `EL-selected` or `PL-selected`: the rate counts energy or photons and never used the sonic point, so it survives the condition intact. The Knudsen number is then evaluated at the wind base, and it can still decide between a wind and hydrostatic escape.
 - `RR-selected:subcritical-floor`: the number is a floored placeholder rather than a rate, because the minimum compared a real energy-limited rate against a formula evaluated outside its own domain. Compare against the bolometric candidate in `diagnostics['bolometric']` before using it, and expect the label to be one of the extreme ones.
 
 ## The label is `hydrodynamic:RR` and you want to know why
@@ -58,11 +58,11 @@ The flux scaling will not separate them either: the base ion density follows $\s
 
 ## `base_clamped` fired
 
-**Symptom.** The wind base sits at the profile top, at the Hill radius, or on a thin atmosphere at the profile bottom, with a clamp distance of several decades. The flag reaches `flags` only when the XUV wind won the rate, or when a transfer through L1 launched on the wind's column leaves on at least a part of the orbit, and `diagnostics['base_level']['flags']` reports it on every call.
+**Symptom.** The wind base sits at the profile top, at the Hill radius, or on a thin atmosphere at the profile bottom, with a clamp distance of several decades. The flag reaches `flags` when the XUV wind won the rate, when the result is hydrostatic, or when a transfer through L1 launched on the wind's column leaves on at least a part of the orbit, and `diagnostics['base_level']['flags']` reports it on every call.
 
 **Cause.** At the top, the profile does not extend to the pressure where XUV photons are absorbed, near a nanobar. An isothermal hydrogen envelope, in particular, becomes unbound and truncates well below that. A base beyond the Hill radius is moved to the Hill radius, whatever the profile, and the clamp distance is then the one between the profile there and the physical base. At the bottom, the atmosphere is too thin to absorb the XUV before the surface, so the base sits on the bottom level. The radius of the base also sets the energy-limited and photon-limited rates, which grow with its square.
 
-**What to do.** The base level is $\bar{m} g / \sigma_{\nu_0}$, so where it sits depends on the state: a few nanobars on an Earth-mass carbon dioxide planet, and below a nanobar on a low-gravity hydrogen envelope, where a profile stopping at a nanobar still misses it. A base moved to the Hill radius keeps the flag however far the profile reaches. If its `p_heated_Pa` equals the pressure of the profile top, extend the profile all the same, because the heated gas is then too dense. For a base at the profile top, extend the profile past the `p_physical_Pa` the diagnostics report for the state at hand rather than trusting one number for all of them. A clamp at the top matters whenever the flag reaches `flags`, because the radius of the base and the wind temperature set the density at the sonic point and therefore the collisionality switch itself, so a clamped base moves the boundary. The `base_out_of_range = 'extend'` setting evaluates the base on the extended upper structure instead. `base_extension_truncated` means even that did not reach it.
+**What to do.** The base level is $\bar{m} g / \sigma_{\nu_0}$, so where it sits depends on the state: a few nanobars on an Earth-mass carbon dioxide planet, and below a nanobar on a low-gravity hydrogen envelope, where a profile stopping at a nanobar still misses it. A base moved to the Hill radius keeps the flag however far the profile reaches. If its `p_heated_Pa` equals the pressure of the profile top, extend the profile all the same, because the heated gas is then too dense. For a base at the profile top, extend the profile past the `p_physical_Pa` the diagnostics report for the state at hand rather than trusting one number for all of them. A clamp at the top also matters on a `hydrostatic` result. The collisionality switch reads the rate and the temperature of the wind, which both depend on the base, so a clamped base moves the boundary. The `base_out_of_range = 'extend'` setting evaluates the base on the extended upper structure instead. `base_extension_truncated` means even that did not reach it.
 
 ## `roche_overflow` on a state that should not be overflowing
 
@@ -105,7 +105,7 @@ Points whose flow radius exceeds two thirds of the Hill radius raise `near_roche
 
 **Cause.** Either the state is sitting inside the collisionality band, where the criterion does not decide the label, or two candidate rates are within a hair of each other and the comparison keeps changing hands.
 
-**What to do.** For an evolutionary track, pass the previous result's `rate_branch` as `prev_regime`. That opens a hysteresis window around the threshold, so the previous branch wins inside it and a track cannot chatter on numerical noise. Pass `rate_branch` rather than `regime`, because a wind renamed `roche_overflow` is still a wind. `hysteresis_active` says the window moved the threshold, and `diagnostics['knudsen']['threshold_applied']` shows where it moved it. For a static grid, quote the boundary with the width its criterion implies rather than as a line: re-dispatch at `kn_crit` of 0.1 and 3 and report the range. The [tutorial](../Tutorials/dispatch.md) measures such a band as a factor of 15 in boundary flux for one planet.
+**What to do.** For an evolutionary track, pass the previous result's `rate_branch` as `prev_regime`. That opens a hysteresis window around the threshold, so the previous branch wins inside it and a track cannot chatter on numerical noise. Pass `rate_branch` rather than `regime`, because a wind renamed `roche_overflow` is still a wind. `hysteresis_active` says the window moved the threshold, and `diagnostics['knudsen']['threshold_applied']` shows where it moved it. For a static grid, quote the boundary with the width its criterion implies rather than as a line: re-dispatch at `kn_crit` of 0.1 and 3 and report the range. The [tutorial](../Tutorials/dispatch.md) measures such a band as a factor of 34 in boundary flux for one planet.
 
 ## The per-species rates look like a bulk split
 
@@ -129,7 +129,7 @@ Points whose flow radius exceeds two thirds of the Hill radius raise `near_roche
 
 **Cause.** The fit was made on sub-Neptunes through hot Jupiters. A one Earth-mass planet sits below the gravitational potential range it covers, so the value is an extrapolation, and the flag says so rather than silently refusing.
 
-**What to do.** Below the fit's flux bound the value is rejected outright and `caldiroli_below_flux_bound` plus `efficiency_fallback_fixed` tell you the fixed setting was used instead. Outside the potential box, prefer a swept fixed efficiency over the extrapolated fit, and report the sweep range rather than one value.
+**What to do.** Below the fit's flux bound the value is rejected outright and `caldiroli_below_flux_bound` plus `efficiency_fallback_fixed` tell you the fixed setting was used instead. Outside the potential box, prefer a swept fixed efficiency over the extrapolated fit, and report the sweep range rather than one value. The efficiency jumps at the flux bound, and the Knudsen number follows the rate, so a wind can stop where the flux rises past the bound and start again at a higher flux. The rate can rise between the two.
 
 ## When none of the above applies
 

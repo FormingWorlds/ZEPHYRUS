@@ -6,13 +6,19 @@ A fluid wind exists only if the gas is still collisional where it becomes supers
 
 Following Chatterjee & Pierrehumbert (2026)[^cite-chatterjee2026], their Eqs. (17) and (18),
 
-$$\mathrm{Kn}_\mathrm{s} \;=\; \frac{\ell_\mathrm{s}}{H_\mathrm{s}}, \qquad \ell_\mathrm{s} = \frac{1}{\sqrt{2}\,\sigma_\mathrm{C}\, n_\mathrm{s}}, \qquad H_\mathrm{s} = \frac{(1+\gamma)\, R_\mathrm{s}}{4 + \sqrt{2}\sqrt{5 - 3\gamma}}, \qquad n_\mathrm{s} = \frac{\rho_\mathrm{s}}{\mu_+ m_\mathrm{p}} \tag{1}$$
+$$\mathrm{Kn}_\mathrm{s} \;=\; \frac{\ell_\mathrm{s}}{H_\mathrm{s}}, \qquad \ell_\mathrm{s} = \frac{1}{\sqrt{2}\,\sigma_\mathrm{C}\, n_\mathrm{s}}, \qquad H_\mathrm{s} = \frac{(1+\gamma)\, R_\mathrm{s}}{4 + \sqrt{2}\sqrt{5 - 3\gamma}}, \qquad n_\mathrm{s} = \frac{\dot{M}_\mathrm{hyd}}{4\pi R_\mathrm{s}^2\, c_\mathrm{s}\, \mu_+ m_\mathrm{p}} \tag{1}$$
 
-where $\ell_\mathrm{s}$ is the Maxwell mean free path, $H_\mathrm{s}$ the scale height at the sonic radius $R_\mathrm{s}$, $n_\mathrm{s}$ the heavy-particle density at the sonic point from the sonic-point density $\rho_\mathrm{s}$ of the [recombination-limited rate](wind.md#the-recombination-limited-rate), and $\gamma$ the polytropic index (`gamma_wind`, 1 for an isothermal wind). $\sigma_\mathrm{C}$ is the collision cross section of the atomised mixture at the wind temperature, their Eq. (25),
+where $\ell_\mathrm{s}$ is the Maxwell mean free path, $H_\mathrm{s}$ the scale height at the sonic radius $R_\mathrm{s}$, $n_\mathrm{s}$ the heavy-particle density there, $c_\mathrm{s}$ the speed of sound, $\mu_+$ the mean mass per heavy particle, and $\gamma$ the polytropic index (`gamma_wind`, 1 for an isothermal wind). $\sigma_\mathrm{C}$ is the collision cross section of the atomised mixture at the wind temperature, their Eq. (25),
 
 $$\sigma_\mathrm{C} \;=\; \sum_j y_j\, \sigma_j(T_\mathrm{w}) \tag{2}$$
 
 where $y_j$ is the mole fraction of element $j$ in the atomised composition of the wind base (every molecule split into its atoms), and $\sigma_j(T_\mathrm{w})$ is the collision cross section of element $j$ at the wind temperature.
+
+The density $n_\mathrm{s}$ is that of the wind whose rate competes, [Eq. (10) of the wind page](wind.md#the-hydrodynamic-candidate). The gas crosses the sonic sphere at the speed of sound, so the rate fixes the density. Where recombination limits the wind, this is the sonic-point density of the [recombination-limited rate](wind.md#the-recombination-limited-rate). Where the energy or the photon limit is smaller, less gas flows, the sonic point is thinner by the ratio of the two rates, and the Knudsen number is higher by the same ratio.
+
+A wind therefore needs enough energy and enough photons to be collisional. Where the energy limit sets the rate, the XUV flux at which a wind starts depends on the heating efficiency. Chatterjee & Pierrehumbert also define this flux by the energy that the rate of a wind with $\mathrm{Kn}_\mathrm{s} = 1$ costs (their Eq. (19)), for a polytropic wind and without a photon or a recombination limit.
+
+Where the computed sonic radius lies inside the wind base, $R_\mathrm{s}$ is the radius of the base, and $\mathrm{Kn}_\mathrm{s}$ describes the wind there. The flag `subcritical_sonic` reports this on hydrodynamic and hydrostatic results.
 
 Each element's cross section comes from the first available source in a fixed order:
 
@@ -41,6 +47,7 @@ For a time-stepping caller, supplying the previous result's `rate_branch` as `pr
 
 ## Measured behaviour
 
+- Below about 0.2 W m⁻², the dispatched rate can rise when the wind stops, because the Jeans rate of the exosphere can be higher than the rate of the weak wind. In most of these states the exosphere is unstable (flag `gate_rerouted`). On a 3 Earth-mass, 1.7 Earth-radius hydrogen and helium envelope at 1000 K and 0.12 au, isothermal up to 10⁻⁵ Pa, the rate rises from $9.8 \times 10^{5}$ to $3.2 \times 10^{8}$ kg s⁻¹ where the flux falls below 0.029 W m⁻². The [limitations page](../limitations.md#rates) says why the higher rate is not a prediction.
 - The recombination-limited calculation reports base ionisation fractions above 0.99 on heavy compositions at high flux (a 0.1 Earth-mass nitrogen and oxygen atmosphere at $10^5$ W m⁻²), which is where the neutral cross sections matter most.
 
 [^cite-chatterjee2026]: R. D. Chatterjee, R. T. Pierrehumbert, *[Novel Physics of Escaping Secondary Atmospheres May Shape the Cosmic Shoreline](https://doi.org/10.3847/1538-4357/ae2ffa)*, The Astrophysical Journal, 998, 236, 2026. [SciX](https://scixplorer.org/abs/2026ApJ...998..236C/abstract).

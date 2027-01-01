@@ -54,6 +54,7 @@ from zephyrus.profiles import (
 #    min(EL, RR, PL) with the winner naming the sub-label.
 # 3. The sonic-point Knudsen switch, past the activation gate only,
 #    confirms the wind or re-routes the point to the hydrostatic branch.
+#    The density there is that of the rate of step 2.
 # 4. The hydrostatic branch: per-species Jeans escape with the
 #    diffusion-limited supply on the extended upper structure. Where its
 #    escape-temperature gate finds the exosphere unstable, the wind rate
@@ -480,9 +481,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
 
     bolo_budget = boil_mean()
     bolo_ceiling = min(bolo_rate, bolo_budget['rate_limit_kg_s'])
-    # Candidate warnings are merged only if that candidate wins, so the flags
-    # describe the dispatched rate; input-hygiene flags describe the state
-    # and merge as they are found.
+    # Candidate warnings are merged if that candidate wins, and those of the wind also
+    # on a hydrostatic result; input-hygiene flags merge as they are found.
     bolo_flags = bolo['flags']
     if st.power_limit and bolo_ceiling < bolo_rate:
         bolo_rate = bolo_ceiling
@@ -502,8 +502,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     # Resolved once so the hydrostatic upper structure and the extended wind
     # base are built at the same exobase temperature.
     t_exo = _resolve_t_exo(inputs, channels)
-    # The wind base sets only the XUV wind (all three of its limits) and a
-    # nozzle launched on its column, so its flags travel with those candidates.
+    # The wind base sets only the XUV wind (all three of its limits) and a nozzle launched
+    # on its column, so its flags travel with those and with a verdict against the wind.
     free_base, free_flags = _resolve_wind_base(inputs, t_exo)
     # Gas beyond the Hill radius is not bound to the planet, so no wind starts there.
     method = free_flags.get('base_method_fallback', st.base_method)
@@ -529,8 +529,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         return gas, temperature, record
 
     elements, t_wind, thermo = wind_state(base)
-    # Held aside and merged only if a hydrodynamic candidate wins; a losing
-    # candidate's record stays in diag['hydrodynamic'].
+    # Held aside and merged only if the wind wins or the result is hydrostatic; the
+    # record of the wind stays in diag['hydrodynamic'].
     hydro_flags: dict = dict(base_flags)
     if thermo.get('clamped'):
         hydro_flags['thermostat_clamped'] = thermo['clamped']
@@ -548,7 +548,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         else:
             hydro_flags['efficiency_fallback_fixed'] = True
     mdot_el = hy.el_rate(eps, inputs.F_xuv, inputs.R_p, r_xuv, inputs.M_p, k_factor)
-    # Off, the chain is still evaluated: its sonic point feeds the Knudsen switch.
+    # Off, the chain is still evaluated: the Knudsen switch reads its sonic radius and speed.
     mdot_rr = rr['mdot_rr'] if st.recombination_limit else math.inf
     # One particle per intercepted front photon, on the EL disk so the two
     # share one photon budget (Owen & Alvarez 2016, Eq. 10).
@@ -595,14 +595,14 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     if st.nozzle_temperature == 'wind':
         # The transfer has its own limit at the lobe, so it keeps the free base.
         vmr_nozzle, t_nozzle, thermo_nozzle = wind_state(free_base)
-        mu_nozzle = hy.wind_mean_masses(vmr_nozzle)[0] * m_p
+        mu_nozzle, mu_heavy = (mu * m_p for mu in hy.wind_mean_masses(vmr_nozzle))
         # Ideal-gas density at the base pressure for the wind's state, since
         # pressure is continuous across the temperature transition and
         # density is not.
         r_nozzle = free_base['r']
         rho_nozzle = free_base['p'] * mu_nozzle / (kb * t_nozzle)
     else:
-        t_nozzle, mu_nozzle = photo['T'], photo['mmw']
+        t_nozzle, mu_nozzle, mu_heavy = photo['T'], photo['mmw'], None
         r_nozzle, rho_nozzle = photo['r'], photo['rho']
         vmr_nozzle = photo['vmr']
         column = _column_above(inputs.profile, photo)
@@ -618,6 +618,7 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         T=t_nozzle,
         mu_kg=mu_nozzle,
         sigma_m2=sigma_nozzle,
+        mu_heavy_kg=mu_heavy,
         column=column,
         rate_limit=nozzle_limit if st.power_limit else None,
         budget_at=power_budget,
@@ -651,7 +652,8 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
     diag['power'] = dict(boiloff=bolo_budget, nozzle=nozzle_budget)
 
     # Step 3: the sonic-point Knudsen switch.
-    n_sc = rr['rho_s'] / (rr['mu_plus_wind'] * m_p)  # heavy-particle density
+    # Heavy-particle density [m^-3] of the wind that competes, from its own rate.
+    n_sc = mdot_hydro / (4.0 * math.pi * rr['R_s'] ** 2 * rr['c_s'] * rr['mu_plus_wind'] * m_p)
     if n_sc > _TINY:
         kn_sc, sigma_c, sigma_prov = kn.kn_sonic(
             n_sc, rr['R_s'], elements, t_wind, gamma=st.gamma_wind
@@ -802,7 +804,10 @@ def dispatch(inputs: EscapeInputs) -> EscapeResult:
         flags.update(candidate_flags['boiloff' if gate_open else 'residual'], **nozzle_flags)
         diag['power']['nozzle' if winner == 'nozzle' else 'boiloff'] = budget
         ceiling = budget['rate_limit_kg_s']
-    # Only the warnings of the outflows that leave reach the result.
+    # Only the warnings of the outflows that leave reach the result. A hydrostatic verdict
+    # also depends on the wind that the switch rejected.
+    if winner == 'hydrostatic':
+        flags.update(hydro_flags)
     flags.update(candidate_flags[winner])
     label = branch
 

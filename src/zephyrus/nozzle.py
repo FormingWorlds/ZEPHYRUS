@@ -314,10 +314,9 @@ def _phase_state(
 
 
 def _l1_density_and_width(st: dict) -> tuple[float, float]:
-    """Number density at L1 [m^-3] implied by the flow, and the nozzle's width [m]."""
-    return st['flow'] / (st['v_th'] * st['area_m2'] * st['mu_kg']), math.sqrt(
-        st['area_m2'] / (2.0 * math.pi)
-    )
+    """Density of colliding particles at L1 [m^-3] implied by the flow, and the nozzle's width [m]."""
+    density = st['flow'] / (st['v_th'] * st['area_m2'] * st['mu_heavy_kg'])
+    return density, math.sqrt(st['area_m2'] / (2.0 * math.pi))
 
 
 def _kn_l1(n_l1: float, h_l1: float, sigma_m2: float | None) -> float:
@@ -497,6 +496,7 @@ def nozzle_candidate(
     mu_kg: float,
     *,
     sigma_m2: float | None = None,
+    mu_heavy_kg: float | None = None,
     kn_crit: float = 1.0,
     column: GasColumn | None = None,
     rate_limit: Callable[[float, float, float], float] | None = None,
@@ -531,6 +531,10 @@ def nozzle_candidate(
         applies only where the L1 Knudsen number is at most ``kn_crit``;
         ``None`` skips that test, which leaves the closed form comparable
         with the primary's published rates.
+    mu_heavy_kg : float or None
+        Mean mass [kg] of the particles that ``sigma_m2`` belongs to, for the density in the
+        L1 Knudsen number. An ionized gas needs it, because its ``mu_kg`` also counts the
+        electrons. ``None`` takes the mean particle mass at L1. It holds with ``column`` too.
     kn_crit : float
         Knudsen threshold at L1, used only with a cross section.
     column : GasColumn or None
@@ -571,7 +575,7 @@ def nozzle_candidate(
         the temperature, mean particle mass, sound speed, sonic radius,
         density, Gaussian width, and Knudsen number of the flow at L1 at
         periapsis (``T_K``, ``mu_kg``, ``v_th``, ``R_sonic``, ``n_L1_m3``,
-        ``H_L1_m``, ``kn_L1``); and the lift power, of the applicable flow
+        ``H_L1_m``, ``kn_L1``), the density with ``mu_heavy_kg`` if given; and the lift power, of the applicable flow
         (``power_lift_W``) and of the closed form over the full orbit
         (``power_lift_full_orbit_W``).
     """
@@ -588,6 +592,8 @@ def nozzle_candidate(
         raise ValueError(f'rho_ph must be non-negative and finite, got {rho_ph!r}')
     if sigma_m2 is not None:
         _positive('sigma_m2', sigma_m2)
+    if mu_heavy_kg is not None:
+        _positive('mu_heavy_kg', mu_heavy_kg)
     _positive('kn_crit', kn_crit)
     if column is None:
         # One level: isothermal from the launch level to L1.
@@ -604,6 +610,7 @@ def nozzle_candidate(
         sep = a * x
         if sep not in states:
             st = _phase_state(M_p, M_star, sep, rho_ph, r_ph, column, q, a_curv, rate_limit)
+            st['mu_heavy_kg'] = st['mu_kg'] if mu_heavy_kg is None else mu_heavy_kg
             st['budget'] = budget_at(sep, st['T'], st['v_th']) if budget_at else {}
             states[sep] = st
         st = dict(states[sep])
