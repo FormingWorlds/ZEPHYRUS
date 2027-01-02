@@ -143,12 +143,12 @@ def _co2_hydrogen_profile(x_h2):
 
 
 def _mars_h_flux(t_inf):
-    """Hydrogen number flux per anchor area, cm^-2 s^-1, at exobase T."""
+    """Hydrogen number flux per surface area, cm^-2 s^-1, at exobase T."""
     prof = _mars_profile()
     per_el, det = hydrostatic_rates(prof, M_MARS, t_inf, gamma_bates=0.75, kzz_default=3.0e2)
     rate = det['per_species_rate'].get('H', 0.0)
     m_h = 1.008 * amu
-    return rate / m_h / (4.0 * math.pi * det['r_anchor'] ** 2) * 1e-4, det
+    return rate / m_h / (4.0 * math.pi * R_MARS**2) * 1e-4, det
 
 
 @pytest.mark.reference_pinned
@@ -156,21 +156,23 @@ def _mars_h_flux(t_inf):
 def test_yelle_figure1_mars_hydrogen_flux():
     """The branch reproduces the Yelle (2024) Figure 1 Mars hydrogen flux.
 
-    On their fully specified Mars model the hydrogen escape flux is
-    diffusion limited above about 200 K exobase temperature, with a plateau
-    at 2.4e8 cm^-2 s^-1. The 40 percent tolerance covers a known offset:
-    the paper does not pin its H-CO2 coefficient source, the tabulated one
-    here is smaller, and the plateau sits below the anchor. Below about
-    150 K the flux collapses to Jeans-limited escape; the 100 K point is on
-    the exponential edge, so it is checked as a regime, not a value.
+    On their Mars model the hydrogen escape flux is diffusion limited above
+    about 200 K exobase temperature. The model curve of the figure reads
+    1.82e8 cm^-2 s^-1 at 300 K, to about 2 percent, and falls by a factor of
+    1.19 from 200 to 400 K. The paper does not give its H-CO2 coefficient.
+    The one used here is about 5 percent larger, judging by the classical
+    limiting flux of the figure (about 2.45e8), and so is the flux. The
+    tolerance of 10 percent excludes that classical limit. Below about 150 K
+    the flux collapses to Jeans-limited escape; the 100 K point is on the
+    exponential edge, so it is checked as a regime, not a value.
     """
     f100, _ = _mars_h_flux(100.0)
     f200, _ = _mars_h_flux(200.0)
     f300, _ = _mars_h_flux(300.0)
     f400, _ = _mars_h_flux(400.0)
-    assert f300 == pytest.approx(2.4e8, rel=0.4, abs=0.0)
+    assert f300 == pytest.approx(1.82e8, rel=0.1, abs=0.0)
     assert f400 / f300 == pytest.approx(1.0, abs=0.2)  # saturated plateau
-    assert f200 / f400 > 0.5
+    assert f200 / f400 == pytest.approx(1.19, rel=0.05, abs=0.0)
     assert f100 / f400 < 0.07  # Jeans-limited collapse
 
 
