@@ -156,13 +156,15 @@ def _mars_h_flux(t_inf):
 def test_yelle_figure1_mars_hydrogen_flux():
     """The branch reproduces the Yelle (2024) Figure 1 Mars hydrogen flux.
 
-    On their fully specified Mars model the hydrogen escape flux is
-    diffusion limited above about 200 K exobase temperature. The model curve
-    of the figure reads 1.82e8 cm^-2 s^-1 at 300 K, to about 2 percent. The
-    classical limiting flux, 2.47e8 in the figure, lies outside the
-    tolerance of 10 percent. Below about 150 K the flux collapses to
-    Jeans-limited escape; the 100 K point is on the exponential edge, so it
-    is checked as a regime, not a value.
+    On their Mars model the hydrogen escape flux is diffusion limited above
+    about 200 K exobase temperature. The model curve of the figure reads
+    1.82e8 cm^-2 s^-1 at 300 K, to about 2 percent, and falls by a factor of
+    1.19 from 200 to 400 K. The paper does not give its H-CO2 coefficient.
+    The one used here is about 5 percent larger, judging by the classical
+    limiting flux of the figure (about 2.45e8), and so is the flux. The
+    tolerance of 10 percent excludes that classical limit. Below about 150 K
+    the flux collapses to Jeans-limited escape; the 100 K point is on the
+    exponential edge, so it is checked as a regime, not a value.
     """
     f100, _ = _mars_h_flux(100.0)
     f200, _ = _mars_h_flux(200.0)
@@ -170,7 +172,7 @@ def test_yelle_figure1_mars_hydrogen_flux():
     f400, _ = _mars_h_flux(400.0)
     assert f300 == pytest.approx(1.82e8, rel=0.1, abs=0.0)
     assert f400 / f300 == pytest.approx(1.0, abs=0.2)  # saturated plateau
-    assert f200 / f400 > 0.5
+    assert f200 / f400 == pytest.approx(1.19, rel=0.05, abs=0.0)
     assert f100 / f400 < 0.07  # Jeans-limited collapse
 
 
